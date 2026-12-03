@@ -1,0 +1,11 @@
+{
+  "expediente": "DEMO-001",
+  "emisor": "Proveedor ficticio LexiNorma",
+  "identificacion": "0000000000",
+  "numero": "DEMO-5-001",
+  "fecha": "2026-06-01",
+  "moneda": "USD",
+  "subtotal": "100.00",
+  "impuestos": "13.00",
+  "total": "113.00"
+}

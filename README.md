@@ -1,0 +1,169 @@
+﻿# LexiNorma CR
+
+Copiloto jurídico para cooperativas y bufetes costarricenses. Express usa la base PostgreSQL del proyecto Supabase `mwheuzdolvnopiadeijq` y conserva la autenticación propia con bcrypt y JWT.
+
+## Configuración local en Windows
+
+Desde PowerShell, en la raíz del proyecto, con Node.js 22.12 o posterior:
+
+```powershell
+npm.cmd ci
+if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+notepad backend/.env
+```
+
+1. Abrí el [panel de conexión del proyecto](https://supabase.com/dashboard/project/mwheuzdolvnopiadeijq?showConnect=true) y copiá la URI PostgreSQL. Para una red IPv4, elegí **Session pooler** (puerto 5432). [Guía de conexión de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres).
+2. Sustituí el marcador de contraseña de la URI por la contraseña de la base y guardala como `DATABASE_URL='postgresql://…'` en `backend/.env`. Codificá los caracteres reservados de la contraseña para una URI, por ejemplo `@` como `%40`. La URL completa se queda en ese archivo ignorado por Git.
+3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
+4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
+
+La app usa las tablas y las cuentas existentes en Supabase. Los archivos `001_cuentas.sql` y `002_expedientes.sql` pertenecen a la etapa de MySQL.
+
+## Bloque 4 · Documentos de expedientes
+
+El proyecto Supabase configurado ya contiene la carga ficticia de **DEMO-001** y **DEMO-002**. Para repetirla en otra base con el mismo esquema y ambos expedientes, ejecutá [003_documentos_demo.sql](backend/db/003_documentos_demo.sql) en el editor SQL de Supabase. El script se puede volver a ejecutar sin duplicar la carga.
+
+La carga inicial incluye dos versiones de un protocolo ficticio por expediente. La versión 1 va del 1 de enero al 31 de mayo de 2026 y la versión 2 comienza el 1 de junio de 2026, con vigencia abierta. Cada versión del protocolo tiene dos secciones de texto. En **Mis expedientes**, abrí **DEMO-001** y elegí una versión desde **Documentos del expediente**.
+
+El detalle del expediente devuelve los metadatos de los documentos del cliente. La ruta `GET /api/expedientes/:code/documentos/:documentId` devuelve su contenido. Express exige una sesión con rol Cliente y comprueba en PostgreSQL que el expediente pertenece al usuario, que el documento corresponde a ese expediente y que su nivel de acceso es `cliente`. Las versiones históricas autorizadas también están disponibles. María puede abrir la [versión 2 de DEMO-001](http://127.0.0.1:5173/panel/expedientes/DEMO-001/documentos/2). La [versión 2 de DEMO-002](http://127.0.0.1:5173/panel/expedientes/DEMO-002/documentos/4) devuelve `404` en la API con la sesión de María.
+
+### Datos para indexación posterior
+
+Cada fila de `public.documentos` representa una versión. Los protocolos de la carga inicial tienen `estado_indexacion = 'pendiente'`. `ruta_archivo` identifica la fuente ficticia de forma estable. El texto se guarda en PostgreSQL por sección en `public.fragmentos_rag`, mediante `id_documento`, `id_fragmento`, `numero_seccion` y `contenido_texto`. La búsqueda léxica del contrato usa ese texto y los metadatos de vigencia, versión y acceso. Los campos de embeddings quedan vacíos.
+
+### Demo del contrato, Modo Rayos X y contradicciones
+
+El [script 007_contrato_demo.sql](backend/db/007_contrato_demo.sql) ya se ejecutó en el Supabase configurado. Aplicalo en el editor SQL para reproducir la carga en otra base que tenga DEMO-001. Es repetible. La cláusula 4 de la versión 1 exige **10 días** del 1 de enero al 31 de mayo de 2026. La versión 2 exige **30 días** desde el 1 de junio de 2026.
+
+1. Con María, abrí **DEMO-001 → Consultar contrato**. Usá `2026-07-01` y preguntá «¿Cuántos días de preaviso exige el contrato vigente?». La respuesta muestra **30 días**. Abrí **Modo Rayos X** para leer la cláusula 4 exacta de la versión 2. Repetí con `2026-05-31` para comprobar los **10 días** en la versión 1.
+2. Preguntá «¿Cuál es la penalidad por terminación anticipada?». El asistente se abstiene e indica que falta una cláusula autorizada que responda a esa pregunta.
+3. Ingresá como `colaborador5@lexinorma.example`, asignado a DEMO-001 en la demo. En el centro abrí **Asistente jurídico y detector de contradicciones**, seleccioná el detector y compará «La adenda propone un preaviso de 10 días.» con fecha `2026-07-01`. Vas a ver ambos pasajes, el semáforo rojo y una redacción con 30 días pendiente de revisión humana.
+4. Copiá el enlace de una cita válida de María y abrilo como Diego. Express devuelve `404` tanto para esa cita como para la consulta a DEMO-001. María recibe el mismo rechazo al consultar DEMO-002.
+
+Con Express activo y las cuentas ficticias preparadas, configurá `TEST_DEMO_PASSWORD` y `DEMO_STAFF_PASSWORD` y ejecutá `node --test backend/test/legal.integration.js`. Si Diego usa una contraseña distinta a la de María, configurá también `TEST_DIEGO_PASSWORD`.
+
+PostgreSQL limita primero las secciones por expediente, rol, nivel de acceso, estado de indexación y vigencia. La búsqueda léxica selecciona la cláusula de preaviso y Express construye la respuesta con una plantilla determinista y el plazo copiado de la fuente. Rayos X vuelve a comprobar el acceso y la vigencia del fragmento solicitado. La bitácora conserva el folio, el actor, el estado y los IDs usados. Queda pendiente conectar un proveedor para generar respuestas abiertas y analizar adendas fuera del patrón de la demo.
+
+## Arrancar y probar
+
+En terminales separadas, desde la raíz:
+
+```powershell
+npm.cmd run dev:backend
+```
+
+```powershell
+npm.cmd run dev:frontend
+```
+
+1. Abrí [la pantalla de acceso](http://127.0.0.1:5173/login) e ingresá con `cliente@lexinorma.example` y la contraseña de la cuenta ficticia de Supabase.
+2. En **Mis expedientes**, abrí **DEMO-001** y volvé al listado.
+3. Con la sesión de María, abrí [DEMO-002 por URL directa](http://127.0.0.1:5173/panel/expedientes/DEMO-002). La página muestra acceso restringido y la API devuelve `404`, igual que para un código inexistente.
+4. Cerrá sesión e intentá abrir el detalle propio otra vez. La API devuelve `401` y la app te lleva al acceso.
+
+Para verificar el flujo por HTTP, iniciá Express con una duración corta de sesión:
+
+```powershell
+$env:SESSION_TTL_SECONDS = '10'
+npm.cmd run dev:backend
+```
+
+En otra terminal:
+
+```powershell
+node --test backend/test/auth.integration.js
+npm.cmd run build
+```
+
+Configurá `TEST_DEMO_PASSWORD` en la terminal de pruebas con la contraseña de María Demo. Usá `TEST_API_URL` y `APP_ORIGIN` si cambiaste el puerto o el origen del frontend. Si cargaste los datos en otra base, configurá `TEST_DEMO_002_DOCUMENT_ID` con el ID de un documento existente de DEMO-002 (en el proyecto configurado se usa `4`). Al terminar, detené Express y quitá el valor temporal con `Remove-Item Env:SESSION_TTL_SECONDS` antes de volver a iniciarlo.
+
+Si Windows restringe la carga de la configuración de Vite durante el build, usá `npm.cmd run build --workspace frontend -- --configLoader native`. Para iniciar Vite con ese cargador, usá `npm.cmd run dev --workspace frontend -- --configLoader native`.
+
+## Bloque 5 · Agentes, integraciones y automatizaciones
+
+Los permisos y la trazabilidad siguen el anteproyecto `Anteproyecto_LexiNorma_CR (3).docx`. El centro conserva la paleta oscura, las tipografías Newsreader y Hanken Grotesk y las acciones en burdeos del libro de marca.
+
+El centro incluye los seis agentes operativos de este bloque y el acceso del personal a la demo jurídica de DEMO-001. La clasificación, los borradores y la revisión de privacidad usan reglas y plantillas locales.
+
+### Preparar la demo
+
+En el proyecto de Supabase configurado ya se aplicaron las migraciones. Al preparar otra base con el esquema previo, ejecutá en orden [004_operacion_agentes.sql](backend/db/004_operacion_agentes.sql), [005_fuente_validacion.sql](backend/db/005_fuente_validacion.sql) y [006_automatizaciones.sql](backend/db/006_automatizaciones.sql) en el editor SQL. La primera agrega estados y metadatos de facturas y tickets y guarda los comunicados en una tabla con RLS. La segunda identifica la fuente tributaria. La tercera agrega marcas de aviso simulado y aísla las solicitudes ficticias. Las restricciones existentes de emisor y número de factura y de fecha del tipo de cambio garantizan unicidad.
+
+Para la demo, agregá estas opciones a `backend/.env` con los valores de prueba de tu entorno.
+
+| Variable | Configuración de demo |
+| --- | --- |
+| `LEXI_DEMO_PROVIDERS` | `true` para BCCR y Hacienda simulados y para habilitar los endpoints ficticios de factura y baja. |
+| `LEXI_SIMULATE_BCCR_FAILURE` | `false` al iniciar. Usá `true` y reiniciá Express para probar la última lectura. |
+| `N8N_INVOICE_TOKEN`, `N8N_EXCHANGE_TOKEN`, `N8N_REMOVAL_TOKEN` | Tres secretos distintos. Generá cada valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. |
+| `N8N_DEMO_DESTINATION` | `buzon5@lexinorma.example`. Buzón simulado. |
+| `BCCR_NAME`, `BCCR_EMAIL`, `BCCR_TOKEN` | Vacíos en demo. En modo real, configurá los valores de tu suscripción BCCR. Hacienda usa su API pública. |
+
+Prepará las cuentas de prueba usando una contraseña que podás ingresar después en el login. La asignación de DEMO-001 al Colaborador de la demo se hace si aún está libre.
+
+```powershell
+$env:DEMO_STAFF_PASSWORD = Read-Host 'Contraseña de las cuentas de personal ficticias'
+Push-Location backend
+node --env-file=.env scripts/demo5.js
+$env:DEMO_BAJA_SERIE = 'recorrido'
+$bajas = node --env-file=.env scripts/demoBajas.js | ConvertFrom-Json
+Pop-Location
+$bajas
+```
+
+Arrancá Express y Vite como arriba. Abrí el [Centro de agentes](http://127.0.0.1:5173/panel/agentes) después del login.
+
+| Cuenta | Qué abrir y qué esperar |
+| --- | --- |
+| `cliente@lexinorma.example` · María | Abrí DEMO-001, sus documentos y sus facturas confirmadas. El Centro muestra **Triaje de consultas**. Creá un ticket y consultá su estado. Una vez publicado, vas a ver el texto aprobado. La URL directa de DEMO-002 devuelve `404` en Express. |
+| `colaborador5@lexinorma.example` | En **Lector de facturas**, cargá el JSON de ejemplo o procesá los campos precargados. La factura de USD 113 queda en borrador. Marcá la revisión para confirmarla y consultala como María. Reenviar el mismo número y emisor devuelve `409`. En **Triaje**, abrí el ticket de María, revisá el borrador y publicalo. En **Asistente de privacidad**, revisá el formulario precargado. En **Generador de comunicados**, editá, guardá o aprobá el borrador. La aprobación deja registro interno. |
+| `auditor5@lexinorma.example` | En **Contable multimoneda**, convertí USD 113 para el 1 de junio de 2026 con la tasa de venta ficticia de 510,75. Vas a ver CRC 57.714,75, la fecha y la fuente. En **Analista de reportes**, seleccioná el periodo y cotejá el número y el total en colones de facturas confirmadas y los conteos de tickets. El **Centro de agentes** muestra la bitácora saneada. |
+| `admin5@lexinorma.example` | En **Lector de facturas**, usá el panel de Hacienda. `0000000000` devuelve encontrado, `0000000001` devuelve sin resultado y `0000000002` simula indisponibilidad. Una factura de los dos últimos emisores queda pendiente. |
+
+El Colaborador usa solo expedientes asignados en los agentes. El Administrador tiene alcance institucional en esos flujos. El Auditor ve agregados institucionales y lecturas, con acceso de lectura a la bitácora. En modo demo la tasa para el 1 de junio se carga con `demo5.js`. Las facturas en USD conservan la tasa de venta, su fecha, la fuente y el equivalente aplicado.
+
+### Importar n8n y ensayar reintentos
+
+Importá los tres JSON con **Import from File**. Cada nodo **Consultar Express** usa una credencial genérica **Header Auth** con nombre `Authorization` y valor `Bearer <token del flujo>`. Si n8n está en otro host o contenedor, ajustá la URL con el host de Express alcanzable por n8n. Para los dos nodos **Recibir evento**, elegí una credencial **Header Auth** de entrada independiente, por ejemplo `X-LexiNorma-Demo` con otro secreto. Usá la URL de prueba que muestra n8n al seleccionar **Listen for test event**. Los JSON se importan inactivos.
+
+| Flujo | Demo |
+| --- | --- |
+| [Recepción de facturas](n8n/recepcion-facturas.json) | Enviá al webhook el [JSON de factura](frontend/src/assets/factura-demo.json) con `numero` igual a `N8N-DEMO-001`. El primer envío registra el borrador y el aviso simulado. Repetí el mismo cuerpo y verificá el mismo ID con `creado: false` y `aviso_registrado: false`. Si el monto cambia con el mismo número, Express devuelve `409`. |
+| [Sincronización de tipo de cambio](n8n/sincronizacion-tipo-cambio.json) | Ejecutá manualmente dos veces. Ambas ejecuciones devuelven la misma fecha y la segunda devuelve `creada: false`. El horario exportado es 07:15 de Costa Rica al publicar el flujo. |
+| [Procesamiento de bajas](n8n/procesamiento-bajas.json) | Enviá `{"id":"<folio confirmado>"}` usando el ID que imprimió `demoBajas.js`. El flujo revoca el acceso de la cuenta ficticia, resuelve la solicitud y registra el aviso simulado. El reintento conserva el folio y devuelve `resuelta_ahora: false` y `aviso_registrado: false`. El folio pendiente devuelve `409` desde Express. Para una primera resolución nueva, generá otra serie ficticia. |
+
+Quedan pendientes la solicitud y confirmación de identidad por el usuario (RF-24/HU-24), las reglas de retención y el canal de correo real. La baja de demo solo admite folios marcados como ficticios y conserva el registro para auditoría. Los comunicados aprobados y los avisos de n8n quedan en el entorno de demo.
+
+### Pruebas de Express
+
+Con Express en modo demo y con una sesión normal, configurá `TEST_DEMO_PASSWORD` y `DEMO_STAFF_PASSWORD` en la terminal de pruebas y ejecutá desde la raíz. Las pruebas usan cuentas ficticias y guardan los resultados de la demo en Supabase.
+
+```powershell
+node --test backend/test/agents.integration.js
+node --test backend/test/integrations.integration.js
+```
+
+Para probar la caída del BCCR, reiniciá Express con `LEXI_SIMULATE_BCCR_FAILURE=true` y seteá también `$env:LEXI_SIMULATE_BCCR_FAILURE = 'true'` en la terminal que ejecuta la prueba. Volvé al modo normal después. Para probar 5C, cargá en la terminal de pruebas los tres tokens configurados para Express y ejecutá lo siguiente con los folios del script.
+
+```powershell
+$env:TEST_BAJA_CONFIRMADA = $bajas.confirmada.id
+$env:TEST_BAJA_PENDIENTE = $bajas.pendiente.id
+node --test backend/test/automation.integration.js
+```
+
+Se verificó Express contra PostgreSQL en Supabase para documentos, permisos, confirmaciones, reportes, bitácoras y reintentos concurrentes. En una instancia local de n8n 2.38.6 se importaron los tres JSON, se ejecutó manualmente la sincronización y se probaron los dos webhooks, incluido el reintento de una factura. Las respuestas de Hacienda, las lecturas BCCR y los avisos de las pruebas son simulados. Queda por cotejar el XML de una lectura real con una suscripción BCCR habilitada y el contrato de Hacienda desde la red de despliegue. [Servicio web del BCCR](https://gee.bccr.fi.cr/Indicadores/Suscripciones/WS/wsindicadoreseconomicos.asmx) · [API de Hacienda](https://api.hacienda.go.cr/docs).
+
+## Trazabilidad
+
+- **RF-02/HU-02.** Express verifica bcrypt y JWT. La cookie es HttpOnly y PostgreSQL guarda el hash del token en `public.tokens_cuenta`. Cerrar sesión marca el token como usado.
+- **RF-04/HU-04 y RF-06/HU-06.** Las consultas parametrizadas del listado y del detalle usan el identificador del Cliente autenticado como filtro de propietario.
+- **RNF-03 y RNF-08.** El acceso mantiene etiquetas visibles, foco de teclado y avisos textuales.
+- **RF-07/HU-07.** El detalle del expediente muestra las versiones autorizadas y abre el texto de cada sección con su intervalo de vigencia.
+- **RF-08/HU-08, RF-09/HU-09 y RF-28/HU-28.** Recuperación por vigencia, abstención, comparación de preaviso y Rayos X con cita y folio.
+- **RF-10/HU-10 y RF-17/HU-17.** Lectura de factura ficticia estructurada, borrador, confirmación de Colaborador y deduplicación.
+- **RF-11/HU-11 y RF-19/HU-19.** Conversión, trazabilidad de la tasa y última lectura del BCCR ante fallas.
+- **RF-12/HU-12 y RF-18/HU-18.** Clasificación, borrador interno, publicación humana y consulta del ticket propio.
+- **RF-13/HU-13, RF-14/HU-14 y RF-15/HU-15.** Reporte por periodo, revisión de campos con referencias y comunicados editables.
+- **RF-16/HU-16 y RF-21/HU-21.** Centro según rol y bitácora de ejecución visible para Administrador y Auditor.
+- **RF-20/HU-20.** Validación tributaria con estado y fuente identificables.
+- **RF-25/HU-25, RF-26/HU-26 y RF-27/HU-27.** Flujos importables, autenticación independiente y reintentos sobre registros únicos.

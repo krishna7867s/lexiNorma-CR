@@ -1,0 +1,272 @@
+.login-page {
+  --login-inset: #101014;
+  --login-border: #353439;
+  width: min(91.2%, 1320px);
+  margin-inline: auto;
+  padding-block: 20px 44px;
+}
+
+.login-masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 168px;
+  padding: 22px 28px;
+  border: 1px solid #25242b;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at right top, #24131b, transparent 55%), var(--login-inset);
+}
+
+.login-masthead img {
+  width: min(310px, 48%);
+  height: auto;
+  border-radius: 5px;
+}
+
+.login-masthead-copy {
+  text-align: right;
+}
+
+.login-masthead-copy .font-editorial {
+  margin-top: 7px;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  line-height: 1.12;
+}
+
+.login-kicker {
+  color: var(--color-focus);
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .095em;
+  text-transform: uppercase;
+}
+
+.login-navigation {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-block: 24px;
+}
+
+.login-navigation a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--login-border);
+  border-radius: 5px;
+  background: var(--color-graphite);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.login-navigation .login-primary {
+  border-color: var(--color-burgundy);
+  background: var(--color-burgundy);
+}
+
+.login-navigation a:hover {
+  border-color: var(--color-focus);
+}
+
+.login-grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  gap: 24px;
+}
+
+.login-sidebar {
+  display: grid;
+  gap: 16px;
+}
+
+.login-card {
+  padding: 24px;
+  border: 1px solid var(--login-border);
+  border-radius: 10px;
+  background-color: var(--color-graphite);
+  box-shadow: 0 12px 24px rgb(0 0 0 / 18%);
+  scroll-margin-top: 16px;
+}
+
+.login-form-card {
+  position: relative;
+  padding: 28px;
+  background:
+    linear-gradient(90deg, var(--color-burgundy), var(--color-focus), var(--color-burgundy))
+    top / 100% 4px no-repeat,
+    var(--color-graphite);
+}
+
+.login-card h1,
+.login-card h2 {
+  font-family: var(--font-editorial);
+  font-weight: 500;
+  line-height: 1.16;
+}
+
+.login-card h1 {
+  margin-top: 6px;
+  font-size: clamp(2.25rem, 3.2vw, 2.75rem);
+}
+
+.login-card h2 {
+  margin-top: 3px;
+  font-size: clamp(1.45rem, 2.2vw, 1.85rem);
+}
+
+.login-card h1 + p,
+.login-card h2 + p,
+.login-card dd {
+  color: var(--color-silver);
+}
+
+.login-card h1 + p,
+.login-card h2 + p {
+  margin-top: 6px;
+}
+
+.login-form {
+  display: grid;
+  gap: 18px;
+  margin-top: 22px;
+}
+
+.login-field {
+  display: grid;
+  gap: 7px;
+}
+
+.login-field label {
+  font-weight: 650;
+}
+
+.login-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  padding-inline: 14px;
+  border: 1px solid #605e69;
+  border-radius: 5px;
+  background-color: var(--login-inset);
+  font-size: 1rem;
+}
+
+.login-field input::placeholder {
+  color: #a5a3ac;
+}
+
+.login-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.login-password button {
+  min-width: 78px;
+  border: 1px solid #605e69;
+  border-radius: 5px;
+  color: var(--color-silver);
+  font-weight: 650;
+}
+
+.login-password button:hover {
+  background-color: var(--login-inset);
+}
+
+.login-submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding-inline: 16px;
+  border-radius: 5px;
+  background: var(--color-burgundy);
+  font-weight: 700;
+}
+
+.login-submit:hover {
+  background: var(--color-burgundy-hover);
+}
+
+.login-submit:disabled {
+  cursor: wait;
+  opacity: .72;
+}
+
+.login-error {
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-focus);
+  background-color: var(--login-inset);
+  color: var(--color-focus);
+}
+
+.login-access dl {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.login-access dl div {
+  padding: 10px 12px;
+  border: 1px solid var(--login-border);
+  border-radius: 5px;
+  background-color: var(--login-inset);
+}
+
+.login-access dt {
+  font-weight: 650;
+}
+
+.login-access dd {
+  font-size: .9rem;
+}
+
+@media (width < 48rem) {
+  .login-page {
+    width: calc(100% - 32px);
+    padding-top: 16px;
+  }
+
+  .login-masthead {
+    flex-wrap: wrap;
+    gap: 12px;
+    min-height: auto;
+    padding: 14px 16px 18px;
+  }
+
+  .login-masthead img {
+    width: min(238px, 100%);
+  }
+
+  .login-masthead-copy {
+    text-align: left;
+  }
+
+  .login-navigation {
+    gap: 6px;
+    margin-block: 16px;
+  }
+
+  .login-navigation a {
+    min-height: 52px;
+    padding: 8px;
+    font-size: .875rem;
+  }
+
+  .login-navigation span {
+    display: none;
+  }
+
+  .login-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .login-card {
+    padding: 20px;
+  }
+}

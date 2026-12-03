@@ -1,0 +1,67 @@
+{
+  "name": "LexiNorma CR · Procesamiento de bajas confirmadas",
+  "nodes": [
+    {
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "dad9d466-074d-4c0a-99a9-6b8caa7aab07",
+      "name": "Recibir evento",
+      "type": "n8n-nodes-base.webhook",
+      "webhookId": "dad9d466-074d-4c0a-99a9-6b8caa7aab07",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lexinorma-5-bajas",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "330951fc-e969-411a-8c9f-fa9874ea0dff",
+      "name": "Consultar Express",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/api/automatizaciones/bajas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Recibir evento": {
+      "main": [
+        [
+          {
+            "node": "Consultar Express",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Costa_Rica",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

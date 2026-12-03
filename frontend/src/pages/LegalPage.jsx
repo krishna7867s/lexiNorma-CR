@@ -1,0 +1,186 @@
+import { useEffect, useState } from 'react'
+import { Link, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { apiRequest } from '../authApi.js'
+
+const control = 'rounded-md border border-line bg-obsidiana px-3 py-2'
+const mainButton = 'work-primary disabled:opacity-60'
+
+export default function LegalPage() {
+  const { code, fragment } = useParams()
+  const [query] = useSearchParams()
+  const date = query.get('fecha') ?? '2026-07-01'
+  const base = `/panel/expedientes/${encodeURIComponent(code)}/juridico`
+  return <section className="work-stack">
+    <header className="work-hero">
+      <div className="grid gap-2">
+        <p className="work-kicker">{code}</p>
+        <h1 className="work-title">{fragment ? 'Modo Rayos X' : 'Consola jurídica'}</h1>
+      </div>
+      {fragment && <Link className="work-secondary" to={`${base}?fecha=${encodeURIComponent(date)}`}>← Volver a la consulta</Link>}
+    </header>
+    {fragment
+      ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} />
+      : <LegalForm key={code} code={code} date={date} base={base} />}
+  </section>
+}
+
+function LegalForm({ code, date, base }) {
+  const { roles } = useOutletContext()
+  const staff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
+  const [mode, setMode] = useState('consulta')
+  const [state, setState] = useState({})
+  const detector = mode === 'contradicciones'
+
+  async function submit(event) {
+    event.preventDefault()
+    const body = Object.fromEntries(new FormData(event.currentTarget))
+    setState({ pending: true })
+    try {
+      const result = await apiRequest(`juridico/${encodeURIComponent(code)}/${mode}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      setState({ result })
+    } catch (error) {
+      setState({ error: error.message })
+    }
+  }
+
+  const { result } = state
+  return <div className="work-stack">
+    <Link className="w-fit text-focus underline" to={staff ? '/panel/agentes' : `/panel/expedientes/${encodeURIComponent(code)}`}>
+      ← {staff ? 'Volver al centro' : 'Volver al expediente'}
+    </Link>
+    <section className="work-card">
+    <h2 className="work-heading mb-3">{detector ? 'Detector de contradicciones' : 'Consulta contractual'}</h2>
+    {staff && <label className="grid gap-1">Herramienta
+      <select className={control} value={mode} disabled={state.pending} onChange={event => {
+        setMode(event.target.value)
+        setState({})
+      }}>
+        <option value="consulta">Asistente jurídico</option>
+        <option value="contradicciones">Detector de contradicciones</option>
+      </select>
+    </label>}
+    <form className="work-form" onSubmit={submit}>
+      <label className="grid gap-1" key={mode}>{detector ? 'Borrador de adenda' : 'Pregunta'}
+        <textarea className={control} rows={3} name={detector ? 'adenda' : 'pregunta'}
+          maxLength={detector ? 4000 : 500} required defaultValue={detector
+            ? 'La adenda propone un preaviso de 10 días.'
+            : '¿Cuántos días de preaviso exige el contrato vigente?'} />
+      </label>
+      <label className="grid gap-1">Fecha de referencia
+        <input className={control} type="date" name="fecha" defaultValue={date} required />
+      </label>
+      <button className={mainButton} disabled={state.pending}>{detector ? 'Comparar pasajes' : 'Consultar contrato'}</button>
+    </form>
+    {state.pending && <p className="mt-3 text-silver" role="status">Consultando fuentes…</p>}
+    {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
+    </section>
+    {result && (detector ? <DetectorResult result={result} base={base} /> : <div className={result.cita ? 'work-result-grid' : 'work-stack'}>
+      <article className="work-card work-answer grid gap-3">
+      <p className="work-kicker">Respuesta contractual</p>
+      <h2 className="work-heading" role="status">{result.mensaje}</h2>
+      <p className="text-silver">Fecha de referencia {result.fecha} · Folio {result.folio}</p>
+      </article>
+      {result.cita && <aside className="work-card work-stack">
+        <h2 className="work-heading">Modo Rayos X</h2>
+        <div className="work-source">
+          <p className="work-kicker">Cláusula {result.cita.clausula} · Versión {result.cita.version}</p>
+          <p className="mt-1 font-semibold">{result.cita.documento}</p>
+        </div>
+        <Link className="work-primary" to={`${base}/citas/${result.cita.id}?fecha=${result.fecha}`}>
+          Abrir cita <span aria-hidden="true">→</span>
+        </Link>
+      </aside>}
+    </div>)}
+  </div>
+}
+
+const findings = {
+  rojo: 'Contradicción detectada',
+  verde: 'Los plazos coinciden',
+  amarillo: 'Comparación inconclusa',
+}
+
+function DetectorResult({ result, base }) {
+  const { cita, pasaje_adenda: draft } = result
+  return <article className="work-card work-answer work-stack detector-result" aria-labelledby="detector-finding">
+    <header className="detector-summary">
+      <div className="grid gap-2">
+        <h2 id="detector-finding" className="work-heading" role="status">{findings[result.semaforo]}</h2>
+        <p>{result.mensaje}</p>
+      </div>
+      {result.estado === 'pendiente_revision' &&
+        <p className="detector-review">Pendiente de revisión humana</p>}
+    </header>
+
+    {draft && cita && <div className="detector-passages">
+      <ComparisonPassage title="Adenda propuesta" label="Plazo propuesto" text={draft} />
+      <ComparisonPassage title="Cláusula vigente" label="Plazo contractual" text={cita.texto} />
+    </div>}
+
+    {cita && <div className="work-inset detector-source">
+      <div>
+        <p className="font-semibold">{cita.documento}</p>
+        <p className="text-sm text-silver">Versión {cita.version} · Cláusula {cita.clausula}</p>
+      </div>
+      <Link className="work-secondary" to={`${base}/citas/${cita.id}?fecha=${result.fecha}`}>Abrir en Rayos X →</Link>
+    </div>}
+    {result.sugerencia && <div className="work-source">
+      <Quote title="Redacción sugerida" text={result.sugerencia} />
+    </div>}
+    <p className="text-sm text-silver">Fecha de referencia {result.fecha} · Folio {result.folio}</p>
+  </article>
+}
+
+function ComparisonPassage({ title, label, text }) {
+  const parts = text.split(/(\b\d+\s+d[ií]as\b)/giu)
+  return <section className="detector-passage work-inset">
+    <p className="work-kicker">{label}</p>
+    <h3 className="work-heading">{title}</h3>
+    <blockquote>
+      {parts.map((part, index) => index % 2 === 0 ? part : <mark key={index}>{part}</mark>)}
+    </blockquote>
+  </section>
+}
+
+function Quote({ title, text }) {
+  return <section>
+    <h3 className="font-semibold">{title}</h3>
+    <blockquote className="mt-1 whitespace-pre-wrap border-l border-focus pl-3">{text}</blockquote>
+  </section>
+}
+
+function Citation({ code, fragment, date }) {
+  const [state, setState] = useState({})
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest(`juridico/${encodeURIComponent(code)}/citas/${encodeURIComponent(fragment)}?fecha=${encodeURIComponent(date)}`,
+      { signal: controller.signal })
+      .then(citation => { if (!controller.signal.aborted) setState({ citation }) })
+      .catch(error => { if (!controller.signal.aborted) setState({ error: error.message }) })
+    return () => controller.abort()
+  }, [code, fragment, date])
+  const { citation, error } = state
+  return <div className="work-result-grid">
+    {error && <p className="work-card" role="alert">{error}</p>}
+    {!citation && !error && <p className="work-card" role="status">Cargando cita…</p>}
+    {citation && <>
+      <article className="work-card work-answer work-stack">
+        <header className="grid gap-2">
+          <p className="work-kicker">Cláusula {citation.clausula} · Versión {citation.version}</p>
+          <h2 className="work-heading">{citation.documento}</h2>
+        </header>
+        <div className="work-source work-citation"><Quote title="Fragmento citado" text={citation.texto} /></div>
+      </article>
+      <aside className="work-card work-stack">
+        <h2 className="work-heading">Vigencia de la cita</h2>
+        <dl className="work-source grid gap-2">
+          <div><dt className="text-silver">Fecha consultada</dt><dd>{date}</dd></div>
+          <div><dt className="text-silver">Vigente desde</dt><dd>{citation.desde}</dd></div>
+          <div><dt className="text-silver">Vigente hasta</dt><dd>{citation.hasta ?? 'Sin fecha de fin'}</dd></div>
+        </dl>
+      </aside>
+    </>}
+  </div>
+}

@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
+import { authRequest } from '../authApi.js'
+import logo from '../assets/lexinorma-cr.png'
+import './workspace.css'
+
+export default function PanelPage() {
+  const navigate = useNavigate()
+  const caseRoute = useMatch('/panel/expedientes/:code/*')
+  const legalRoute = useMatch('/panel/expedientes/:code/juridico/*')
+  const [profile, setProfile] = useState(null)
+  const [message, setMessage] = useState('Verificando sesión…')
+  const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function verify() {
+      try {
+        const account = await authRequest('session', { signal: controller.signal })
+        setProfile(account)
+        setMessage('')
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setProfile(null)
+        if (error.status === 401) navigate('/login', { replace: true })
+        else setMessage('No se pudo verificar la sesión. Recargá la página para reintentar.')
+      }
+    }
+
+    verify()
+    const timer = setInterval(verify, 15000)
+    window.addEventListener('focus', verify)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      window.removeEventListener('focus', verify)
+    }
+  }, [navigate])
+
+  async function logout() {
+    setPending(true)
+    setMessage('')
+    try {
+      await authRequest('logout', { method: 'POST' })
+      navigate('/login', { replace: true })
+    } catch {
+      setMessage('No se pudo cerrar la sesión. Intentá de nuevo.')
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="work-layout">
+      <header className="work-topbar">
+        <img src={logo} alt="LexiNorma CR" width="1200" height="495" />
+        <div className="work-context">{legalRoute ? 'Consola jurídica' : profile?.roles.includes('Cliente') ? 'Portal del cliente' : 'Panel de trabajo'}</div>
+        {profile && <div className="work-account">
+          <div><strong>{profile.name}</strong><span>{profile.roles.join(', ')}</span></div>
+          <button type="button" disabled={pending} onClick={logout} className="work-secondary">
+            {pending ? 'Cerrando…' : 'Cerrar sesión'}
+          </button>
+        </div>}
+      </header>
+      {profile && <nav className="work-navigation" aria-label="Navegación del panel">
+        {profile.roles.includes('Cliente') && <NavLink to="/panel" end
+          className={({ isActive }) => isActive || (caseRoute && !legalRoute) ? 'work-active' : ''}>Expedientes</NavLink>}
+        {caseRoute && <NavLink to={`/panel/expedientes/${encodeURIComponent(caseRoute.params.code)}/juridico`}
+          className={({ isActive }) => isActive ? 'work-active' : ''}>Consulta jurídica</NavLink>}
+        <NavLink to="/panel/agentes" className={({ isActive }) => isActive ? 'work-active' : ''}>Agentes</NavLink>
+      </nav>}
+      <main className="work-main">
+        {message && <p role="status" className="work-card">{message}</p>}
+        {profile && <Outlet context={profile} />}
+      </main>
+    </div>
+  )
+}

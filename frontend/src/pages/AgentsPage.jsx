@@ -1,0 +1,282 @@
+import { useEffect, useState } from 'react'
+import { Link, useOutletContext, useParams } from 'react-router'
+import { apiRequest } from '../authApi.js'
+import sampleInvoice from '../assets/factura-demo.json'
+import sampleInvoiceUrl from '../assets/factura-demo.json?url'
+
+const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
+const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold hover:bg-burgundy-hover disabled:opacity-60'
+const titles = {
+  id: 'Folio', numero: 'Número', estado: 'Estado', validacion: 'Validación tributaria',
+  fuente_validacion: 'Fuente de validación',
+  total_crc: 'Total en colones', fecha_tasa: 'Fecha de la tasa', fuente_tasa: 'Fuente de la tasa',
+  usd: 'Dólares', crc: 'Colones', fecha_solicitada: 'Fecha solicitada',
+  respuesta_enviada: 'Respuesta enviada', respuesta_sugerida_ia: 'Borrador interno',
+  total_confirmado_crc: 'Total confirmado en colones', facturas_confirmadas: 'Facturas confirmadas',
+  tickets_recibidos: 'Tickets recibidos', tickets_respondidos: 'Tickets respondidos',
+  categoria: 'Categoría', operacion: 'Operación',
+}
+const statuses = {
+  pendiente_revision: 'Pendiente de revisión', en_revision: 'En revisión',
+  encontrado: 'Encontrado', no_encontrado: 'Sin resultado', error_proveedor: 'Proveedor no disponible',
+  borrador: 'Borrador', confirmada: 'Confirmada', respondido: 'Respondido', aprobado: 'Aprobado',
+}
+const days = { start: '2026-01-01', end: '2026-12-31', invoice: '2026-06-01' }
+const forms = {
+  facturas: [
+    ['emisor', 'Emisor'],
+    ['identificacion', 'Identificación'],
+    ['numero', 'Número de factura'],
+    ['fecha', 'Fecha de emisión', '', 'date'],
+    ['moneda', 'Moneda', '', ['USD', 'CRC']],
+    ['subtotal', 'Subtotal'],
+    ['impuestos', 'Impuestos'],
+    ['total', 'Total'],
+  ],
+  conversion: [
+    ['monto', 'Monto en dólares', '113.00'],
+    ['operacion', 'Operación', 'venta', ['venta', 'compra']],
+    ['fecha', 'Fecha de referencia', days.invoice, 'date'],
+  ],
+  consultas: [
+    ['asunto', 'Asunto', 'Consulta por factura'],
+    ['mensaje', 'Mensaje', '¿Cuándo se emite el comprobante ficticio?', 'textarea'],
+  ],
+  reportes: [['desde', 'Desde', days.start, 'date'], ['hasta', 'Hasta', days.end, 'date']],
+  privacidad: [['formulario', 'Campos del formulario ficticio', 'Correo de contacto, cédula, salario y diagnóstico de salud.', 'textarea']],
+  comunicados: [['tema', 'Tema', 'Horario de atención de fin de año'], ['audiencia', 'Audiencia', 'personas usuarias']],
+}
+const labels = {
+  facturas: 'Procesar factura ficticia', conversion: 'Calcular conversión', consultas: 'Registrar consulta',
+  reportes: 'Generar reporte', privacidad: 'Revisar formulario', comunicados: 'Crear borrador',
+}
+const post = (path, body) => apiRequest(`agentes/${path}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+})
+
+function useRead(path, revision = 0) {
+  const [state, setState] = useState({})
+  useEffect(() => {
+    if (path === null) return
+    const controller = new AbortController()
+    apiRequest(`agentes/${path}`, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setState({ path, data }) })
+      .catch(error => { if (!controller.signal.aborted) setState({ path, error: error.message }) })
+    return () => controller.abort()
+  }, [path, revision])
+  return state.path === path ? state : {}
+}
+
+export default function AgentsPage() {
+  const { agentId } = useParams()
+  const { roles } = useOutletContext()
+  const { data: agents, error } = useRead('')
+  const agent = agents?.find(item => item.id === agentId)
+  return (
+    <section className="rounded-xl border border-line bg-graphite p-6 sm:p-8">
+      <h2 className="font-editorial text-3xl">{agent?.name ?? 'Centro de agentes'}</h2>
+      {error && <p role="alert" className="mt-3">{error}</p>}
+      {!agents && !error && <p role="status" className="mt-3">Cargando herramientas…</p>}
+      {agents && !agentId && (
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+          {roles.some(role => ['Administrador', 'Colaborador'].includes(role)) &&
+            <li><Link className="block rounded-md border border-line bg-obsidiana p-4 font-semibold text-focus hover:underline"
+              to="/panel/expedientes/DEMO-001/juridico">Asistente jurídico y detector de contradicciones</Link></li>}
+          {agents.map(item => <li key={item.id}><Link className="block rounded-md border border-line bg-obsidiana p-4 font-semibold text-focus hover:underline" to={item.id}>{item.name}</Link></li>)}
+        </ul>
+      )}
+      {agents && agentId && <Link className="mt-2 inline-block text-focus underline" to="/panel/agentes">Volver al centro</Link>}
+      {agents && agentId && !agent && <p role="status" className="mt-3">Esta herramienta no está habilitada para tu cuenta.</p>}
+      {agent && <AgentForm key={agent.id} agent={agent.id} roles={roles} />}
+      {agents && !agentId && roles.some(role => ['Administrador', 'Auditor'].includes(role)) && <Audit />}
+    </section>
+  )
+}
+
+function Input({ spec }) {
+  const [name, label, value, type = 'text'] = spec
+  return (
+    <label className="grid gap-1 font-semibold">
+      {label}
+      {type === 'textarea' ? <textarea className={control} name={name} defaultValue={value} rows={3} required />
+        : Array.isArray(type) ? <select className={control} name={name} defaultValue={value}>{type.map(item => <option key={item}>{item}</option>)}</select>
+          : <input className={control} type={type} name={name} defaultValue={value} required />}
+    </label>
+  )
+}
+
+function Audit() {
+  const [path, setPath] = useState('bitacora')
+  const { data, error } = useRead(path)
+  function filter(event) {
+    event.preventDefault()
+    const entries = [...new FormData(event.currentTarget)].filter(([, value]) => value)
+    setPath(`bitacora?${new URLSearchParams(entries)}`)
+  }
+  return <details className="mt-6">
+    <summary className="cursor-pointer font-semibold">Bitácora de agentes</summary>
+    <form onSubmit={filter} className="my-3 flex flex-wrap items-end gap-3">
+      <label>Desde<input className={control} type="date" name="desde" /></label>
+      <label>Hasta<input className={control} type="date" name="hasta" /></label>
+      <label>Estado<select className={control} name="estado"><option value="">Todos</option><option>completada</option><option>pendiente</option><option>error</option></select></label>
+      <button className={action}>Filtrar</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {data?.length === 0 && <p>Sin ejecuciones en este periodo.</p>}
+    {data?.map(row => <details className="border-t border-line py-2" key={row.folio}>
+      <summary>{row.agente} · {row.estado} · {new Date(row.fecha).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' })}</summary>
+      <p>Folio {row.folio} · Actor {row.actor} · {row.rol}</p><p>{row.resumen}</p>
+    </details>)}
+  </details>
+}
+
+function AgentForm({ agent, roles }) {
+  const withCase = agent === 'facturas' || agent === 'consultas'
+  const { data: cases, error: caseError } = useRead(withCase ? 'expedientes' : null)
+  const [selection, setSelection] = useState('')
+  const code = selection || cases?.[0]?.code
+  const [revision, setRevision] = useState(0)
+  const path = withCase && code ? `${agent}/${encodeURIComponent(code)}` : agent === 'comunicados' ? agent : null
+  const { data: items, error: listError } = useRead(path, revision)
+  const [result, setResult] = useState()
+  const [invoice, setInvoice] = useState({ fields: sampleInvoice, revision: 0 })
+  const [status, setStatus] = useState({ busy: false })
+  const canReply = roles.some(role => ['Colaborador', 'Administrador'].includes(role))
+
+  async function readInvoiceFile(event) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
+    input.value = ''
+    try {
+      if (file.size > 8192 || !file.name.toLowerCase().endsWith('.json')) throw new Error()
+      const fields = JSON.parse(await file.text())
+      if (!fields || !forms.facturas.every(([key]) => typeof fields[key] === 'string')) throw new Error()
+      setInvoice(previous => ({ fields, revision: previous.revision + 1 }))
+      setResult(undefined)
+      setStatus({ message: 'Factura cargada. Revisá los datos antes de procesarla.' })
+    } catch {
+      setStatus({ error: 'Elegí un JSON de hasta 8 KB con los campos de la factura de ejemplo.' })
+    }
+  }
+
+  async function submit(event, path, extra = {}) {
+    event.preventDefault()
+    const values = Object.fromEntries(new FormData(event.currentTarget))
+    setStatus({ busy: true })
+    setResult(undefined)
+    try {
+      const response = await post(path, { ...values, ...extra, ...(withCase ? { expediente: code } : {}) })
+      if (['conversion', 'reportes', 'privacidad'].includes(agent)) setResult(response)
+      setRevision(value => value + 1)
+      setStatus({ busy: false, message: 'Operación completada.' })
+    } catch (error) {
+      setStatus({ busy: false, error: error.message })
+    }
+  }
+
+  return <div className="mt-5 grid gap-5">
+    {agent === 'conversion' && <ProviderQuery provider="bccr" readOnly={!canReply} />}
+    {agent === 'facturas' && roles.includes('Administrador') && <ProviderQuery provider="hacienda" />}
+    {withCase && cases?.length > 0 && <label className="grid gap-1 font-semibold">
+      Expediente
+      <select className={control} disabled={status.busy} value={code} onChange={event => {
+        setSelection(event.target.value)
+        setResult(undefined)
+        setStatus({ busy: false })
+      }}>
+        {cases.map(item => <option value={item.code} key={item.code}>{item.code} — {item.title}</option>)}
+      </select>
+    </label>}
+    {withCase && cases?.length === 0 && <p>No hay expedientes asignados a tu cuenta.</p>}
+    {(caseError || listError) && <p role="alert">{caseError || listError}</p>}
+    {agent === 'facturas' && code && <div className="grid gap-2">
+      <a href={sampleInvoiceUrl} download="factura-demo.json" className="text-focus underline">Descargar factura de ejemplo</a>
+      <label className="grid gap-1">Cargar una factura ficticia en JSON
+        <input type="file" accept=".json,application/json" className={control} onChange={readInvoiceFile} disabled={status.busy} />
+      </label>
+    </div>}
+    {(!withCase || code) && <form className="grid gap-3" onSubmit={event => submit(event, agent)}>
+      {forms[agent].map(spec => agent === 'facturas'
+        ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]], spec[3]]} />
+        : <Input key={spec[0]} spec={spec} />)}
+      <button className={action} disabled={status.busy}>{labels[agent]}</button>
+    </form>}
+    {status.error && <p role="alert" className="text-focus">{status.error}</p>}
+    {(status.busy || status.message) && <p role="status">{status.busy ? 'Procesando…' : status.message}</p>}
+    {result && <Result data={result} />}
+    {items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
+      <Result data={item} hidden={agent === 'comunicados' && item.estado === 'borrador' ? ['texto'] : []} />
+      {agent === 'facturas' && item.estado === 'borrador' && roles.includes('Colaborador') &&
+        <form onSubmit={event => submit(event, 'facturas/confirmar', { id: item.id, confirmar: true })}>
+          <Confirm label="Revisé los importes" button="Confirmar factura" busy={status.busy} />
+        </form>}
+      {agent === 'consultas' && item.estado === 'en_revision' && canReply &&
+        <form className="grid gap-2" onSubmit={event => submit(event, 'consultas/responder', { id: item.id, confirmar: true })}>
+          <Input spec={['respuesta', 'Respuesta para el cliente', item.respuesta_sugerida_ia, 'textarea']} />
+          <Confirm label="Revisé la respuesta" button="Publicar en el ticket" busy={status.busy} />
+        </form>}
+      {agent === 'comunicados' && item.estado === 'borrador' &&
+        <form className="grid gap-2" onSubmit={event => submit(event, 'comunicados/guardar', {
+          id: item.id, confirmar: event.nativeEvent.submitter?.value === 'approve',
+        })}>
+          <Input spec={['texto', 'Texto del comunicado', item.texto, 'textarea']} />
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-md border border-line px-4 py-2" disabled={status.busy}>Guardar borrador</button>
+            <button className={action} value="approve" disabled={status.busy}>Aprobar comunicado</button>
+          </div>
+        </form>}
+    </article>)}
+  </div>
+}
+
+function Confirm({ label, button, busy }) {
+  return <div className="flex flex-wrap items-center gap-3">
+    <label className="flex items-center gap-2"><input type="checkbox" required />{label}</label>
+    <button className={action} disabled={busy}>{button}</button>
+  </div>
+}
+
+function ProviderQuery({ provider, readOnly }) {
+  const bccr = provider === 'bccr'
+  const [status, setStatus] = useState({})
+  async function lookup(event) {
+    event.preventDefault()
+    const body = Object.fromEntries(new FormData(event.currentTarget))
+    setStatus({ busy: true })
+    try {
+      const result = await apiRequest(`integraciones/${provider}`, readOnly ? undefined : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      setStatus({ result })
+    } catch (error) {
+      setStatus({ error: error.status === 503
+        ? bccr ? 'No hay una lectura disponible.' : 'Hacienda no pudo completar la consulta.'
+        : error.message })
+    }
+  }
+  const result = status.result
+  return <section className="grid gap-3 rounded-md border border-line bg-obsidiana p-4">
+    <h3 className="font-semibold">{bccr ? 'Banco Central de Costa Rica' : 'Ministerio de Hacienda'}</h3>
+    <form onSubmit={lookup} className="grid gap-2">
+      {!bccr && <Input spec={['identificacion', 'Identificación', '0000000000']} />}
+      <button className={action} disabled={status.busy}>{bccr ? 'Consultar tipo de cambio' : 'Validar identificación'}</button>
+    </form>
+    {status.busy && <p role="status">Consultando…</p>}
+    {status.error && <p role="alert" className="text-focus">{status.error}</p>}
+    {result && <div role="status"><Result data={result} /></div>}
+  </section>
+}
+
+function Result({ data, hidden = [] }) {
+  return <div>
+    <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">
+      {Object.entries(data).filter(([key, value]) => !hidden.includes(key) && value !== null && ['string', 'number'].includes(typeof value)).map(([key, value]) =>
+        <div className="contents" key={key}><dt className="capitalize text-silver">{titles[key] ?? key.replaceAll('_', ' ')}</dt><dd className="whitespace-pre-wrap break-words">{Object.hasOwn(statuses, value) ? statuses[value] : value}</dd></div>)}
+    </dl>
+    {data.hallazgos && (data.hallazgos.length ? <ul className="mt-3 grid gap-2">
+      {data.hallazgos.map(item => <li key={item.campo}><strong>{item.campo}</strong> — {item.revision}</li>)}
+    </ul> : <p className="mt-3">Sin coincidencias en los campos revisados.</p>)}
+    {data.referencias?.map(item => <p className="mt-3" key={item.url}><a className="text-focus underline" href={item.url}>{item.titulo}</a></p>)}
+  </div>
+}

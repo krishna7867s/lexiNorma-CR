@@ -1,0 +1,91 @@
+{
+  "name": "LexiNorma CR · Sincronización de tipo de cambio",
+  "nodes": [
+    {
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "2231cf76-898e-47a7-aaf2-7e9fc24dbf52",
+      "name": "Cada día a las 07:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "id": "6aa8fa81-293f-4eb4-8c97-261be685a280",
+      "name": "Ejecutar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "parameters": {}
+    },
+    {
+      "id": "6eccf5a7-f2be-43cb-83ed-06201ed82f4e",
+      "name": "Consultar Express",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/api/automatizaciones/tipo-cambio",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada día a las 07:15": {
+      "main": [
+        [
+          {
+            "node": "Consultar Express",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Consultar Express",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Costa_Rica",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}
