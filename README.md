@@ -23,9 +23,9 @@ La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejec
 
 ## Biblioteca de normativa costarricense
 
-En el panel, abrí **Normativa**. Buscá por número de ley, artículo o tema y seleccioná **Abrir en Rayos X**. La selección inicial incluye el artículo 2 de la Ley 4179, el artículo 18 del Código de Trabajo y el artículo 1 de la Ley 8968. Cada ficha muestra un fragmento textual, identifica la edición consultada y enlaza al texto de SINALEVI.
+En el panel, abrí **Normativa**. Buscá por número de ley, artículo o tema y seleccioná **Abrir en Rayos X**. La selección incluye 14 artículos de la Ley 4179, el Código de Trabajo y la Ley 8968. Cada ficha identifica la edición o el pronunciamiento consultado, indica la fecha de revisión y enlaza a SINALEVI. Las fichas distinguen el resumen editorial del fragmento textual cuando hay uno.
 
-Los registros editoriales están en `frontend/src/assets/normativa-cr.js`. Para incorporar otro artículo, verificá el fragmento en la ficha oficial y registrá el enlace y la versión consultada. El catálogo es estático y no envía las búsquedas a servicios externos. La vigencia histórica y la actualización automática quedan pendientes.
+Los registros editoriales están en `frontend/src/assets/normativa-cr.js`. Para incorporar otro artículo, cotejá el artículo en la fuente oficial y registrá el enlace, la versión y la fecha de consulta. El catálogo es estático y no envía las búsquedas a servicios externos. La vigencia histórica y la actualización automática quedan pendientes.
 
 ## Pruebas unitarias
 

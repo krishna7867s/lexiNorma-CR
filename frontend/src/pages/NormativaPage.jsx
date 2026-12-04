@@ -59,12 +59,15 @@ function NormativaCitation({ entry }) {
         <p className="work-kicker">Ley {entry.number} · Artículo {entry.article}</p>
         <h2 className="work-heading mt-1">{entry.title}</h2>
       </div>
-      <p>{entry.summary}</p>
-      <section className="work-source work-citation">
+      <section>
+        <h3 className="font-semibold">Resumen editorial</h3>
+        <p className="mt-1">{entry.summary}</p>
+      </section>
+      {entry.quote && <section className="work-source work-citation">
         <h3 className="font-semibold">Fragmento del artículo</h3>
         <blockquote className="mt-2">«{entry.quote}»</blockquote>
-      </section>
-      <p className="text-silver">{entry.version}. Consultá la ficha oficial para verificar la vigencia aplicable.</p>
+      </section>}
+      <p className="text-silver">{entry.version}. Fuente consultada el <time dateTime={entry.checkedAt}>{entry.checkedAt}</time>. Consultá la ficha oficial para comprobar la vigencia aplicable.</p>
       <a className="work-primary w-fit" href={entry.source} target="_blank" rel="noopener noreferrer">
         Ver texto en SINALEVI
       </a>
