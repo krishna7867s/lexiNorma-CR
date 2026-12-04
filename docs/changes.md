@@ -7,3 +7,4 @@
 - Ajuste incremental 7: mejora menor documentada
 - Ajuste incremental 8: mejora menor documentada
 - Ajuste incremental 9: mejora menor documentada
+- Ajuste incremental 10: mejora menor documentada
