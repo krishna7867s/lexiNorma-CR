@@ -21,6 +21,12 @@ notepad backend/.env
 
 La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts de [`backend/db/`](backend/db/) (`001_cuentas.sql`, `002_expedientes.sql`, `002b_tablas_sistema.sql`, `003_documentos_demo.sql`, `004_operacion_agentes.sql`, `005_fuente_validacion.sql`, `006_automatizaciones.sql`, `007_contrato_demo.sql` y `008_gobernanza_usuario.sql`). El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
+## Biblioteca de normativa costarricense
+
+En el panel, abrí **Normativa**. Buscá por número de ley, artículo o tema y seleccioná **Abrir en Rayos X**. La selección inicial incluye el artículo 2 de la Ley 4179, el artículo 18 del Código de Trabajo y el artículo 1 de la Ley 8968. Cada ficha muestra un fragmento textual, identifica la edición consultada y enlaza al texto de SINALEVI.
+
+Los registros editoriales están en `frontend/src/assets/normativa-cr.js`. Para incorporar otro artículo, verificá el fragmento en la ficha oficial y registrá el enlace y la versión consultada. El catálogo es estático y no envía las búsquedas a servicios externos. La vigencia histórica y la actualización automática quedan pendientes.
+
 ## Pruebas unitarias
 
 Desde la raíz ejecutá:
