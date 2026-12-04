@@ -15,3 +15,4 @@
 - Ajuste incremental 15: mejora menor documentada
 - Ajuste incremental 16: mejora menor documentada
 - Ajuste incremental 17: mejora menor documentada
+- Ajuste incremental 18: mejora menor documentada
