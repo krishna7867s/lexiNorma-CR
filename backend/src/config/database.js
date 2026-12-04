@@ -36,3 +36,11 @@ export function createDatabasePool() {
   })
   return pool
 }
+
+/**
+ * Verifica que el pool de PostgreSQL responda correctamente.
+ */
+export async function checkDatabaseConnection(pool) {
+  await pool.query('SELECT 1')
+  return true
+}
