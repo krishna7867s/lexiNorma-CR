@@ -12,3 +12,4 @@
 - Ajuste incremental 12: mejora menor documentada
 - Ajuste incremental 13: mejora menor documentada
 - Ajuste incremental 14: mejora menor documentada
+- Ajuste incremental 15: mejora menor documentada
