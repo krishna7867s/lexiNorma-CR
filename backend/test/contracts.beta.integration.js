@@ -1,0 +1,161 @@
+﻿import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { PGlite } from '@electric-sql/pglite'
+import bcrypt from 'bcryptjs'
+import { createApp } from '../src/app.js'
+import { createAccounts } from '../src/models/accounts.js'
+import { createCases } from '../src/models/cases.js'
+import { createApiRouter } from '../src/routes/auth.js'
+
+function selectablePdf(pages) {
+  const pageIds = pages.map((_, index) => 4 + index * 2)
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Count ${pages.length} /Kids [${pageIds.map(id => id + ' 0 R').join(' ')}] >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+  ]
+  for (const [index, text] of pages.entries()) {
+    const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageIds[index] + 1} 0 R >>`,
+      `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`,
+    )
+  }
+  let source = '%PDF-1.4\n'
+  const offsets = ['0000000000 65535 f ']
+  for (const [index, object] of objects.entries()) {
+    offsets.push(String(Buffer.byteLength(source, 'latin1')).padStart(10, '0') + ' 00000 n ')
+    source += `${index + 1} 0 obj\n${object}\nendobj\n`
+  }
+  const xref = Buffer.byteLength(source, 'latin1')
+  source += `xref\n0 ${offsets.length}\n${offsets.join('\n')}\ntrailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(source, 'latin1')
+}
+
+test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL aislado', async t => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;')
+  const migration = name => readFile(new URL(`../db/${name}.sql`, import.meta.url), 'utf8').then(sql => db.exec(sql))
+  for (const name of ['001_cuentas', '002_expedientes', '002b_tablas_sistema']) await migration(name)
+  const password = 'ContratoBeta2026!'
+  const hash = await bcrypt.hash(password, 10)
+  await db.query(`INSERT INTO public.usuarios (nombre_completo, correo, password_hash)
+    VALUES ('María Demo','maria@example.test',$1), ('Diego Demo','diego@example.test',$1),
+           ('Colaboradora Demo','staff@example.test',$1)`, [hash])
+  await db.exec(`INSERT INTO public.roles (nombre, descripcion) VALUES ('Cliente','demo'), ('Colaborador','demo');
+    INSERT INTO public.usuario_roles (id_usuario, id_rol) VALUES (1,1),(2,1),(3,2);
+    INSERT INTO public.expedientes (codigo_caso,titulo,id_cliente,id_abogado_responsable,estado)
+    VALUES ('DEMO-001','Caso de María',1,3,'Abierto'), ('DEMO-002','Caso de Diego',2,NULL,'Abierto');`)
+  await migration('007_contrato_demo')
+  await migration('010_contratos_pdf')
+  await migration('010_contratos_pdf')
+
+  const pool = {
+    query: (...args) => db.query(...args),
+    connect: async () => ({ query: (...args) => db.query(...args), release() {} }),
+  }
+  const origin = 'http://127.0.0.1:5173'
+  const server = createApp(createApiRouter({
+    pool, accounts: createAccounts(pool), cases: createCases(pool), origin,
+    secret: randomBytes(32).toString('hex'), ttl: 600, secure: false,
+  })).listen(0, '127.0.0.1')
+  t.after(() => server.close())
+  await once(server, 'listening')
+
+  function request(path, { cookie, body, method = 'GET', type = 'application/json', source = origin } = {}) {
+    return fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+      method,
+      headers: { origin: source, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': type } : {}) },
+      body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
+    })
+  }
+
+  async function login(name) {
+    const response = await request('/auth/login', {
+      method: 'POST', body: { email: `${name}@example.test`, password },
+    })
+    assert.equal(response.status, 204)
+    return response.headers.getSetCookie()[0].split(';')[0]
+  }
+
+  const maria = await login('maria')
+  const diego = await login('diego')
+  const staff = await login('staff')
+  const route = '/juridico/DEMO-001/contratos'
+  const [base] = await (await request(route, { cookie: staff })).json()
+  const pdf = selectablePdf(['Portada del contrato', 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.'])
+  const upload = (path, cookie = staff, body = pdf, options = {}) =>
+    request(path, { cookie, method: 'POST', type: 'application/pdf', body, ...options })
+
+  const future = new Date().getUTCFullYear() + 2
+  const starts = `${future}-01-01`
+  const uploadPath = `${route}?base=${base.id}&desde=${starts}`
+  assert.equal((await upload(uploadPath, undefined, pdf, { cookie: null })).status, 401)
+  assert.equal((await upload(uploadPath, maria)).status, 403)
+  assert.equal((await upload(uploadPath.replace('DEMO-001', 'DEMO-002'))).status, 404)
+  assert.equal((await upload(uploadPath, staff, pdf, { source: 'https://example.test' })).status, 403)
+  assert.equal((await upload(uploadPath, staff, pdf, { type: 'text/plain' })).status, 415)
+  assert.equal((await upload(uploadPath, staff, Buffer.from('no PDF'))).status, 415)
+  assert.equal((await upload(uploadPath, staff, Buffer.alloc(10 * 1024 * 1024 + 1))).status, 413)
+
+  const uploaded = await upload(uploadPath)
+  assert.equal(uploaded.status, 201)
+  const version = await uploaded.json()
+  assert.equal(version.version, 3)
+  assert.equal(version.indexStatus, 'indexado')
+  assert.equal((await upload(uploadPath)).status, 409)
+  assert.equal((await upload(`${route}?base=${version.id}&desde=${future}-02-01`)).status, 409)
+  const stored = await db.query('SELECT bytes FROM lexinorma_private.contratos_pdf WHERE id_documento = $1', [version.id])
+  assert.deepEqual(Buffer.from(stored.rows[0].bytes), pdf)
+  await db.exec('SET ROLE anon')
+  await assert.rejects(db.query('SELECT bytes FROM lexinorma_private.contratos_pdf'), { code: '42501' })
+  await db.exec('RESET ROLE')
+
+  const docPath = `/expedientes/DEMO-001/documentos/${version.id}`
+  const document = await (await request(docPath, { cookie: maria })).json()
+  assert.deepEqual(document.history.map(item => item.version), [3, 2, 1])
+  assert.equal(document.history[1].validUntil, `${future - 1}-12-31`)
+  assert.equal(document.sections[0].page, 2)
+  assert.equal((await request(docPath, { cookie: diego })).status, 404)
+
+  async function consult(fecha) {
+    const response = await request('/juridico/DEMO-001/consulta', { cookie: maria, method: 'POST',
+      body: { fecha, pregunta: '¿Cuántos días de preaviso exige el contrato vigente?' } })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+
+  assert.equal((await consult('2026-05-31')).dias, 10)
+  assert.equal((await consult(`${future - 1}-12-31`)).dias, 30)
+  const answer = await consult(starts)
+  assert.equal(answer.dias, 45)
+  const citation = `/juridico/DEMO-001/citas/${answer.cita.id}?fecha=${starts}`
+  const opened = await (await request(citation, { cookie: maria })).json()
+  assert.equal(opened.pagina, 2)
+  assert.equal(opened.texto, 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.')
+  assert.equal((await request(citation, { cookie: diego })).status, 404)
+
+  const missing = await upload(`${route}?base=${version.id}&desde=${future}-02-01`,
+    staff, selectablePdf(['Cláusula 1. Objeto del contrato.']))
+  assert.equal(missing.status, 201)
+  const pending = await missing.json()
+  assert.equal(pending.reviewReason, 'clausula_4_no_identificada')
+  const corrupt = await upload(`${route}?base=${pending.id}&desde=${future}-03-01`,
+    staff, Buffer.from('%PDF-1.4\narchivo dañado'))
+  assert.equal(corrupt.status, 201)
+  const failed = await corrupt.json()
+  assert.equal(failed.reviewReason, 'extraccion_fallida')
+  assert.equal((await consult(`${future}-03-01`)).dias, 45)
+
+  await db.exec('ALTER TABLE lexinorma_private.contratos_pdf ADD CONSTRAINT simular_error CHECK (false) NOT VALID')
+  const rolledBack = await upload(`${route}?base=${failed.id}&desde=${future}-04-01`,
+    staff, selectablePdf(['Cláusula 4. Para terminar el contrato, se exige un preaviso de 60 días.']))
+  assert.equal(rolledBack.status, 500)
+  const counts = await db.query(`SELECT (SELECT count(*)::int FROM public.documentos) AS docs,
+    (SELECT count(*)::int FROM lexinorma_private.contratos_pdf) AS files`)
+  assert.deepEqual(counts.rows, [{ docs: 5, files: 3 }])
+})

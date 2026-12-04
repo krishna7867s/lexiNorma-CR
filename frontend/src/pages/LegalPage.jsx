@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
+import ContractUpload from './ContractUpload.jsx'
 
 const control = 'rounded-md border border-line bg-obsidiana px-3 py-2'
 const mainButton = 'work-primary disabled:opacity-60'
@@ -76,6 +77,7 @@ function LegalForm({ code, date, base }) {
     {state.pending && <p className="mt-3 text-silver" role="status">Consultando fuentes…</p>}
     {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
     </section>
+    {roles.includes('Colaborador') && <ContractUpload code={code} />}
     {result && (detector ? <DetectorResult result={result} base={base} /> : <div className={result.cita ? 'work-result-grid' : 'work-stack'}>
       <article className="work-card work-answer grid gap-3">
       <p className="work-kicker">Respuesta contractual</p>
@@ -170,6 +172,7 @@ function Citation({ code, fragment, date }) {
         <header className="grid gap-2">
           <p className="work-kicker">Cláusula {citation.clausula} · Versión {citation.version}</p>
           <h2 className="work-heading">{citation.documento}</h2>
+          {citation.pagina && <p className="text-silver">Página {citation.pagina} del PDF</p>}
         </header>
         <div className="work-source work-citation"><Quote title="Fragmento citado" text={citation.texto} /></div>
       </article>

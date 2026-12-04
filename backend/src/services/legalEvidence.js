@@ -3,7 +3,7 @@ import { scopedCase } from './agentOperations.js'
 import { createAiClient } from './aiClient.js'
 
 const eligible = `WITH permitted AS MATERIALIZED (
-  SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto,
+  SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto, f.pagina_pdf,
     d.titulo, d.version, d.fecha_vigencia_inicio, d.fecha_vigencia_fin
   FROM public.fragmentos_rag f
   JOIN public.documentos d USING (id_documento)
@@ -17,7 +17,7 @@ const eligible = `WITH permitted AS MATERIALIZED (
     AND (d.fecha_vigencia_fin IS NULL OR d.fecha_vigencia_fin >= $4::date)
 )`
 
-const citationFields = `id_fragmento::text AS id, numero_seccion AS clausula, contenido_texto AS texto,
+const citationFields = `id_fragmento::text AS id, numero_seccion AS clausula, contenido_texto AS texto, pagina_pdf AS pagina,
   titulo AS documento, version, fecha_vigencia_inicio::text AS desde, fecha_vigencia_fin::text AS hasta`
 
 const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -37,7 +37,7 @@ async function retrieve(db, actor, code, at) {
   )
   if (rows.length !== 1) return null
   const citation = rows[0]
-  const match = normalize(citation.texto).match(sourcePattern)
+  const match = normalize(citation.texto).replace(/\s+/g, ' ').match(sourcePattern)
   return match ? { citation, days: Number(match[1]) } : null
 }
 

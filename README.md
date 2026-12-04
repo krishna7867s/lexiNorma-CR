@@ -6,7 +6,7 @@ Este repositorio contiene la demo y el avance solicitado del proyecto LexiNorma 
 
 ## Configuración local en Windows
 
-Desde PowerShell, en la raíz del proyecto, con Node.js 22.12 o posterior:
+Desde PowerShell, en la raíz del proyecto, con Node.js 22.13 o posterior:
 
 ```powershell
 npm.cmd ci
@@ -55,6 +55,32 @@ El [script 007_contrato_demo.sql](backend/db/007_contrato_demo.sql) ya se ejecut
 Con Express activo y las cuentas ficticias preparadas, configurá `TEST_DEMO_PASSWORD` y `DEMO_STAFF_PASSWORD` y ejecutá `node --test backend/test/legal.integration.js`. Si Diego usa una contraseña distinta a la de María, configurá también `TEST_DIEGO_PASSWORD`.
 
 PostgreSQL limita primero las secciones por expediente, rol, nivel de acceso, estado de indexación y vigencia. La búsqueda léxica selecciona la cláusula de preaviso y Express construye la respuesta con una plantilla determinista y el plazo copiado de la fuente. Rayos X vuelve a comprobar el acceso y la vigencia del fragmento solicitado. La bitácora conserva el folio, el actor, el estado y los IDs usados. Queda pendiente conectar un proveedor para generar respuestas abiertas y analizar adendas fuera del patrón de la demo.
+
+## Beta privada · Carga de contratos PDF
+
+En una base PostgreSQL de pruebas con las tablas y la demo del contrato ya cargadas, aplicá [010_contratos_pdf.sql](backend/db/010_contratos_pdf.sql) antes de arrancar la app. En Supabase podés usar el editor SQL. La migración puede repetirse y conserva los contratos ficticios. La conexión de Express debe usar el rol que aplica la migración o un rol de servidor con los permisos correspondientes.
+
+1. Ingresá como el Colaborador asignado a DEMO-001. Desde el Centro de agentes, abrí **Asistente jurídico y detector de contradicciones** y buscá **Nueva versión de contrato**.
+2. Elegí el contrato existente, indicá una fecha posterior al inicio de la última versión y seleccioná un PDF de texto seleccionable de hasta 10 MiB. Para la demo, poné en una página la frase «Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.» como párrafo propio.
+3. Ingresá como María. En DEMO-001, abrí el contrato y su **Historial de versiones**. La versión cargada incluye un enlace a Rayos X con el texto y la página del PDF. En **Consultar contrato**, preguntá por el preaviso el día anterior al inicio y el día de inicio. La primera consulta conserva la versión anterior y la segunda cita la nueva.
+4. Un PDF que falla al extraer texto o carece de una cláusula 4 identificable se guarda **Pendiente de revisión**. Esa versión queda fuera de las consultas por fecha y conserva intacto el intervalo anterior. El extractor trabaja sobre texto seleccionable y admite hasta 80 páginas. La beta no incluye OCR ni un flujo para aprobar un borrador pendiente.
+
+Express guarda el PDF como `bytea` en el esquema privado `lexinorma_private` de PostgreSQL. El PDF, los metadatos, la vigencia anterior y la cláusula se guardan en la misma transacción. La API pública de la app devuelve el fragmento autorizado, con la página de referencia. El PDF original queda en el esquema privado.
+
+| Solicitud | Resultado |
+| --- | --- |
+| `GET /api/juridico/:code/contratos` | Lista de versiones base para el Colaborador asignado. |
+| `POST /api/juridico/:code/contratos?base=<id>&desde=AAAA-MM-DD` | Cuerpo binario con `Content-Type: application/pdf`. Responde `201` con el ID, número de versión y estado de indexación. |
+| Errores de carga | `401` sin sesión, `403` sin rol u origen permitido, `404` sin expediente o contrato autorizado, `409` con base desactualizada, mismo PDF o fecha incompatible, `413` si excede el límite y `415` si el tipo o la firma básica no corresponde. |
+
+Para repetir la prueba con Express, PDF.js y una instancia PostgreSQL aislada en memoria, ejecutá:
+
+```powershell
+npm.cmd ci
+node --test backend/test/contracts.beta.integration.js
+```
+
+La prueba crea las cuentas y los contratos ficticios en memoria y verifica permisos, rechazo de duplicados, fechas antes y después de una versión futura, Rayos X, revisión pendiente, privacidad del PDF y reversión completa ante una falla de almacenamiento.
 
 ## Arrancar y probar
 

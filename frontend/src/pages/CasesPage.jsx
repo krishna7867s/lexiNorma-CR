@@ -69,6 +69,7 @@ function CasesContent({ code, documentId }) {
                       <span className="font-semibold">{document.title}</span>
                       <span className="ml-2 text-sm text-focus">Versión {document.version}</span>
                       <DocumentValidity document={document} />
+                      <DocumentReview document={document} />
                     </Link>
                   </li>
                 ))}
@@ -116,14 +117,22 @@ function DocumentValidity({ document }) {
   </p>
 }
 
+function DocumentReview({ document }) {
+  if (!document.reviewReason) return null
+  return <p className="mt-1 text-focus">Pendiente de revisión. {document.reviewReason === 'extraccion_fallida'
+    ? 'No se pudo extraer el texto del PDF.'
+    : 'No se identificó una cláusula 4 inequívoca.'}</p>
+}
+
 function DocumentDetail({ document, code }) {
   return (
     <div className="work-card">
       <h2 className="work-heading">Versión {document.version}</h2>
       <DocumentValidity document={document} />
+      <DocumentReview document={document} />
       {document.sections.map(section => (
         <section key={section.id} className="mt-5">
-          <h3 className="font-semibold">Sección {section.number}</h3>
+          <h3 className="font-semibold">Sección {section.number}{section.page ? ` · Página ${section.page} del PDF` : ''}</h3>
           <p className="mt-1 whitespace-pre-wrap">{section.text}</p>
         </section>
       ))}
@@ -135,6 +144,7 @@ function DocumentDetail({ document, code }) {
               <div>
                 <p className="font-semibold">Versión {version.version}</p>
                 <DocumentValidity document={version} />
+                <DocumentReview document={version} />
               </div>
               {version.clauseId && <Link className="work-secondary"
                 to={`/panel/expedientes/${encodeURIComponent(code)}/juridico/citas/${version.clauseId}?fecha=${encodeURIComponent(version.validFrom)}`}

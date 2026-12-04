@@ -4,7 +4,8 @@ const clientDocuments = `FROM public.documentos d
 
 const documentFields = `d.id_documento::text AS id, d.titulo AS title, d.version,
   d.fecha_vigencia_inicio::text AS "validFrom", d.fecha_vigencia_fin::text AS "validUntil",
-  d.estado_vigencia AS status`
+  d.estado_vigencia AS status, d.estado_indexacion AS "indexStatus",
+  d.motivo_revision AS "reviewReason"`
 
 export function createCases(pool) {
   return {
@@ -39,13 +40,14 @@ export function createCases(pool) {
         `SELECT ${documentFields}, COALESCE((
            SELECT jsonb_agg(
              jsonb_build_object('id', f.id_fragmento::text, 'number', f.numero_seccion,
-                                'text', f.contenido_texto)
+                                'text', f.contenido_texto, 'page', f.pagina_pdf)
              ORDER BY f.id_fragmento
            ) FROM public.fragmentos_rag f WHERE f.id_documento = d.id_documento
          ), '[]'::jsonb) AS sections,
          CASE WHEN d.categoria = 'contrato' THEN (
            SELECT jsonb_agg(jsonb_build_object(
              'id', v.id_documento::text, 'version', v.version,
+             'indexStatus', v.estado_indexacion, 'reviewReason', v.motivo_revision,
              'validFrom', v.fecha_vigencia_inicio::text, 'validUntil', v.fecha_vigencia_fin::text,
              'clauseId', (
                SELECT f.id_fragmento::text FROM public.fragmentos_rag f
