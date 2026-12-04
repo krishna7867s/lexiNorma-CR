@@ -5,3 +5,4 @@
 - Ajuste incremental 5: mejora menor documentada
 - Ajuste incremental 6: mejora menor documentada
 - Ajuste incremental 7: mejora menor documentada
+- Ajuste incremental 8: mejora menor documentada
