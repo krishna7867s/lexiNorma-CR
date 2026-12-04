@@ -17,3 +17,4 @@
 - Ajuste incremental 17: mejora menor documentada
 - Ajuste incremental 18: mejora menor documentada
 - Ajuste incremental 19: mejora menor documentada
+- Ajuste incremental 20: mejora menor documentada
