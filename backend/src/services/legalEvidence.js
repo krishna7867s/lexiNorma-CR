@@ -1,5 +1,6 @@
 import { date, field, id } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
+import { createAiClient } from './aiClient.js'
 
 const eligible = `WITH permitted AS MATERIALIZED (
   SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto,
@@ -31,12 +32,41 @@ async function retrieve(db, actor, code, at) {
      WHERE numero_seccion = '4'
        AND to_tsvector('spanish', contenido_texto) @@ plainto_tsquery('spanish', 'preaviso')
      ORDER BY ts_rank(to_tsvector('spanish', contenido_texto), plainto_tsquery('spanish', 'preaviso')) DESC,
-       id_fragmento LIMIT 2`, [code, actor.role, actor.userId, at],
+       id_fragmento LIMIT 2`,
+    [code, actor.role, actor.userId, at],
   )
   if (rows.length !== 1) return null
   const citation = rows[0]
   const match = normalize(citation.texto).match(sourcePattern)
   return match ? { citation, days: Number(match[1]) } : null
+}
+
+async function retrieveGeneralFragments(db, actor, code, at, queryText) {
+  const { rows } = await db.query(
+    `${eligible}
+     SELECT ${citationFields},
+       ts_rank(to_tsvector('spanish', contenido_texto), plainto_tsquery('spanish', $5)) AS rank
+     FROM permitted
+     WHERE to_tsvector('spanish', contenido_texto) @@ plainto_tsquery('spanish', $5)
+     ORDER BY rank DESC, id_fragmento
+     LIMIT 4`,
+    [code, actor.role, actor.userId, at, queryText],
+  )
+  if (rows.length) return rows
+
+  const tokens = normalize(queryText)
+    .split(/[^a-z0-9]+/)
+    .filter(token => token.length >= 4)
+    .slice(0, 4)
+  if (!tokens.length) return []
+
+  const all = await db.query(
+    `${eligible} SELECT ${citationFields} FROM permitted ORDER BY id_fragmento LIMIT 20`,
+    [code, actor.role, actor.userId, at],
+  )
+  return all.rows
+    .filter(row => tokens.some(token => normalize(`${row.titulo} ${row.texto}`).includes(token)))
+    .slice(0, 4)
 }
 
 export async function openCitation(db, actor, code, at, fragmentId) {
@@ -48,7 +78,7 @@ export async function openCitation(db, actor, code, at, fragmentId) {
   return citation
 }
 
-export async function legalOperation(db, actor, code, body, detector) {
+export async function legalOperation(db, actor, code, body, detector, aiClient = createAiClient()) {
   await scopedCase(db, actor, code)
   const at = date(body.fecha)
   const input = field(detector ? body.adenda : body.pregunta, detector ? 4000 : 500,
@@ -56,12 +86,41 @@ export async function legalOperation(db, actor, code, body, detector) {
   const normalized = normalize(input)
   const supported = detector || questionPattern.test(normalized)
   const evidence = supported ? await retrieve(db, actor, code, at) : null
-  const response = { fecha: at, estado: 'evidencia_insuficiente', mensaje: supported
-    ? missing : 'Falta comprobar una cláusula autorizada que responda a esta pregunta. La demo recupera el plazo de preaviso para terminar el contrato.' }
-  if (evidence && !detector) {
-    Object.assign(response, { estado: 'respuesta_con_cita', dias: evidence.days,
-      mensaje: `El contrato vigente en la fecha de referencia exige ${evidence.days} días de preaviso.` })
+
+  const response = {
+    fecha: at,
+    estado: 'evidencia_insuficiente',
+    mensaje: supported
+      ? missing
+      : 'Falta comprobar una cláusula autorizada que responda a esta pregunta. La demo recupera el plazo de preaviso para terminar el contrato.',
   }
+
+  if (evidence && !detector) {
+    Object.assign(response, {
+      estado: 'respuesta_con_cita',
+      dias: evidence.days,
+      mensaje: `El contrato vigente en la fecha de referencia exige ${evidence.days} días de preaviso.`,
+      cita: evidence.citation,
+    })
+  } else if (!detector && !supported && aiClient?.isConfigured()) {
+    const fragments = await retrieveGeneralFragments(db, actor, code, at, input)
+    if (fragments.length) {
+      const ai = await aiClient.generateJson({
+        systemPrompt: 'Sos un asistente jurídico costarricense. Respondé SOLO usando los fragmentos autorizados suministrados. Si no alcanzan para responder con certeza, devolvé {"suficiente":false,"mensaje":"Falta comprobar..."}. Si alcanzan, devolvé {"suficiente":true,"citaId":"<id>","mensaje":"<respuesta breve>"}.',
+        userPrompt: JSON.stringify({ fecha: at, pregunta: input, fragmentos: fragments }),
+      })
+      const cited = ai?.data?.suficiente && fragments.find(item => item.id === String(ai.data.citaId))
+      if (cited && typeof ai.data.mensaje === 'string' && ai.data.mensaje.trim()) {
+        Object.assign(response, {
+          estado: 'respuesta_con_cita',
+          mensaje: ai.data.mensaje.trim(),
+          cita: cited,
+          modelo_ia: `${ai.provider}:${ai.model}`,
+        })
+      }
+    }
+  }
+
   if (evidence && detector) {
     const matches = [...normalized.matchAll(/(?:preaviso de ([1-9]\d{0,2}) dias|([1-9]\d{0,2}) dias de preaviso)\b/g)]
     const ambiguous = /\b(?:no|salvo|excepto|habiles|minimo|maximo)\b/.test(normalized) ||
@@ -70,29 +129,79 @@ export async function legalOperation(db, actor, code, body, detector) {
       const proposed = Number(matches[0][1] ?? matches[0][2])
       const conflict = proposed !== evidence.days
       Object.assign(response, {
-        estado: 'pendiente_revision', semaforo: conflict ? 'rojo' : 'verde',
-        pasaje_adenda: input, dias: evidence.days,
+        estado: 'pendiente_revision',
+        semaforo: conflict ? 'rojo' : 'verde',
+        pasaje_adenda: input,
+        dias: evidence.days,
         mensaje: conflict ? 'El plazo propuesto contradice la cláusula vigente.' : 'Los plazos coinciden en los pasajes revisados.',
         sugerencia: conflict ? `Para terminar el contrato, se exige un preaviso de ${evidence.days} días.` : null,
       })
+    } else if (aiClient?.isConfigured()) {
+      const ai = await aiClient.generateJson({
+        systemPrompt: 'Compará el borrador de adenda contra la cláusula vigente. Devolvé JSON {"semaforo":"rojo|verde|amarillo","mensaje":"...","sugerencia":"...|null"}.',
+        userPrompt: JSON.stringify({ adenda: input, clausula: evidence.citation }),
+      })
+      if (ai?.data && ['rojo', 'verde', 'amarillo'].includes(ai.data.semaforo)) {
+        Object.assign(response, {
+          estado: 'pendiente_revision',
+          semaforo: ai.data.semaforo,
+          pasaje_adenda: input,
+          mensaje: String(ai.data.mensaje || 'Comparación asistida pendiente de revisión humana.'),
+          sugerencia: ai.data.sugerencia ? String(ai.data.sugerencia) : null,
+          modelo_ia: `${ai.provider}:${ai.model}`,
+        })
+      } else {
+        response.mensaje = 'Falta comprobar qué plazo único propone la adenda y si prevé excepciones o condiciones.'
+        response.semaforo = 'amarillo'
+      }
     } else {
       response.mensaje = 'Falta comprobar qué plazo único propone la adenda y si prevé excepciones o condiciones.'
       response.semaforo = 'amarillo'
     }
+  } else if (detector && !evidence && aiClient?.isConfigured()) {
+    const fragments = await retrieveGeneralFragments(db, actor, code, at, input)
+    if (fragments.length) {
+      const ai = await aiClient.generateJson({
+        systemPrompt: 'Compará la adenda propuesta contra los fragmentos del contrato vigente. Devolvé JSON {"semaforo":"rojo|verde|amarillo","citaId":"<id>","mensaje":"...","sugerencia":"...|null"}.',
+        userPrompt: JSON.stringify({ fecha: at, adenda: input, fragmentos: fragments }),
+      })
+      const cited = ai?.data && fragments.find(item => item.id === String(ai.data.citaId))
+      if (cited && ['rojo', 'verde', 'amarillo'].includes(ai.data.semaforo)) {
+        Object.assign(response, {
+          estado: 'pendiente_revision',
+          semaforo: ai.data.semaforo,
+          pasaje_adenda: input,
+          cita: cited,
+          mensaje: String(ai.data.mensaje || 'Comparación asistida pendiente de revisión humana.'),
+          sugerencia: ai.data.sugerencia ? String(ai.data.sugerencia) : null,
+          modelo_ia: `${ai.provider}:${ai.model}`,
+        })
+      }
+    }
   }
-  if (detector && !evidence) response.semaforo = 'amarillo'
-  if (evidence) response.cita = evidence.citation
+
+  if (detector && !response.semaforo) response.semaforo = 'amarillo'
+  if (evidence && !response.cita) response.cita = evidence.citation
+
+  const citedId = response.cita?.id ? [response.cita.id] : []
+  const templateVersion = response.modelo_ia ? 'ia-v1' : 'bloque-4'
 
   const { rows: [entry] } = await db.query(
     `INSERT INTO public.bitacoras_agentes
        (nombre_agente, id_usuario, rol_ejecutor, entrada_resumida, estado_ejecucion,
         contexto_rag_ids, version_plantilla, semaforo_coherencia)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, 'bloque-4', $7)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
      RETURNING id_bitacora::text AS folio`,
-    [detector ? 'contradicciones' : 'asistente_juridico', actor.userId, actor.role,
+    [
+      detector ? 'contradicciones' : 'asistente_juridico',
+      actor.userId,
+      actor.role,
       detector ? 'Comparación de plazo de preaviso' : 'Consulta contractual por vigencia',
       response.estado === 'respuesta_con_cita' ? 'completada' : 'pendiente',
-      JSON.stringify(evidence ? [evidence.citation.id] : []), response.semaforo ?? null],
+      JSON.stringify(citedId),
+      templateVersion,
+      response.semaforo ?? null,
+    ],
   )
   return { ...response, folio: entry.folio }
 }

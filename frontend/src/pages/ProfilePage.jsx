@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { apiRequest } from '../authApi.js'
+
+const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
+
+export default function ProfilePage() {
+  const navigate = useNavigate()
+  const [profile, setProfile] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [pending, setPending] = useState(false)
+  const [result, setResult] = useState(null)
+  const [submitError, setSubmitError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest('cuenta/perfil', { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setProfile(data) })
+      .catch(error => {
+        if (controller.signal.aborted) return
+        if (error.status === 401) navigate('/login', { replace: true })
+        else setLoadError(error.message)
+      })
+    return () => controller.abort()
+  }, [navigate])
+
+  async function handleDeactivate(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    setPending(true)
+    setSubmitError('')
+    try {
+      const response = await apiRequest('cuenta/baja', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: fields.get('password'),
+          motivo: fields.get('motivo'),
+          confirmar: fields.get('confirmar') === 'on',
+        }),
+      })
+      setResult(response)
+      setTimeout(() => navigate('/login', { replace: true }), 2500)
+    } catch (error) {
+      setSubmitError(error.message)
+      setPending(false)
+    }
+  }
+
+  return (
+    <section className="work-stack" aria-labelledby="profile-title">
+      <header className="work-hero">
+        <div className="grid gap-2">
+          <p className="work-kicker">Gobernanza de datos · Ley N.° 8968</p>
+          <h1 id="profile-title" className="work-title">Mi perfil y privacidad</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link className="work-secondary" to="/privacidad">Política de privacidad</Link>
+          <Link className="work-secondary" to="/terminos">Términos y condiciones</Link>
+        </div>
+      </header>
+
+      {loadError && <p className="work-card text-focus" role="alert">{loadError}</p>}
+      {!profile && !loadError && <p className="work-card text-silver" role="status">Cargando perfil…</p>}
+
+      {profile && (
+        <div className="work-split">
+          <section className="work-card grid gap-4">
+            <h2 className="work-heading">Datos de la cuenta</h2>
+            <dl className="grid gap-2">
+              <div className="work-inset p-3">
+                <dt className="text-sm text-silver">Nombre completo</dt>
+                <dd className="font-semibold">{profile.name}</dd>
+              </div>
+              <div className="work-inset p-3">
+                <dt className="text-sm text-silver">Correo registrado</dt>
+                <dd className="font-semibold">{profile.email}</dd>
+              </div>
+              <div className="work-inset p-3">
+                <dt className="text-sm text-silver">Roles asignados</dt>
+                <dd className="font-semibold">{profile.roles.join(', ')}</dd>
+              </div>
+            </dl>
+
+            <div className="border-t border-line pt-4">
+              <h3 className="font-semibold">Consentimientos registrados</h3>
+              {profile.consents?.length ? (
+                <ul className="mt-2 grid gap-2">
+                  {profile.consents.map((item, idx) => (
+                    <li key={`${item.type}-${idx}`} className="work-inset p-3 text-sm">
+                      <span className="capitalize font-semibold">{item.type}</span> · Versión {item.version}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-sm text-silver">Cuenta preexistente sin consentimientos registrados en línea.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="work-card grid gap-4" aria-labelledby="delete-account-title">
+            <h2 id="delete-account-title" className="work-heading">Solicitar baja de cuenta</h2>
+            <p className="text-sm text-silver">
+              Al confirmar tu identidad con tu contraseña actual, se revocarán tus sesiones y se anonimizarán
+              tus datos personales de contacto. Las facturas confirmadas y las bitácoras de auditoría se
+              conservan sin datos personales de contacto por obligación legal y tributaria.
+            </p>
+
+            {result ? (
+              <div className="work-inset p-4 grid gap-2" role="status">
+                <p className="font-semibold text-focus">{result.mensaje}</p>
+                <p className="text-sm text-silver">Folio de solicitud: {result.solicitud.id} · Estado: {result.solicitud.estado}</p>
+                <p className="text-sm text-silver">{result.solicitud.retentionDetail}</p>
+              </div>
+            ) : (
+              <form className="grid gap-3" onSubmit={handleDeactivate}>
+                <label className="grid gap-1 font-semibold">
+                  Contraseña actual (confirmación de identidad)
+                  <input className={control} type="password" name="password" required disabled={pending} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Motivo (opcional)
+                  <textarea className={control} name="motivo" rows={2} maxLength={500} disabled={pending} />
+                </label>
+                <label className="flex items-start gap-2 text-sm text-silver">
+                  <input type="checkbox" name="confirmar" className="mt-1" required disabled={pending} />
+                  <span>Confirmo que deseo desactivar y anonimizar mi cuenta conforme a la Ley N.° 8968.</span>
+                </label>
+                <button className="work-primary" type="submit" disabled={pending}>
+                  {pending ? 'Procesando baja…' : 'Confirmar baja de cuenta'}
+                </button>
+                {submitError && <p className="text-focus" role="alert">{submitError}</p>}
+              </form>
+            )}
+          </section>
+        </div>
+      )}
+    </section>
+  )
+}

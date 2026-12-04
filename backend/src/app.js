@@ -1,11 +1,13 @@
 import express from 'express'
 import healthRouter from './routes/health.js'
 import { handleError } from './middlewares/handleError.js'
+import { securityHeaders } from './middlewares/securityHeaders.js'
 
-export function createApp(apiRouter) {
+export function createApp(apiRouter, { secure = false } = {}) {
   const app = express()
 
   app.disable('x-powered-by')
+  app.use(securityHeaders({ secure }))
   app.use('/api/health', healthRouter)
   if (apiRouter) app.use('/api', apiRouter)
   app.use((_req, _res, next) => {

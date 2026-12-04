@@ -1,33 +1,18 @@
 import { Router, json } from 'express'
-import { fail, staff } from '../services/agentAccess.js'
-import { legalOperation, openCitation } from '../services/legalEvidence.js'
+import { createLegalController } from '../controllers/legalController.js'
+import { requireRoles } from '../middlewares/authMiddleware.js'
+import { staff } from '../services/agentAccess.js'
 
-export function createLegalRouter(pool, requireSession, sameOrigin) {
+export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   const router = Router()
-  router.use(requireSession)
-
-  function allow(roles) {
-    return (_req, res, next) => {
-      const { userId, profile } = res.locals.session
-      const role = roles.find(candidate => profile.roles.includes(candidate))
-      if (!role) fail(403, 'Acceso restringido.')
-      res.locals.actor = { userId, role }
-      next()
-    }
-  }
-
+  const controller = createLegalController(pool, aiClient)
   const readers = [...staff, 'Cliente']
   const parse = json({ limit: '8kb' })
-  router.post('/:code/consulta', allow(readers), sameOrigin, parse, async (req, res) => {
-    res.json(await legalOperation(pool, res.locals.actor, req.params.code, req.body ?? {}, false))
-  })
-  router.post('/:code/contradicciones', allow(staff), sameOrigin, parse, async (req, res) => {
-    res.json(await legalOperation(pool, res.locals.actor, req.params.code, req.body ?? {}, true))
-  })
-  router.get('/:code/citas/:fragment', allow(readers), async (req, res) => {
-    const citation = await openCitation(pool, res.locals.actor, req.params.code, req.query.fecha, req.params.fragment)
-    if (!citation) fail(404, 'La cita no está disponible para esa fecha.')
-    res.json(citation)
-  })
+
+  router.use(requireSession)
+  router.post('/:code/consulta', requireRoles(readers), sameOrigin, parse, controller.query)
+  router.post('/:code/contradicciones', requireRoles(staff), sameOrigin, parse, controller.contradictions)
+  router.get('/:code/citas/:fragment', requireRoles(readers), controller.citation)
+
   return router
 }

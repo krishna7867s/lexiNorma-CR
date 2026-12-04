@@ -1,12 +1,11 @@
-CREATE TABLE IF NOT EXISTS expedientes (
-  id_expediente BIGINT AUTO_INCREMENT PRIMARY KEY,
-  codigo_caso VARCHAR(30) NOT NULL UNIQUE,
-  titulo VARCHAR(160) NOT NULL,
-  descripcion TEXT,
-  id_cliente BIGINT NOT NULL,
-  id_abogado_responsable BIGINT NULL,
-  estado VARCHAR(20) NOT NULL,
-  creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (id_cliente) REFERENCES usuarios (id_usuario),
-  FOREIGN KEY (id_abogado_responsable) REFERENCES usuarios (id_usuario)
-) ENGINE=InnoDB;
+-- Esquema PostgreSQL de expedientes (LexiNorma CR)
+CREATE TABLE IF NOT EXISTS public.expedientes (
+  id_expediente bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  codigo_caso varchar(30) NOT NULL UNIQUE,
+  titulo varchar(160) NOT NULL,
+  descripcion text,
+  id_cliente bigint NOT NULL REFERENCES public.usuarios(id_usuario),
+  id_abogado_responsable bigint NULL REFERENCES public.usuarios(id_usuario),
+  estado varchar(20) NOT NULL DEFAULT 'activo',
+  creado_en timestamptz NOT NULL DEFAULT now()
+);

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { authRequest } from '../authApi.js'
 import logo from '../assets/lexinorma-cr.png'
 
@@ -81,6 +81,10 @@ export default function LoginPage() {
               {pending ? 'Ingresando…' : 'Ingresar al panel'} <span aria-hidden="true">→</span>
             </button>
             {message && <p className="login-error" role="alert">{message}</p>}
+            <div className="flex flex-wrap justify-between gap-2 text-sm text-silver">
+              <Link className="text-focus underline" to="/registro">Crear cuenta</Link>
+              <Link className="text-focus underline" to="/recuperar">¿Olvidaste tu contraseña?</Link>
+            </div>
           </form>
         </section>
 
@@ -97,6 +101,10 @@ export default function LoginPage() {
           <section id="ayuda-acceso" tabIndex={-1} className="login-card" aria-labelledby="login-help-title">
             <h2 id="login-help-title">¿Tenés problemas para ingresar?</h2>
             <p>Revisá que el correo sea el asociado a tu cuenta. Usá <strong>Mostrar</strong> para verificar la contraseña antes de enviar.</p>
+            <p className="mt-3 flex flex-wrap gap-3 text-sm">
+              <Link className="text-focus underline" to="/privacidad">Política de privacidad</Link>
+              <Link className="text-focus underline" to="/terminos">Términos y condiciones</Link>
+            </p>
           </section>
         </aside>
       </div>

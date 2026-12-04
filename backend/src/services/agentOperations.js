@@ -1,4 +1,5 @@
 import { amount, date, fail, field, id } from './agentAccess.js'
+import { createAiClient } from './aiClient.js'
 
 export async function scopedCase(db, actor, code) {
   const { rows: [record] } = await db.query(
@@ -23,7 +24,8 @@ export async function invoices(db, actor, code) {
     `SELECT ${invoiceFields} FROM public.facturas f
      JOIN public.proveedores_clientes_hacienda p USING (id_entidad)
      WHERE f.id_expediente = $1 AND ($2 <> 'Cliente' OR f.estado_revision = 'confirmada')
-     ORDER BY f.id_factura DESC LIMIT 100`, [record.id_expediente, actor.role],
+     ORDER BY f.id_factura DESC LIMIT 100`,
+    [record.id_expediente, actor.role],
   )
   return rows
 }
@@ -35,7 +37,7 @@ export function identification(value) {
   return value
 }
 
-export async function readInvoice(db, actor, body, providers, { retry = false } = {}) {
+export async function readInvoice(db, actor, body, providers, { retry = false, aiClient = createAiClient() } = {}) {
   const record = await scopedCase(db, actor, body.expediente)
   const issuerId = identification(body.identificacion)
   const name = field(body.emisor, 160, 'emisor')
@@ -67,18 +69,18 @@ export async function readInvoice(db, actor, body, providers, { retry = false } 
     const validation = await providers.hacienda(issuerId, db)
     const exchange = body.moneda === 'USD' ? await providers.exchangeFor(issued, db) : null
     await db.query(
-    `INSERT INTO public.facturas
-      (numero_factura, id_entidad, id_expediente, fecha_emision, moneda, subtotal, impuestos,
-       total, tipo_cambio_aplicado, total_crc_equivalente, origen, estado_revision,
-       validacion_hacienda, fecha_tipo_cambio, fuente_tipo_cambio, fuente_validacion)
-     VALUES ($1, $2, $3, $4, $5::char(3), $6, $7, $8::numeric,
-       $9::numeric, CASE WHEN $5::char(3) = 'CRC' THEN $8::numeric ELSE round($8::numeric * $9::numeric, 2) END,
-       $10, $11, $12, $13, $14, $15)
-     ON CONFLICT (id_entidad, numero_factura) DO NOTHING`,
-    [number, issuer.id_entidad, record.id_expediente, issued, body.moneda, body.subtotal,
-      body.impuestos, body.total, exchange?.venta ?? null, retry ? 'n8n_demo' : 'lector',
-      validation.estado === 'encontrado' && (body.moneda === 'CRC' || exchange) ? 'borrador' : 'pendiente_revision',
-      validation.estado, exchange?.fecha ?? null, exchange?.fuente ?? null, validation.fuente],
+      `INSERT INTO public.facturas
+        (numero_factura, id_entidad, id_expediente, fecha_emision, moneda, subtotal, impuestos,
+         total, tipo_cambio_aplicado, total_crc_equivalente, origen, estado_revision,
+         validacion_hacienda, fecha_tipo_cambio, fuente_tipo_cambio, fuente_validacion)
+       VALUES ($1, $2, $3, $4, $5::char(3), $6, $7, $8::numeric,
+         $9::numeric, CASE WHEN $5::char(3) = 'CRC' THEN $8::numeric ELSE round($8::numeric * $9::numeric, 2) END,
+         $10, $11, $12, $13, $14, $15)
+       ON CONFLICT (id_entidad, numero_factura) DO NOTHING`,
+      [number, issuer.id_entidad, record.id_expediente, issued, body.moneda, body.subtotal,
+        body.impuestos, body.total, exchange?.venta ?? null, retry ? 'n8n_demo' : 'lector',
+        validation.estado === 'encontrado' && (body.moneda === 'CRC' || exchange) ? 'borrador' : 'pendiente_revision',
+        validation.estado, exchange?.fecha ?? null, exchange?.fuente ?? null, validation.fuente],
     )
   }
   const { rows: [saved] } = await db.query(
@@ -87,7 +89,24 @@ export async function readInvoice(db, actor, body, providers, { retry = false } 
     [issuer.id_entidad, number, record.id_expediente],
   )
   if (!saved) fail(409, 'El reintento no coincide con el registro previo.')
-  return { ...saved, creado: !previous }
+
+  let analisisIa = null
+  if (!retry && aiClient?.isConfigured()) {
+    const ai = await aiClient.generateText({
+      systemPrompt: 'Sos un asistente contable en Costa Rica. Redactá una observación breve (máximo 2 oraciones) sobre coherencia fiscal del borrador de factura usando solo los datos recibidos.',
+      userPrompt: JSON.stringify({
+        moneda: saved.moneda,
+        subtotal: saved.subtotal,
+        impuestos: saved.impuestos,
+        total: saved.total,
+        validacion: saved.validacion,
+        estado: saved.estado,
+      }),
+    })
+    if (ai?.text) analisisIa = ai.text
+  }
+
+  return { ...saved, creado: !previous, ...(analisisIa ? { analisis_ia: analisisIa } : {}) }
 }
 
 export async function confirmInvoice(db, actor, body, providers) {
@@ -104,7 +123,7 @@ export async function confirmInvoice(db, actor, body, providers) {
   return invoice
 }
 
-export async function convert(db, providers, body) {
+export async function convert(db, providers, body, aiClient = createAiClient()) {
   if (!['compra', 'venta'].includes(body.operacion)) fail(400, 'Elegí compra o venta.')
   amount(body.monto)
   const reference = date(body.fecha)
@@ -114,8 +133,23 @@ export async function convert(db, providers, body) {
     `SELECT $1::numeric(16,2)::text AS usd, round($1::numeric * $2::numeric, 2)::text AS crc`,
     [body.monto, exchange[body.operacion]],
   )
-  return { ...conversion, operacion: body.operacion, tasa: exchange[body.operacion],
-    fecha: exchange.fecha, fuente: exchange.fuente, fecha_solicitada: reference }
+  let notaIa = null
+  if (aiClient?.isConfigured()) {
+    const ai = await aiClient.generateText({
+      systemPrompt: 'Sos un asistente contable multimoneda. Explicá en una oración el resultado de la conversión USD a CRC con la tasa aplicada.',
+      userPrompt: JSON.stringify({ ...conversion, operacion: body.operacion, tasa: exchange[body.operacion], fecha: exchange.fecha, fuente: exchange.fuente }),
+    })
+    if (ai?.text) notaIa = ai.text
+  }
+  return {
+    ...conversion,
+    operacion: body.operacion,
+    tasa: exchange[body.operacion],
+    fecha: exchange.fecha,
+    fuente: exchange.fuente,
+    fecha_solicitada: reference,
+    ...(notaIa ? { nota_ia: notaIa } : {}),
+  }
 }
 
 const ticketFields = `id_ticket::text AS id, asunto, estado, respuesta_enviada`
@@ -127,26 +161,43 @@ export async function tickets(db, actor, code) {
     `SELECT ${ticketFields}${actor.role === 'Cliente' ? '' : ', ' + internalFields}
      FROM public.tickets_consultas WHERE id_expediente = $1
        AND ($2 <> 'Cliente' OR id_usuario_cliente = $3)
-     ORDER BY id_ticket DESC LIMIT 100`, [record.id_expediente, actor.role, actor.userId],
+     ORDER BY id_ticket DESC LIMIT 100`,
+    [record.id_expediente, actor.role, actor.userId],
   )
   return rows
 }
 
-export async function submitTicket(db, actor, body) {
+export async function submitTicket(db, actor, body, aiClient = createAiClient()) {
   const record = await scopedCase(db, actor, body.expediente)
   const subject = field(body.asunto, 160, 'asunto')
   const message = field(body.mensaje, 3000, 'mensaje')
   const input = `${subject} ${message}`.toLowerCase()
-  const category = /factura|pago|cobro/.test(input) ? 'facturacion'
+  let category = /factura|pago|cobro/.test(input)
+    ? 'facturacion'
     : /contrato|documento|adjunto/.test(input) ? 'documentacion' : 'general'
-  const priority = /urgente|vence hoy/.test(input) ? 'alta' : 'normal'
+  let priority = /urgente|vence hoy/.test(input) ? 'alta' : 'normal'
+  let suggested = `Gracias por tu consulta. El equipo revisará el tema de ${category === 'facturacion' ? 'facturación' : category} y te dará seguimiento.`
+
+  if (aiClient?.isConfigured()) {
+    const ai = await aiClient.generateJson({
+      systemPrompt: 'Clasificá esta consulta de cliente y redactá un borrador cordial en español de Costa Rica. Devolvé JSON {"categoria":"facturacion|documentacion|general","prioridad":"alta|normal","respuesta_sugerida":"..."}.',
+      userPrompt: JSON.stringify({ asunto: subject, mensaje: message }),
+    })
+    if (ai?.data) {
+      if (['facturacion', 'documentacion', 'general'].includes(ai.data.categoria)) category = ai.data.categoria
+      if (['alta', 'normal'].includes(ai.data.prioridad)) priority = ai.data.prioridad
+      if (typeof ai.data.respuesta_sugerida === 'string' && ai.data.respuesta_sugerida.trim()) {
+        suggested = ai.data.respuesta_sugerida.trim().slice(0, 2000)
+      }
+    }
+  }
+
   const { rows: [ticket] } = await db.query(
     `INSERT INTO public.tickets_consultas
       (id_usuario_cliente, id_expediente, asunto, mensaje, prioridad, categoria, respuesta_sugerida_ia, estado)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'en_revision')
      RETURNING ${ticketFields}${actor.role === 'Cliente' ? '' : ', ' + internalFields}`,
-    [record.id_cliente, record.id_expediente, subject, message, priority, category,
-      `Gracias por tu consulta. El equipo revisará el tema de ${category === 'facturacion' ? 'facturación' : category} y te dará seguimiento.`],
+    [record.id_cliente, record.id_expediente, subject, message, priority, category, suggested],
   )
   return ticket
 }
@@ -165,7 +216,7 @@ export async function sendTicket(db, actor, body) {
   return ticket
 }
 
-export async function report(db, body) {
+export async function report(db, body, aiClient = createAiClient()) {
   const from = date(body.desde)
   const to = date(body.hasta)
   if (from > to) fail(400, 'La fecha inicial debe preceder a la final.')
@@ -177,9 +228,24 @@ export async function report(db, body) {
       (SELECT count(*)::int FROM public.tickets_consultas
        WHERE (creado_en AT TIME ZONE 'America/Costa_Rica')::date BETWEEN $1 AND $2) AS tickets_recibidos,
       (SELECT count(*)::int FROM public.tickets_consultas
-       WHERE (respondido_en AT TIME ZONE 'America/Costa_Rica')::date BETWEEN $1 AND $2) AS tickets_respondidos`, [from, to],
+       WHERE (respondido_en AT TIME ZONE 'America/Costa_Rica')::date BETWEEN $1 AND $2) AS tickets_respondidos`,
+    [from, to],
   )
-  return { desde: from, hasta: to, alcance: 'Agregados institucionales', ...metrics }
+  let resumenEjecutivo = null
+  if (aiClient?.isConfigured()) {
+    const ai = await aiClient.generateText({
+      systemPrompt: 'Sos un analista de reportes institucionales. Redactá un resumen ejecutivo breve (máximo 2 oraciones) con estas métricas agregadas sin inventar cifras.',
+      userPrompt: JSON.stringify({ desde: from, hasta: to, ...metrics }),
+    })
+    if (ai?.text) resumenEjecutivo = ai.text
+  }
+  return {
+    desde: from,
+    hasta: to,
+    alcance: 'Agregados institucionales',
+    ...metrics,
+    ...(resumenEjecutivo ? { resumen_ejecutivo: resumenEjecutivo } : {}),
+  }
 }
 
 const privacyFields = [
@@ -189,23 +255,52 @@ const privacyFields = [
   [/domicilio|direcci[oó]n residencial/i, 'Domicilio', 'Comprobá si basta un medio de contacto.'],
 ]
 
-export function privacy(body) {
+export async function privacy(body, aiClient = createAiClient()) {
   const form = field(body.formulario, 4000, 'formulario')
+  const findings = privacyFields
+    .filter(([pattern]) => pattern.test(form))
+    .map(([, campo, revision]) => ({ campo, revision }))
+
+  if (aiClient?.isConfigured()) {
+    const ai = await aiClient.generateJson({
+      systemPrompt: 'Sos un asistente de cumplimiento de la Ley N.° 8968 de Costa Rica. Identificá riesgos de recopilación excesiva o datos sensibles en el formulario descrito. Devolvé JSON {"hallazgos":[{"campo":"...","revision":"..."}]}.',
+      userPrompt: form,
+    })
+    if (Array.isArray(ai?.data?.hallazgos)) {
+      const seen = new Set(findings.map(item => item.campo.toLowerCase()))
+      for (const item of ai.data.hallazgos) {
+        if (item?.campo && item?.revision && !seen.has(String(item.campo).toLowerCase())) {
+          findings.push({ campo: String(item.campo).slice(0, 60), revision: String(item.revision).slice(0, 240) })
+          seen.add(String(item.campo).toLowerCase())
+        }
+      }
+    }
+  }
+
   return {
     estado: 'revisión humana',
-    hallazgos: privacyFields.filter(([pattern]) => pattern.test(form))
-      .map(([, campo, revision]) => ({ campo, revision })),
+    hallazgos: findings,
     referencias: [{ titulo: 'Ley N.º 8968, artículos 6 y 9', url: 'https://pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/2010-2019/2010-2014/2011/1153F/DCEF7.HTML' }],
   }
 }
 
-export async function announcement(db, actor, body) {
+export async function announcement(db, actor, body, aiClient = createAiClient()) {
   const topic = field(body.tema, 160, 'tema')
   const audience = field(body.audiencia, 120, 'audiencia')
+  let text = `${topic}\n\nPara ${audience}:\n\nLes informamos sobre ${topic}. El equipo compartirá los detalles y plazos por los canales habituales.\n\nLexiNorma CR`
+
+  if (aiClient?.isConfigured()) {
+    const ai = await aiClient.generateText({
+      systemPrompt: 'Redactá un borrador de comunicado institucional claro y profesional en español de Costa Rica para revisión humana. Firmá como LexiNorma CR.',
+      userPrompt: JSON.stringify({ tema: topic, audiencia: audience }),
+    })
+    if (ai?.text) text = ai.text.slice(0, 5000)
+  }
+
   const { rows: [draft] } = await db.query(
     `INSERT INTO public.comunicados (autor, texto) VALUES ($1, $2)
      RETURNING id_comunicado::text AS id, texto, estado`,
-    [actor.userId, `${topic}\n\nPara ${audience}:\n\nLes informamos sobre ${topic}. El equipo compartirá los detalles y plazos por los canales habituales.\n\nLexiNorma CR`],
+    [actor.userId, text],
   )
   return draft
 }
@@ -226,8 +321,8 @@ export async function saveAnnouncement(db, actor, body) {
 export async function announcements(db, actor) {
   const { rows } = await db.query(
     `SELECT id_comunicado::text AS id, texto, estado FROM public.comunicados
-     WHERE autor = $1 ORDER BY id_comunicado DESC LIMIT 50`, [actor.userId],
+     WHERE autor = $1 ORDER BY id_comunicado DESC LIMIT 50`,
+    [actor.userId],
   )
   return rows
 }
-

@@ -1,0 +1,21 @@
+import { todayCR } from '../services/agentAccess.js'
+
+export function createIntegrationsController(providers) {
+  return {
+    async getBccr(_req, res) {
+      const result = await providers.exchangeFor(todayCR())
+      if (!result) return res.status(503).json({ error: { message: 'No hay una lectura disponible.' } })
+      res.json({ ...result, aviso: 'Última lectura registrada.' })
+    },
+
+    async refreshBccr(_req, res) {
+      const result = await providers.refreshExchange()
+      res.status(result.fecha ? 200 : 503).json(result)
+    },
+
+    async queryHacienda(req, res) {
+      const result = await providers.hacienda(req.body?.identificacion)
+      res.status(result.estado === 'error_proveedor' ? 503 : 200).json(result)
+    },
+  }
+}

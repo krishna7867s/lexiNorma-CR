@@ -7,6 +7,10 @@ import CasesPage from './pages/CasesPage.jsx'
 import PanelPage from './pages/PanelPage.jsx'
 import AgentsPage from './pages/AgentsPage.jsx'
 import LegalPage from './pages/LegalPage.jsx'
+import RegisterPage from './pages/RegisterPage.jsx'
+import ResetPasswordPage from './pages/ResetPasswordPage.jsx'
+import GovernanceDocPage from './pages/GovernanceDocPage.jsx'
+import ProfilePage from './pages/ProfilePage.jsx'
 import './styles.css'
 
 function PanelIndex() {
@@ -19,10 +23,15 @@ createRoot(document.getElementById('root')).render(
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/registro" element={<RegisterPage />} />
+      <Route path="/recuperar" element={<ResetPasswordPage />} />
+      <Route path="/privacidad" element={<GovernanceDocPage kind="privacy" />} />
+      <Route path="/terminos" element={<GovernanceDocPage kind="terms" />} />
       <Route path="/panel" element={<PanelPage />}>
         <Route index element={<PanelIndex />} />
         <Route path="agentes" element={<AgentsPage />} />
         <Route path="agentes/:agentId" element={<AgentsPage />} />
+        <Route path="perfil" element={<ProfilePage />} />
         <Route path="expedientes/:code" element={<CasesPage />} />
         <Route path="expedientes/:code/documentos/:documentId" element={<CasesPage />} />
         <Route path="expedientes/:code/juridico" element={<LegalPage />} />

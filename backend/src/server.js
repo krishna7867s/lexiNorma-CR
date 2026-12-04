@@ -21,6 +21,7 @@ if (!Number.isInteger(ttl) || ttl < 1 || ttl > 86400) {
   throw new Error('SESSION_TTL_SECONDS debe estar entre 1 y 86400.')
 }
 
+const secure = process.env.COOKIE_SECURE === 'true'
 const pool = createDatabasePool()
 const app = createApp(createApiRouter({
   accounts: createAccounts(pool),
@@ -29,9 +30,9 @@ const app = createApp(createApiRouter({
   providers: createProviders(pool),
   secret,
   ttl,
-  secure: process.env.COOKIE_SECURE === 'true',
+  secure,
   origin: process.env.APP_ORIGIN ?? 'http://127.0.0.1:5173',
-}))
+}), { secure })
 
 app.listen(port, host, () => {
   console.log(`LexiNorma CR en http://${host}:${port}`)

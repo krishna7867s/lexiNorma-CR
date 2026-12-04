@@ -1,0 +1,56 @@
+# Base de datos · LexiNorma CR (PostgreSQL)
+
+El esquema está normalizado en tercera forma normal (3FN) y se ejecuta íntegramente en PostgreSQL mediante los scripts de [`backend/db/`](../backend/db/) en orden numérico:
+
+1. `001_cuentas.sql`
+2. `002_expedientes.sql`
+3. `002b_tablas_sistema.sql`
+4. `003_documentos_demo.sql`
+5. `004_operacion_agentes.sql`
+6. `005_fuente_validacion.sql`
+7. `006_automatizaciones.sql`
+8. `007_contrato_demo.sql`
+9. `008_gobernanza_usuario.sql`
+
+## Diagrama Entidad-Relación
+
+```mermaid
+erDiagram
+    usuarios ||--o{ usuario_roles : "tiene"
+    roles ||--o{ usuario_roles : "asigna"
+    usuarios ||--o{ tokens_cuenta : "posee"
+    usuarios ||--o{ consentimientos_usuario : "acepta"
+    usuarios ||--o{ solicitudes_eliminacion_datos : "solicita"
+    usuarios ||--o{ expedientes : "es_cliente"
+    usuarios ||--o{ expedientes : "es_abogado"
+    usuarios ||--o{ documentos : "sube"
+    usuarios ||--o{ comunicados : "redacta"
+    usuarios ||--o{ bitacoras_agentes : "ejecuta"
+    expedientes ||--o{ documentos : "contiene"
+    documentos ||--o{ fragmentos_rag : "divide_en"
+    expedientes ||--o{ facturas : "asocia"
+    proveedores_clientes_hacienda ||--o{ facturas : "emite"
+    expedientes ||--o{ tickets_consultas : "recibe"
+    usuarios ||--o{ tickets_consultas : "abre_o_responde"
+```
+
+## Diccionario de datos
+
+| Tabla | Propósito | Clave primaria | Relaciones principales |
+|---|---|---|---|
+| `public.roles` | Catálogo de roles del sistema (`Cliente`, `Colaborador`, `Auditor`, `Administrador`). | `id_rol` | Referenciada por `usuario_roles` |
+| `public.usuarios` | Cuentas de acceso, hash `bcrypt`, estado (`activo`, `inactivo`, `suspendido`). | `id_usuario` | Central para seguridad, expedientes y auditoría |
+| `public.usuario_roles` | Relación N:M entre usuarios y roles. | `id_usuario_rol` | FK `id_usuario` -> `usuarios`, `id_rol` -> `roles` |
+| `public.tokens_cuenta` | Hash SHA-256 de tokens de `sesion` y `recuperacion` con expiración y revocación (`usado_en`). | `id_token` | FK `id_usuario` -> `usuarios` |
+| `public.consentimientos_usuario` | Registro auditable de aceptación de `privacidad` y `terminos` (Ley N.° 8968). | `id_consentimiento` | FK `id_usuario` -> `usuarios` |
+| `public.solicitudes_eliminacion_datos` | Solicitudes de baja/anonimización con confirmación de identidad y detalle de retención legal. | `id_solicitud` | FK `id_usuario` -> `usuarios` |
+| `public.expedientes` | Casos jurídicos con código único, cliente propietario y abogado responsable. | `id_expediente` | FK `id_cliente`, `id_abogado_responsable` -> `usuarios` |
+| `public.documentos` | Versiones documentales por expediente con vigencia (`fecha_vigencia_inicio/fin`) y `nivel_acceso`. | `id_documento` | FK `id_expediente` -> `expedientes`, `subido_por` -> `usuarios` |
+| `public.fragmentos_rag` | Secciones textuales indexables para recuperación contractual y citas en Modo Rayos X. | `id_fragmento` | FK `id_documento` -> `documentos` |
+| `public.proveedores_clientes_hacienda` | Catálogo de emisores/contribuyentes consultados en Hacienda. | `id_entidad` | Referenciada por `facturas` |
+| `public.tipos_cambio_bccr` | Lecturas diarias de compra/venta USD→CRC del BCCR (única por `fecha`). | `id_tipo_cambio` | Consultada por conversión y facturas USD |
+| `public.facturas` | Facturas estructuradas asociadas a expediente, validación Hacienda y tipo de cambio aplicado. | `id_factura` | FK `id_entidad`, `id_expediente`, `confirmado_por` |
+| `public.tickets_consultas` | Consultas de clientes con clasificación interna, borrador sugerido y respuesta publicada. | `id_ticket` | FK `id_usuario_cliente`, `id_expediente`, `respondido_por` |
+| `public.comunicados` | Borradores institucionales editables y su aprobación humana (con RLS). | `id_comunicado` | FK `autor` -> `usuarios` |
+| `public.bitacoras_agentes` | Trazabilidad de ejecuciones de los 8 agentes (rol, estado, citas RAG y semáforo). | `id_bitacora` | FK `id_usuario` -> `usuarios` |
+| `public.bitacoras_integraciones` | Auditoría HTTP de llamadas a Hacienda, BCCR y webhooks de n8n. | `id_bitacora_integracion` | Independiente |

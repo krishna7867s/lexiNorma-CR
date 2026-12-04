@@ -1,3 +1,5 @@
+import { fail, transaction } from '../services/agentAccess.js'
+
 export function createAccounts(pool) {
   async function profile(account) {
     const { rows } = await pool.query(
@@ -12,6 +14,20 @@ export function createAccounts(pool) {
       const { rows } = await pool.query(
         'SELECT id_usuario, password_hash FROM public.usuarios WHERE correo = $1 AND estado = $2',
         [email, 'activo'],
+      )
+      return rows[0]
+    },
+    async findActiveUserByEmail(email) {
+      const { rows } = await pool.query(
+        'SELECT id_usuario, nombre_completo, correo FROM public.usuarios WHERE correo = $1 AND estado = $2',
+        [email, 'activo'],
+      )
+      return rows[0]
+    },
+    async findCredentialsById(userId) {
+      const { rows } = await pool.query(
+        'SELECT id_usuario, nombre_completo, correo, password_hash, estado FROM public.usuarios WHERE id_usuario = $1',
+        [userId],
       )
       return rows[0]
     },
@@ -37,6 +53,128 @@ export function createAccounts(pool) {
          WHERE id_usuario = $1 AND hash_token = $2 AND tipo = 'sesion' AND usado_en IS NULL`,
         [userId, hash],
       )
+    },
+    async registerClient({ name, email, passwordHash, privacyVersion, termsVersion }) {
+      return transaction(pool, async db => {
+        const { rows: existing } = await db.query(
+          'SELECT id_usuario FROM public.usuarios WHERE correo = $1', [email],
+        )
+        if (existing.length) fail(409, 'Ya existe una cuenta registrada con ese correo.')
+
+        const { rows: [role] } = await db.query(
+          "SELECT id_rol FROM public.roles WHERE nombre = 'Cliente'",
+        )
+        if (!role) fail(503, 'El rol Cliente no está configurado en la base de datos.')
+
+        const { rows: [user] } = await db.query(
+          `INSERT INTO public.usuarios (nombre_completo, correo, password_hash, estado)
+           VALUES ($1, $2, $3, 'activo') RETURNING id_usuario, nombre_completo`,
+          [name, email, passwordHash],
+        )
+        await db.query(
+          'INSERT INTO public.usuario_roles (id_usuario, id_rol) VALUES ($1, $2)',
+          [user.id_usuario, role.id_rol],
+        )
+        await db.query(
+          `INSERT INTO public.consentimientos_usuario (id_usuario, tipo_documento, version_documento)
+           VALUES ($1, 'privacidad', $2), ($1, 'terminos', $3)`,
+          [user.id_usuario, privacyVersion, termsVersion],
+        )
+        return { id: String(user.id_usuario), name: user.nombre_completo, roles: ['Cliente'] }
+      })
+    },
+    async createPasswordResetToken(userId, hash, expiration) {
+      await pool.query(
+        `INSERT INTO public.tokens_cuenta (id_usuario, hash_token, tipo, expira_en)
+         VALUES ($1, $2, 'recuperacion', $3)`,
+        [userId, hash, expiration],
+      )
+    },
+    async consumePasswordResetToken(hash, newPasswordHash) {
+      return transaction(pool, async db => {
+        const { rows: [token] } = await db.query(
+          `SELECT t.id_token, t.id_usuario
+           FROM public.tokens_cuenta t
+           JOIN public.usuarios u ON u.id_usuario = t.id_usuario
+           WHERE t.hash_token = $1 AND t.tipo = 'recuperacion'
+             AND t.usado_en IS NULL AND t.expira_en > CURRENT_TIMESTAMP
+             AND u.estado = 'activo'
+           FOR UPDATE OF t`,
+          [hash],
+        )
+        if (!token) fail(400, 'El enlace de recuperación es inválido o ya venció.')
+
+        await db.query(
+          'UPDATE public.tokens_cuenta SET usado_en = CURRENT_TIMESTAMP WHERE id_token = $1',
+          [token.id_token],
+        )
+        await db.query(
+          'UPDATE public.usuarios SET password_hash = $2, actualizado_en = CURRENT_TIMESTAMP WHERE id_usuario = $1',
+          [token.id_usuario, newPasswordHash],
+        )
+        await db.query(
+          `UPDATE public.tokens_cuenta SET usado_en = CURRENT_TIMESTAMP
+           WHERE id_usuario = $1 AND tipo = 'sesion' AND usado_en IS NULL`,
+          [token.id_usuario],
+        )
+        return true
+      })
+    },
+    async getGovernanceProfile(userId) {
+      const { rows: [user] } = await pool.query(
+        `SELECT id_usuario::text AS id, nombre_completo AS name, correo AS email, estado, creado_en AS "createdAt"
+         FROM public.usuarios WHERE id_usuario = $1`,
+        [userId],
+      )
+      if (!user) return null
+      const { rows: consents } = await pool.query(
+        `SELECT tipo_documento AS type, version_documento AS version, aceptado_en AS "acceptedAt"
+         FROM public.consentimientos_usuario WHERE id_usuario = $1 ORDER BY aceptado_en DESC`,
+        [userId],
+      )
+      const { rows: deletions } = await pool.query(
+        `SELECT id_solicitud::text AS id, estado, fecha_solicitud AS "requestedAt",
+                fecha_resolucion AS "resolvedAt", detalle_retencion_legal AS "retentionDetail"
+         FROM public.solicitudes_eliminacion_datos WHERE id_usuario = $1 ORDER BY id_solicitud DESC LIMIT 10`,
+        [userId],
+      )
+      return { ...user, consents, deletionRequests: deletions }
+    },
+    async deactivateAccount({ userId, reason, retentionDetail }) {
+      return transaction(pool, async db => {
+        const { rows: [user] } = await db.query(
+          'SELECT id_usuario, estado FROM public.usuarios WHERE id_usuario = $1 FOR UPDATE',
+          [userId],
+        )
+        if (!user || user.estado !== 'activo') {
+          fail(409, 'La cuenta ya no se encuentra activa.')
+        }
+        const { rows: [request] } = await db.query(
+          `INSERT INTO public.solicitudes_eliminacion_datos
+             (id_usuario, identidad_confirmada, estado, motivo, detalle_retencion_legal, fecha_resolucion)
+           VALUES ($1, true, 'resuelta', $2, $3, CURRENT_TIMESTAMP)
+           RETURNING id_solicitud::text AS id, estado, fecha_resolucion AS "resolvedAt",
+                     detalle_retencion_legal AS "retentionDetail"`,
+          [userId, reason, retentionDetail],
+        )
+        await db.query(
+          `UPDATE public.usuarios
+           SET estado = 'inactivo',
+               nombre_completo = $2,
+               correo = $3,
+               cedula_identificacion = NULL,
+               telefono = NULL,
+               actualizado_en = CURRENT_TIMESTAMP
+           WHERE id_usuario = $1`,
+          [userId, `Cuenta anonimizada #${userId}`, `anonimizada-${userId}@lexinorma.invalid`],
+        )
+        await db.query(
+          `UPDATE public.tokens_cuenta SET usado_en = CURRENT_TIMESTAMP
+           WHERE id_usuario = $1 AND usado_en IS NULL`,
+          [userId],
+        )
+        return request
+      })
     },
   }
 }

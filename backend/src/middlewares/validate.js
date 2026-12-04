@@ -1,0 +1,103 @@
+import { amount, date, fail, field, id } from '../services/agentAccess.js'
+
+export function validateBody(validator) {
+  return (req, _res, next) => {
+    req.validatedBody = validator(req.body ?? {})
+    next()
+  }
+}
+
+export function validateQuery(validator) {
+  return (req, _res, next) => {
+    req.validatedQuery = validator(req.query ?? {})
+    next()
+  }
+}
+
+export function validateEmail(value) {
+  if (typeof value !== 'string') fail(400, 'Ingresá un correo electrónico válido.')
+  const normalized = value.trim().toLowerCase()
+  if (!normalized || normalized.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    fail(400, 'Ingresá un correo electrónico válido.')
+  }
+  return normalized
+}
+
+export function validateNewPassword(value) {
+  if (typeof value !== 'string' || value.length < 12 || Buffer.byteLength(value) > 72) {
+    fail(400, 'La contraseña debe tener entre 12 y 72 bytes.')
+  }
+  return value
+}
+
+export function validateRegisterBody(body) {
+  if (!body || typeof body !== 'object') fail(400, 'Datos de registro inválidos.')
+  if (body.acepta_privacidad !== true || body.acepta_terminos !== true) {
+    fail(400, 'Debés aceptar la Política de Privacidad y los Términos y Condiciones.')
+  }
+  return {
+    name: field(body.nombre_completo, 160, 'nombre completo'),
+    email: validateEmail(body.correo),
+    password: validateNewPassword(body.password),
+    acceptPrivacy: true,
+    acceptTerms: true,
+  }
+}
+
+export function validateForgotPasswordBody(body) {
+  return { email: validateEmail(body?.correo) }
+}
+
+export function validateResetPasswordBody(body) {
+  return {
+    token: field(body?.token, 256, 'token'),
+    password: validateNewPassword(body?.password),
+  }
+}
+
+export function validateDeactivationBody(body) {
+  if (body?.confirmar !== true) {
+    fail(400, 'Debés confirmar la solicitud de baja de cuenta.')
+  }
+  if (typeof body?.password !== 'string' || !body.password.length || Buffer.byteLength(body.password) > 72) {
+    fail(400, 'Ingresá tu contraseña actual para confirmar tu identidad.')
+  }
+  return {
+    password: body.password,
+    reason: typeof body.motivo === 'string' && body.motivo.trim()
+      ? field(body.motivo, 500, 'motivo')
+      : 'Solicitud directa de la persona usuaria (Ley N.° 8968)',
+  }
+}
+
+export function validateAuditQuery(query) {
+  const from = query.desde === undefined ? null : date(query.desde)
+  const to = query.hasta === undefined ? null : date(query.hasta)
+  const state = query.estado ?? null
+  if ((state !== null && !['completada', 'pendiente', 'error'].includes(state)) || (from && to && from > to)) {
+    fail(400, 'Revisá el periodo o estado.')
+  }
+  return { from, to, state }
+}
+
+export function validateConversionBody(body) {
+  if (!['compra', 'venta'].includes(body?.operacion)) fail(400, 'Elegí compra o venta.')
+  amount(body?.monto)
+  return { operacion: body.operacion, monto: body.monto, fecha: date(body?.fecha) }
+}
+
+export function validateReportBody(body) {
+  const desde = date(body?.desde)
+  const hasta = date(body?.hasta)
+  if (desde > hasta) fail(400, 'La fecha inicial debe preceder a la final.')
+  return { desde, hasta }
+}
+
+export function validatePrivacyBody(body) {
+  return { formulario: field(body?.formulario, 4000, 'formulario') }
+}
+
+export function validateIdBody(body) {
+  id(body?.id)
+  return body
+}
