@@ -1,1 +1,2 @@
 - Ajuste incremental 1: mejora menor documentada
+- Ajuste incremental 2: mejora menor documentada
