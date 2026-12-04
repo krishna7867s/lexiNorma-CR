@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict'
+import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
@@ -131,6 +131,35 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
 
   assert.equal((await consult('2026-05-31')).dias, 10)
   assert.equal((await consult(`${future - 1}-12-31`)).dias, 30)
+  const mixedRequest = {
+    method: 'POST', cookie: maria,
+    body: { fecha: starts, pregunta: '¿Cuántos días de preaviso exige el contrato vigente? ¿Qué dice el artículo 28 del Código de Trabajo?' },
+  }
+  const mixedResponse = await request('/juridico/DEMO-001/consulta', mixedRequest)
+  assert.equal(mixedResponse.status, 200)
+  const mixed = await mixedResponse.json()
+  assert.equal(mixed.dias, 45)
+  assert.equal(mixed.cita.version, 3)
+  assert.deepEqual(mixed.referencias_normativas.map(reference => reference.id), ['2-28'])
+  assert.equal((await request('/juridico/DEMO-001/consulta', { ...mixedRequest, cookie: diego })).status, 404)
+
+  const normativeResponse = await request('/juridico/DEMO-001/consulta', {
+    ...mixedRequest, body: { ...mixedRequest.body, pregunta: '¿Qué dice la Ley 8968, artículo 5?' },
+  })
+  assert.equal(normativeResponse.status, 200)
+  const normative = await normativeResponse.json()
+  assert.equal(normative.estado, 'referencia_normativa')
+  assert.equal(normative.cita, undefined)
+  assert.deepEqual(normative.referencias_normativas.map(reference => reference.id), ['8968-5'])
+
+  const absentResponse = await request('/juridico/DEMO-001/consulta', {
+    ...mixedRequest, body: { ...mixedRequest.body, pregunta: '¿Qué dice la Ley 8968, artículo 999?' },
+  })
+  assert.equal(absentResponse.status, 200)
+  const absent = await absentResponse.json()
+  assert.equal(absent.estado, 'evidencia_insuficiente')
+  assert.equal(absent.referencias_normativas, undefined)
+
   const answer = await consult(starts)
   assert.equal(answer.dias, 45)
   const citation = `/juridico/DEMO-001/citas/${answer.cita.id}?fecha=${starts}`

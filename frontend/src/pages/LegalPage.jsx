@@ -80,9 +80,9 @@ function LegalForm({ code, date, base }) {
     {roles.includes('Colaborador') && <ContractUpload code={code} />}
     {result && (detector ? <DetectorResult result={result} base={base} /> : <div className={result.cita ? 'work-result-grid' : 'work-stack'}>
       <article className="work-card work-answer grid gap-3">
-      <p className="work-kicker">Respuesta contractual</p>
+      <p className="work-kicker">{result.estado === 'referencia_normativa' ? 'Consulta normativa' : 'Respuesta contractual'}</p>
       <h2 className="work-heading" role="status">{result.mensaje}</h2>
-      <p className="text-silver">Fecha de referencia {result.fecha} · Folio {result.folio}</p>
+      <p className="text-silver">{result.estado !== 'referencia_normativa' && `Fecha de referencia ${result.fecha} · `}Folio {result.folio}</p>
       </article>
       {result.cita && <aside className="work-card work-stack">
         <h2 className="work-heading">Modo Rayos X</h2>
@@ -95,6 +95,20 @@ function LegalForm({ code, date, base }) {
         </Link>
       </aside>}
     </div>)}
+    {result?.referencias_normativas?.length > 0 && <section className="work-card work-stack" aria-labelledby="normative-sources">
+      <h2 id="normative-sources" className="work-heading">Referencias normativas</h2>
+      <p className="text-silver">Verificá en cada ficha la edición consultada y la vigencia de la norma.</p>
+      <ul className="work-stack">
+        {result.referencias_normativas.map(reference => <li key={reference.id} className="work-inset grid gap-2">
+          <p className="work-kicker">Ley {reference.number} · Artículo {reference.article}</p>
+          <h3 className="font-semibold">{reference.title}</h3>
+          <p>{reference.summary}</p>
+          <Link className="work-secondary w-fit" to={`/panel/normativa/${encodeURIComponent(reference.id)}`}>
+            Abrir artículo {reference.article} en Rayos X
+          </Link>
+        </li>)}
+      </ul>
+    </section>}
   </div>
 }
 

@@ -25,7 +25,13 @@ La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejec
 
 En el panel, abrí **Normativa**. Buscá por número de ley, artículo o tema y seleccioná **Abrir en Rayos X**. La selección incluye 14 artículos de la Ley 4179, el Código de Trabajo y la Ley 8968. Cada ficha identifica la edición o el pronunciamiento consultado, indica la fecha de revisión y enlaza a SINALEVI. Las fichas distinguen el resumen editorial del fragmento textual cuando hay uno.
 
-Los registros editoriales están en `frontend/src/assets/normativa-cr.js`. Para incorporar otro artículo, cotejá el artículo en la fuente oficial y registrá el enlace, la versión y la fecha de consulta. El catálogo es estático y no envía las búsquedas a servicios externos. La vigencia histórica y la actualización automática quedan pendientes.
+Los registros editoriales están en `shared/normativa-cr.js`. Para incorporar otro artículo, cotejá el artículo en la fuente oficial y registrá el enlace, la versión y la fecha de consulta. El catálogo es estático y no envía las búsquedas a servicios externos. La vigencia histórica y la actualización automática quedan pendientes.
+
+### Referencias normativas en la consola jurídica
+
+`POST /api/juridico/:code/consulta` conserva la cita contractual en `cita` y, cuando encuentra coincidencias en la biblioteca, agrega `referencias_normativas`. Cada elemento contiene `id`, `number`, `article`, `title`, `topic` y `summary`. El campo `estado` puede ser `referencia_normativa` cuando la consulta produce solo referencias del catálogo. La fecha de referencia se aplica al contrato. La ficha de cada norma indica la edición consultada y la fecha de revisión para que se pueda verificar su vigencia por separado.
+
+En la consola de DEMO-001, probá con la fecha `2026-07-01` y la pregunta «¿Cuántos días de preaviso exige el contrato vigente? ¿Qué dice el artículo 28 del Código de Trabajo?». La respuesta contractual abre la cláusula de preaviso en Rayos X y la referencia normativa abre la ficha de la Ley 2, artículo 28. Probá «¿Qué dice la Ley 8968, artículo 5?» para consultar solo la biblioteca.
 
 ## Pruebas unitarias
 

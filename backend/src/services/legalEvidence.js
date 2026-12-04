@@ -1,6 +1,7 @@
 import { date, field, id } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
 import { createAiClient } from './aiClient.js'
+import { findNormativeReferences } from './normativeReferences.js'
 
 const eligible = `WITH permitted AS MATERIALIZED (
   SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto, f.pagina_pdf,
@@ -84,7 +85,9 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
   const input = field(detector ? body.adenda : body.pregunta, detector ? 4000 : 500,
     detector ? 'adenda' : 'pregunta')
   const normalized = normalize(input)
-  const supported = detector || questionPattern.test(normalized)
+  const references = detector ? [] : findNormativeReferences(normalized)
+  const supported = detector || questionPattern.test(normalized) ||
+    (references.length > 0 && normalized.split('?').some(part => questionPattern.test(part.trim())))
   const evidence = supported ? await retrieve(db, actor, code, at) : null
 
   const response = {
@@ -102,6 +105,9 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
       mensaje: `El contrato vigente en la fecha de referencia exige ${evidence.days} días de preaviso.`,
       cita: evidence.citation,
     })
+  } else if (!supported && references.length) {
+    response.estado = 'referencia_normativa'
+    response.mensaje = 'Encontré estas referencias en la biblioteca de normativa costarricense.'
   } else if (!detector && !supported && aiClient?.isConfigured()) {
     const fragments = await retrieveGeneralFragments(db, actor, code, at, input)
     if (fragments.length) {
@@ -183,6 +189,8 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
   if (detector && !response.semaforo) response.semaforo = 'amarillo'
   if (evidence && !response.cita) response.cita = evidence.citation
 
+  if (references.length) response.referencias_normativas = references
+
   const citedId = response.cita?.id ? [response.cita.id] : []
   const templateVersion = response.modelo_ia ? 'ia-v1' : 'bloque-4'
 
@@ -197,7 +205,7 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
       actor.userId,
       actor.role,
       detector ? 'Comparación de plazo de preaviso' : 'Consulta contractual por vigencia',
-      response.estado === 'respuesta_con_cita' ? 'completada' : 'pendiente',
+      ['respuesta_con_cita', 'referencia_normativa'].includes(response.estado) ? 'completada' : 'pendiente',
       JSON.stringify(citedId),
       templateVersion,
       response.semaforo ?? null,

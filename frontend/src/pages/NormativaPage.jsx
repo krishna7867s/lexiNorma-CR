@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { normativaCR } from '../assets/normativa-cr.js'
+import { normativaCR } from '../../../shared/normativa-cr.js'
 
 const base = '/panel/normativa'
 const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
