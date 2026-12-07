@@ -1,4 +1,6 @@
 import { createApp } from './app.js'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createDatabasePool } from './config/database.js'
 import { createCases } from './models/cases.js'
 import { createAccounts } from './models/accounts.js'
@@ -22,6 +24,15 @@ if (!Number.isInteger(ttl) || ttl < 1 || ttl > 86400) {
 }
 
 const secure = process.env.COOKIE_SECURE === 'true'
+const origin = process.env.APP_ORIGIN ?? 'http://127.0.0.1:5173'
+const webRoot = process.env.SERVE_WEB === 'true'
+  ? fileURLToPath(new URL('../../frontend/dist/', import.meta.url)) : undefined
+if (webRoot && !existsSync(new URL('../../frontend/dist/index.html', import.meta.url))) {
+  throw new Error('Ejecutá npm run build antes de iniciar Express con SERVE_WEB=true.')
+}
+if (webRoot && secure && (!origin.startsWith('https://') || new URL(origin).origin !== origin)) {
+  throw new Error('Configurá APP_ORIGIN con el origen HTTPS público, sin barra final.')
+}
 const pool = createDatabasePool()
 const app = createApp(createApiRouter({
   accounts: createAccounts(pool),
@@ -31,8 +42,8 @@ const app = createApp(createApiRouter({
   secret,
   ttl,
   secure,
-  origin: process.env.APP_ORIGIN ?? 'http://127.0.0.1:5173',
-}), { secure })
+  origin,
+}), { secure, webRoot })
 
 app.listen(port, host, () => {
   console.log(`LexiNorma CR en http://${host}:${port}`)

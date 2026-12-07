@@ -1,15 +1,27 @@
 import express from 'express'
+import { join } from 'node:path'
 import healthRouter from './routes/health.js'
 import { handleError } from './middlewares/handleError.js'
 import { securityHeaders } from './middlewares/securityHeaders.js'
 
-export function createApp(apiRouter, { secure = false } = {}) {
+export function createApp(apiRouter, { secure = false, webRoot } = {}) {
   const app = express()
 
   app.disable('x-powered-by')
   app.use(securityHeaders({ secure }))
   app.use('/api/health', healthRouter)
   if (apiRouter) app.use('/api', apiRouter)
+  if (webRoot) {
+    const serveAssets = express.static(webRoot)
+    app.use((req, res, next) => {
+      if (/^\/api(?:\/|$)/i.test(req.path)) return next()
+      serveAssets(req, res, next)
+    })
+    app.get(/^(?!\/api(?:\/|$))(?!.*\.[^/]+$).*/i, (req, res, next) => {
+      if (!req.accepts('html')) return next()
+      res.sendFile(join(webRoot, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } })
+    })
+  }
   app.use((_req, _res, next) => {
     next(Object.assign(new Error('Ruta no encontrada.'), { status: 404 }))
   })

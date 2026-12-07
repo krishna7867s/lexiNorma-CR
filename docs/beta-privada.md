@@ -34,3 +34,16 @@ La prueba beta arranca Express contra PostgreSQL aislado en memoria mediante PGl
    Las credenciales se quedan en variables locales o en el archivo ignorado por Git.
 3. Arrancá Express con `npm run dev:backend` y React con `npm run dev:frontend` en terminales separadas. Abrí `http://127.0.0.1:5173/registro` y registrá dos clientes con nombres y correos ficticios. En la terminal configurada para la base de pruebas, definí `DEMO_STAFF_PASSWORD` y ejecutá `cd backend` seguido de `node --env-file-if-exists=.env scripts/demo5.js` para preparar el Administrador y el Colaborador.
 4. Como Administrador, creá `DEMO-001` y asignalo al primer cliente y al Colaborador. Volvé a ejecutar `007_contrato_demo.sql` para agregar el historial inicial. Como Colaborador, subí el [PDF escaneado](../output/pdf/contrato-demo-001-escaneado.pdf) y publicá la revisión manual de la cláusula 4, página 1. Como primer cliente, consultá los 45 días de preaviso desde la fecha de la nueva versión y abrí la cita en Rayos X. Como segundo cliente, intentá abrir la misma URL de cita y comprobá el rechazo `404` de Express.
+
+## Pruebas detrás de HTTPS
+
+Compilá con `npm ci` y `npm run build`. En el servicio de pruebas, iniciá Express con `npm run start --workspace backend` y configurá:
+
+| Variable | Valor |
+| --- | --- |
+| `SERVE_WEB` | `true` para servir React compilado y la API desde Express. |
+| `APP_ORIGIN` | Origen HTTPS público del ambiente, por ejemplo `https://beta.example.test`, sin barra final. |
+| `COOKIE_SECURE` | `true` cuando el proxy entrega HTTPS al navegador. |
+| `HOST`, `PORT` | Dirección y puerto internos del servicio. Si el proxy está en la misma máquina, mantené Express en `127.0.0.1`. |
+
+Configurá el proxy HTTPS para reenviar todas las rutas a Express. Conservá la base, el secreto de sesión y el modo de proveedores del entorno de pruebas. Verificá `/api/health`, abrí `/login` directamente y repetí el recorrido manual.
