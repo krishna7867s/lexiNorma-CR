@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import bcrypt from 'bcryptjs'
@@ -39,20 +39,29 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const db = new PGlite()
   t.after(() => db.close())
   await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;')
-  const migration = name => readFile(new URL(`../db/${name}.sql`, import.meta.url), 'utf8').then(sql => db.exec(sql))
-  for (const name of ['001_cuentas', '002_expedientes', '002b_tablas_sistema']) await migration(name)
+  const migrations = new URL('../db/', import.meta.url)
+  const migration = async name => {
+    const sql = await readFile(new URL(name, migrations), 'utf8')
+    try {
+      await db.exec(sql)
+    } catch (cause) {
+      throw new Error(`Falló el script ${name}`, { cause })
+    }
+  }
+  for (const name of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
+    await migration(name)
+  }
   const password = 'ContratoBeta2026!'
   const hash = await bcrypt.hash(password, 10)
   await db.query(`INSERT INTO public.usuarios (nombre_completo, correo, password_hash)
     VALUES ('María Demo','maria@example.test',$1), ('Diego Demo','diego@example.test',$1),
            ('Colaboradora Demo','staff@example.test',$1), ('Administradora Demo','admin@example.test',$1)`, [hash])
-  await db.exec(`INSERT INTO public.roles (nombre, descripcion) VALUES ('Cliente','demo'), ('Colaborador','demo'), ('Administrador','demo');
-    INSERT INTO public.usuario_roles (id_usuario, id_rol) VALUES (1,1),(2,1),(3,2),(4,3);
+  await db.exec(`INSERT INTO public.usuario_roles (id_usuario, id_rol)
+    SELECT account.id, r.id_rol
+    FROM (VALUES (1, 'Cliente'), (2, 'Cliente'), (3, 'Colaborador'), (4, 'Administrador')) AS account(id, role)
+    JOIN public.roles r ON r.nombre = account.role;
     INSERT INTO public.expedientes (codigo_caso,titulo,id_cliente,id_abogado_responsable,estado)
-    VALUES ('DEMO-001','Caso de María',1,3,'Abierto'), ('DEMO-002','Caso de Diego',2,NULL,'Abierto');`)
-  await migration('007_contrato_demo')
-  await migration('010_contratos_pdf')
-  await migration('010_contratos_pdf')
+    VALUES ('DEMO-002','Caso de Diego',2,NULL,'Abierto');`)
 
   const pool = {
     query: (...args) => db.query(...args),
@@ -91,7 +100,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const people = await request(`${management}/asignables`, { cookie: admin })
   assert.equal(people.status, 200)
   assert.deepEqual((await people.json()).map(({ id }) => id).sort(), ['1', '2', '3'])
-  const newCase = { codigo: 'beta-003', titulo: 'Expediente ficticio nuevo', cliente: '1', colaborador: '3' }
+  const newCase = { codigo: 'demo-001', titulo: 'Expediente ficticio nuevo', cliente: '1', colaborador: '3' }
   const create = (cookie, body = newCase, options = {}) => request(management, { cookie, body, method: 'POST', ...options })
   assert.equal((await create(maria)).status, 403)
   assert.equal((await create(staff)).status, 403)
@@ -99,20 +108,23 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal((await create(admin, { ...newCase, colaborador: '2' })).status, 400)
   const created = await create(admin)
   assert.equal(created.status, 201)
-  assert.equal((await created.json()).code, 'BETA-003')
+  assert.equal((await created.json()).code, 'DEMO-001')
   assert.equal((await create(admin)).status, 409)
   const clientCases = await request('/expedientes', { cookie: maria })
-  assert.ok((await clientCases.json()).some(item => item.code === 'BETA-003'))
-  assert.equal((await request('/expedientes/BETA-003', { cookie: maria })).status, 200)
-  assert.equal((await request('/expedientes/BETA-003', { cookie: diego })).status, 404)
-  assert.equal((await request('/juridico/BETA-003/contratos', { cookie: staff })).status, 200)
+  assert.ok((await clientCases.json()).some(item => item.code === 'DEMO-001'))
+  assert.equal((await request('/expedientes/DEMO-001', { cookie: maria })).status, 200)
+  assert.equal((await request('/expedientes/DEMO-001', { cookie: diego })).status, 404)
+  await migration('003_documentos_demo.sql')
+  await migration('007_contrato_demo.sql')
   const route = '/juridico/DEMO-001/contratos'
-  const [base] = await (await request(route, { cookie: staff })).json()
+  const series = await request(route, { cookie: staff })
+  assert.equal(series.status, 200)
+  const [base] = await series.json()
   const pdf = selectablePdf(['Portada del contrato', 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.'])
   const upload = (path, cookie = staff, body = pdf, options = {}) =>
     request(path, { cookie, method: 'POST', type: 'application/pdf', body, ...options })
 
-  const future = new Date().getUTCFullYear() + 2
+  const future = 2027
   const starts = `${future}-01-01`
   const uploadPath = `${route}?base=${base.id}&desde=${starts}`
   assert.equal((await upload(uploadPath, undefined, pdf, { cookie: null })).status, 401)
@@ -226,5 +238,5 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal(rolledBack.status, 500)
   const counts = await db.query(`SELECT (SELECT count(*)::int FROM public.documentos) AS docs,
     (SELECT count(*)::int FROM lexinorma_private.contratos_pdf) AS files`)
-  assert.deepEqual(counts.rows, [{ docs: 5, files: 3 }])
+  assert.deepEqual(counts.rows, [{ docs: 9, files: 3 }])
 })

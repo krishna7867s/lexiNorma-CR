@@ -19,7 +19,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts de [`backend/db/`](backend/db/) (`001_cuentas.sql`, `002_expedientes.sql`, `002b_tablas_sistema.sql`, `003_documentos_demo.sql`, `004_operacion_agentes.sql`, `005_fuente_validacion.sql`, `006_automatizaciones.sql`, `007_contrato_demo.sql` y `008_gobernanza_usuario.sql`). El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts de [`backend/db/`](backend/db/) (`001_cuentas.sql`, `002_expedientes.sql`, `002b_tablas_sistema.sql`, `003_documentos_demo.sql`, `004_operacion_agentes.sql`, `005_fuente_validacion.sql`, `006_automatizaciones.sql`, `007_contrato_demo.sql`, `008_gobernanza_usuario.sql`, `009_indices_y_constraints.sql` y `010_contratos_pdf.sql`). El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Biblioteca de normativa costarricense
 
@@ -69,6 +69,8 @@ Con Express activo y las cuentas ficticias preparadas, configurá `TEST_DEMO_PAS
 PostgreSQL limita primero las secciones por expediente, rol, nivel de acceso, estado de indexación y vigencia. La búsqueda léxica selecciona la cláusula de preaviso y Express construye la respuesta con una plantilla determinista y el plazo copiado de la fuente. Rayos X vuelve a comprobar el acceso y la vigencia del fragmento solicitado. La bitácora conserva el folio, el actor, el estado y los IDs usados. Queda pendiente conectar un proveedor para generar respuestas abiertas y analizar adendas fuera del patrón de la demo.
 
 ## Beta privada · Carga de contratos PDF
+
+La [guía del entorno de pruebas](docs/beta-privada.md) explica el arranque desde una base vacía, el recorrido manual y las verificaciones de GitHub Actions.
 
 ### Crear y asignar expedientes
 
