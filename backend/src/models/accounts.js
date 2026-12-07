@@ -76,8 +76,18 @@ export function createAccounts(pool) {
           [user.id_usuario, role.id_rol],
         )
         await db.query(
-          `INSERT INTO public.consentimientos_usuario (id_usuario, tipo_documento, version_documento)
-           VALUES ($1, 'privacidad', $2), ($1, 'terminos', $3)`,
+          `INSERT INTO public.versiones_politicas (tipo, version, contenido, vigente_desde)
+           VALUES ('privacidad', $1, 'Política de Privacidad Ley N.° 8968', CURRENT_TIMESTAMP),
+                  ('terminos', $2, 'Términos y Condiciones de Uso', CURRENT_TIMESTAMP)
+           ON CONFLICT (tipo, version) DO NOTHING`,
+          [privacyVersion, termsVersion],
+        )
+        await db.query(
+          `INSERT INTO public.consentimientos_usuario (id_usuario, id_politica, aceptado)
+           SELECT $1, id_politica, true
+           FROM public.versiones_politicas
+           WHERE (tipo = 'privacidad' AND version = $2)
+              OR (tipo = 'terminos' AND version = $3)`,
           [user.id_usuario, privacyVersion, termsVersion],
         )
         return { id: String(user.id_usuario), name: user.nombre_completo, roles: ['Cliente'] }
@@ -128,8 +138,11 @@ export function createAccounts(pool) {
       )
       if (!user) return null
       const { rows: consents } = await pool.query(
-        `SELECT tipo_documento AS type, version_documento AS version, aceptado_en AS "acceptedAt"
-         FROM public.consentimientos_usuario WHERE id_usuario = $1 ORDER BY aceptado_en DESC`,
+        `SELECT p.tipo AS type, p.version, c.aceptado AS accepted, c.fecha_aceptacion AS "acceptedAt"
+         FROM public.consentimientos_usuario c
+         JOIN public.versiones_politicas p USING (id_politica)
+         WHERE c.id_usuario = $1
+         ORDER BY c.fecha_aceptacion DESC`,
         [userId],
       )
       const { rows: deletions } = await pool.query(

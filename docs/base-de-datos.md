@@ -20,6 +20,7 @@ erDiagram
     roles ||--o{ usuario_roles : "asigna"
     usuarios ||--o{ tokens_cuenta : "posee"
     usuarios ||--o{ consentimientos_usuario : "acepta"
+    versiones_politicas ||--o{ consentimientos_usuario : "versiona"
     usuarios ||--o{ solicitudes_eliminacion_datos : "solicita"
     usuarios ||--o{ expedientes : "es_cliente"
     usuarios ||--o{ expedientes : "es_abogado"
@@ -42,7 +43,8 @@ erDiagram
 | `public.usuarios` | Cuentas de acceso, hash `bcrypt`, estado (`activo`, `inactivo`, `suspendido`). | `id_usuario` | Central para seguridad, expedientes y auditoría |
 | `public.usuario_roles` | Relación N:M entre usuarios y roles. | `id_usuario_rol` | FK `id_usuario` -> `usuarios`, `id_rol` -> `roles` |
 | `public.tokens_cuenta` | Hash SHA-256 de tokens de `sesion` y `recuperacion` con expiración y revocación (`usado_en`). | `id_token` | FK `id_usuario` -> `usuarios` |
-| `public.consentimientos_usuario` | Registro auditable de aceptación de `privacidad` y `terminos` (Ley N.° 8968). | `id_consentimiento` | FK `id_usuario` -> `usuarios` |
+| `public.versiones_politicas` | Versiones publicadas de `privacidad` y `terminos` (única por `tipo, version`). | `id_politica` | Referenciada por `consentimientos_usuario` |
+| `public.consentimientos_usuario` | Registro auditable de aceptación de políticas y términos (Ley N.° 8968). | `id_consentimiento` | FK `id_usuario` -> `usuarios`, `id_politica` -> `versiones_politicas` |
 | `public.solicitudes_eliminacion_datos` | Solicitudes de baja/anonimización con confirmación de identidad y detalle de retención legal. | `id_solicitud` | FK `id_usuario` -> `usuarios` |
 | `public.expedientes` | Casos jurídicos con código único, cliente propietario y abogado responsable. | `id_expediente` | FK `id_cliente`, `id_abogado_responsable` -> `usuarios` |
 | `public.documentos` | Versiones documentales por expediente con vigencia (`fecha_vigencia_inicio/fin`) y `nivel_acceso`. | `id_documento` | FK `id_expediente` -> `expedientes`, `subido_por` -> `usuarios` |

@@ -16,4 +16,4 @@ CREATE INDEX IF NOT EXISTS idx_bitacoras_agentes_filtro
   ON public.bitacoras_agentes (nombre_agente, estado_ejecucion, creado_en DESC);
 
 CREATE INDEX IF NOT EXISTS idx_consentimientos_usuario_doc
-  ON public.consentimientos_usuario (id_usuario, tipo_documento, aceptado_en DESC);
+  ON public.consentimientos_usuario (id_usuario, id_politica, fecha_aceptacion DESC);

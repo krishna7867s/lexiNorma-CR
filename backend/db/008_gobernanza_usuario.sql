@@ -1,14 +1,29 @@
--- 008: Gobernanza de datos Ley N.° 8968 (consentimientos y motivo de baja)
+-- 008: Gobernanza de datos Ley N.° 8968 (versiones de políticas, consentimientos y motivo de baja)
+CREATE TABLE IF NOT EXISTS public.versiones_politicas (
+  id_politica bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tipo varchar(20) NOT NULL CHECK (tipo IN ('privacidad', 'terminos')),
+  version varchar(30) NOT NULL,
+  contenido text NOT NULL,
+  vigente_desde timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tipo, version)
+);
+
 CREATE TABLE IF NOT EXISTS public.consentimientos_usuario (
   id_consentimiento bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   id_usuario bigint NOT NULL REFERENCES public.usuarios(id_usuario),
-  tipo_documento varchar(20) NOT NULL CHECK (tipo_documento IN ('privacidad', 'terminos')),
-  version_documento varchar(30) NOT NULL,
-  aceptado_en timestamptz NOT NULL DEFAULT now()
+  id_politica bigint NOT NULL REFERENCES public.versiones_politicas(id_politica),
+  aceptado boolean NOT NULL DEFAULT true,
+  fecha_aceptacion timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.solicitudes_eliminacion_datos
   ADD COLUMN IF NOT EXISTS motivo text;
+
+INSERT INTO public.versiones_politicas (tipo, version, contenido, vigente_desde)
+VALUES
+  ('privacidad', '2026-12-01', 'Política de Privacidad y Tratamiento de Datos Personales conforme a la Ley N.° 8968 de Costa Rica.', '2026-12-01T00:00:00Z'),
+  ('terminos', '2026-12-01', 'Términos y Condiciones de Uso de LexiNorma CR y límites de responsabilidad de los agentes de IA.', '2026-12-01T00:00:00Z')
+ON CONFLICT (tipo, version) DO NOTHING;
 
 -- Roles iniciales requeridos por la plataforma
 INSERT INTO public.roles (nombre, descripcion)
