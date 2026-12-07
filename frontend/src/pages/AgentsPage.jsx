@@ -15,6 +15,7 @@ const titles = {
   total_confirmado_crc: 'Total confirmado en colones', facturas_confirmadas: 'Facturas confirmadas',
   tickets_recibidos: 'Tickets recibidos', tickets_respondidos: 'Tickets respondidos',
   categoria: 'Categoría', operacion: 'Operación',
+  analisis_ia: 'Análisis IA', nota_ia: 'Nota IA', resumen_ejecutivo: 'Resumen ejecutivo', modelo_ia: 'Modelo IA',
 }
 const statuses = {
   pendiente_revision: 'Pendiente de revisión', en_revision: 'En revisión',
@@ -70,7 +71,11 @@ function useRead(path, revision = 0) {
 export default function AgentsPage() {
   const { agentId } = useParams()
   const { roles } = useOutletContext()
+  const isStaff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
   const { data: agents, error } = useRead('')
+  const { data: staffCases } = useRead(!agentId && isStaff ? 'expedientes' : null)
+  const [legalCase, setLegalCase] = useState('')
+  const selectedLegalCase = legalCase || staffCases?.[0]?.code || 'DEMO-001'
   const agent = agents?.find(item => item.id === agentId)
   return (
     <section className="rounded-xl border border-line bg-graphite p-6 sm:p-8">
@@ -79,9 +84,22 @@ export default function AgentsPage() {
       {!agents && !error && <p role="status" className="mt-3">Cargando herramientas…</p>}
       {agents && !agentId && (
         <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-          {roles.some(role => ['Administrador', 'Colaborador'].includes(role)) &&
-            <li><Link className="block rounded-md border border-line bg-obsidiana p-4 font-semibold text-focus hover:underline"
-              to="/panel/expedientes/DEMO-001/juridico">Asistente jurídico y detector de contradicciones</Link></li>}
+          {isStaff && (
+            <li className="grid gap-2 rounded-md border border-line bg-obsidiana p-4">
+              <Link className="font-semibold text-focus hover:underline"
+                to={`/panel/expedientes/${encodeURIComponent(selectedLegalCase)}/juridico`}>
+                Asistente jurídico y detector de contradicciones
+              </Link>
+              {staffCases?.length > 1 && (
+                <label className="grid gap-1 text-sm text-silver">
+                  Expediente a consultar
+                  <select className={control} value={selectedLegalCase} onChange={event => setLegalCase(event.target.value)}>
+                    {staffCases.map(item => <option key={item.code} value={item.code}>{item.code} — {item.title}</option>)}
+                  </select>
+                </label>
+              )}
+            </li>
+          )}
           {agents.map(item => <li key={item.id}><Link className="block rounded-md border border-line bg-obsidiana p-4 font-semibold text-focus hover:underline" to={item.id}>{item.name}</Link></li>)}
         </ul>
       )}
@@ -167,7 +185,7 @@ function AgentForm({ agent, roles }) {
     setResult(undefined)
     try {
       const response = await post(path, { ...values, ...extra, ...(withCase ? { expediente: code } : {}) })
-      if (['conversion', 'reportes', 'privacidad'].includes(agent)) setResult(response)
+      if (['conversion', 'reportes', 'privacidad'].includes(agent) || response?.analisis_ia) setResult(response)
       setRevision(value => value + 1)
       setStatus({ busy: false, message: 'Operación completada.' })
     } catch (error) {

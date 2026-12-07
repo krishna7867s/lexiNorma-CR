@@ -1,5 +1,7 @@
 import { agents } from '../services/agentAccess.js'
 
+const loggedAgents = [...agents.map(agent => agent.id), 'asistente_juridico', 'contradicciones']
+
 export function createAgentsModel(pool) {
   return {
     async listCasesForActor(role, userId) {
@@ -23,7 +25,7 @@ export function createAgentsModel(pool) {
            AND ($3::text IS NULL OR estado_ejecucion = $3)
            AND nombre_agente = ANY($4::text[]) AND version_plantilla IN ('bloque-5', 'bloque-4', 'ia-v1')
          ORDER BY id_bitacora DESC LIMIT 100`,
-        [from, to, state, agents.map(agent => agent.id)],
+        [from, to, state, loggedAgents],
       )
       return rows
     },

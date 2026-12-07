@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import http from 'node:http'
+import { PassThrough } from 'node:stream'
+import test from 'node:test'
+import { PGlite } from '@electric-sql/pglite'
+import bcrypt from 'bcryptjs'
+import { createApp } from '../../src/app.js'
+import { createAccounts } from '../../src/models/accounts.js'
+import { createCases } from '../../src/models/cases.js'
+import { createApiRouter } from '../../src/routes/auth.js'
+import { createProviders } from '../../src/services/providers.js'
+
+function invokeApp(app, { method = 'GET', path = '/', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const socket = new PassThrough()
+    socket.remoteAddress = '127.0.0.1'
+    const req = new http.IncomingMessage(socket)
+    req.method = method
+    req.url = path
+    const rawHeaders = { host: '127.0.0.1:3000' }
+    for (const [k, v] of Object.entries(headers)) rawHeaders[k.toLowerCase()] = v
+    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body), 'utf8')
+    if (payload) {
+      rawHeaders['content-type'] = 'application/json'
+      rawHeaders['content-length'] = String(payload.length)
+    }
+    req.headers = rawHeaders
+
+    const res = new http.ServerResponse(req)
+    const chunks = []
+    res.assignSocket(new EventEmitter())
+    res.write = (chunk) => {
+      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+      return true
+    }
+    res.end = (chunk) => {
+      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+      const text = Buffer.concat(chunks).toString('utf8')
+      const setCookie = res.getHeader('set-cookie')
+      resolve({
+        status: res.statusCode,
+        headers: { ...res.getHeaders(), 'set-cookie': Array.isArray(setCookie) ? setCookie.join('; ') : setCookie },
+        text,
+        json: () => (text ? JSON.parse(text) : null),
+      })
+      return res
+    }
+    app.handle(req, res, reject)
+    if (payload) req.push(payload)
+    req.push(null)
+  })
+}
+
+test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran bitácora', async t => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;')
+
+  const loadSql = name => readFile(new URL(`../../db/${name}.sql`, import.meta.url), 'utf8').then(sql => db.exec(sql))
+  for (const name of ['001_cuentas', '002_expedientes', '002b_tablas_sistema', '008_gobernanza_usuario']) {
+    await loadSql(name)
+  }
+
+  const hash = await bcrypt.hash('PruebaSegura2026!', 10)
+  await db.query(
+    `INSERT INTO public.usuarios (nombre_completo, correo, password_hash) VALUES
+      ('María Demo', 'cliente@lexinorma.example', $1),
+      ('Diego Demo', 'diego@lexinorma.example', $1),
+      ('Colaborador Demo', 'colaborador5@lexinorma.example', $1),
+      ('Auditor Demo', 'auditor5@lexinorma.example', $1),
+      ('Admin Demo', 'admin5@lexinorma.example', $1)`,
+    [hash],
+  )
+  await db.exec(`
+    INSERT INTO public.usuario_roles (id_usuario, id_rol)
+    SELECT u.id_usuario, r.id_rol FROM public.usuarios u JOIN public.roles r ON
+      (u.correo = 'cliente@lexinorma.example' AND r.nombre = 'Cliente') OR
+      (u.correo = 'diego@lexinorma.example' AND r.nombre = 'Cliente') OR
+      (u.correo = 'colaborador5@lexinorma.example' AND r.nombre = 'Colaborador') OR
+      (u.correo = 'auditor5@lexinorma.example' AND r.nombre = 'Auditor') OR
+      (u.correo = 'admin5@lexinorma.example' AND r.nombre = 'Administrador');
+    INSERT INTO public.expedientes (codigo_caso, titulo, id_cliente, id_abogado_responsable, estado)
+    VALUES
+      ('DEMO-001', 'Caso de María', 1, 3, 'Abierto'),
+      ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
+  `)
+
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf']) {
+    await loadSql(name)
+  }
+
+  await db.query(`INSERT INTO public.tipos_cambio_bccr (fecha, compra, venta, fuente) VALUES ('2026-06-01', 500.25, 510.75, 'BCCR simulado')`)
+
+  const pool = {
+    query: (...args) => db.query(...args),
+    connect: async () => ({ query: (...args) => db.query(...args), release() {} }),
+  }
+  const origin = 'http://127.0.0.1:5173'
+  const app = createApp(createApiRouter({
+    pool,
+    accounts: createAccounts(pool),
+    cases: createCases(pool),
+    providers: createProviders(pool, { LEXI_DEMO_PROVIDERS: 'true' }),
+    secret: randomBytes(32).toString('hex'),
+    ttl: 3600,
+    secure: false,
+    origin,
+  }))
+
+  const call = (path, { method = 'GET', body, cookie } = {}) =>
+    invokeApp(app, {
+      method,
+      path: `/api/${path}`,
+      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+      body,
+    })
+
+  async function login(email) {
+    const res = await call('auth/login', { method: 'POST', body: { email, password: 'PruebaSegura2026!' } })
+    assert.equal(res.status, 204)
+    return res.headers['set-cookie'].split(';')[0]
+  }
+
+  const [maria, diego, colab, auditor, admin] = await Promise.all([
+    login('cliente@lexinorma.example'),
+    login('diego@lexinorma.example'),
+    login('colaborador5@lexinorma.example'),
+    login('auditor5@lexinorma.example'),
+    login('admin5@lexinorma.example'),
+  ])
+
+  const r1 = await call('juridico/DEMO-001/consulta', {
+    method: 'POST', cookie: maria,
+    body: { fecha: '2026-07-01', pregunta: '¿Cuántos días de preaviso exige el contrato vigente?' },
+  })
+  assert.equal(r1.status, 200)
+  assert.equal(r1.json().dias, 30)
+  assert.equal((await call(`juridico/DEMO-001/citas/${r1.json().cita.id}?fecha=2026-07-01`, { cookie: diego })).status, 404)
+
+  const r2 = await call('juridico/DEMO-001/contradicciones', {
+    method: 'POST', cookie: colab,
+    body: { fecha: '2026-07-01', adenda: 'La adenda propone un preaviso de 10 días.' },
+  })
+  assert.equal(r2.status, 200)
+  assert.equal(r2.json().semaforo, 'rojo')
+
+  const r3 = await call('agentes/facturas', {
+    method: 'POST', cookie: colab,
+    body: {
+      expediente: 'DEMO-001', emisor: 'Proveedor ficticio LexiNorma', identificacion: '0000000000',
+      numero: 'E2E-001', fecha: '2026-06-01', moneda: 'USD', subtotal: '100.00', impuestos: '13.00', total: '113.00',
+    },
+  })
+  assert.equal(r3.status, 200)
+  assert.equal((await call('agentes/facturas/confirmar', {
+    method: 'POST', cookie: colab,
+    body: { expediente: 'DEMO-001', id: r3.json().id, confirmar: true },
+  })).json().estado, 'confirmada')
+
+  const r4 = await call('agentes/conversion', {
+    method: 'POST', cookie: auditor,
+    body: { fecha: '2026-06-01', operacion: 'venta', monto: '113.00' },
+  })
+  assert.equal(r4.json().crc, '57714.75')
+
+  const r5 = await call('agentes/consultas', {
+    method: 'POST', cookie: maria,
+    body: { expediente: 'DEMO-001', asunto: 'Factura urgente', mensaje: 'Necesito copia de factura' },
+  })
+  assert.equal((await call('agentes/consultas/responder', {
+    method: 'POST', cookie: colab,
+    body: { expediente: 'DEMO-001', id: r5.json().id, respuesta: 'Enviada.', confirmar: true },
+  })).json().estado, 'respondido')
+
+  const r6 = await call('agentes/reportes', {
+    method: 'POST', cookie: auditor,
+    body: { desde: '2026-01-01', hasta: '2026-12-31' },
+  })
+  assert.equal(r6.json().facturas_confirmadas, 1)
+
+  const r7 = await call('agentes/privacidad', {
+    method: 'POST', cookie: admin,
+    body: { formulario: 'Nombre, cédula, salario y diagnóstico médico.' },
+  })
+  assert.equal(r7.json().hallazgos.length, 3)
+
+  const r8 = await call('agentes/comunicados', {
+    method: 'POST', cookie: colab,
+    body: { tema: 'Cierre de fin de año', audiencia: 'clientes' },
+  })
+  assert.equal((await call('agentes/comunicados/guardar', {
+    method: 'POST', cookie: colab,
+    body: { id: r8.json().id, texto: 'Comunicado aprobado.', confirmar: true },
+  })).json().estado, 'aprobado')
+
+  const audit = await call('agentes/bitacora', { cookie: auditor })
+  assert.equal(audit.status, 200)
+  const logged = new Set(audit.json().map(row => row.agente))
+  for (const expected of ['asistente_juridico', 'contradicciones', 'facturas', 'conversion', 'consultas', 'reportes', 'privacidad', 'comunicados']) {
+    assert.ok(logged.has(expected), `Falta ${expected} en bitácora`)
+  }
+})
