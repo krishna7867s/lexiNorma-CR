@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
-import { date, fail, id, transaction } from './agentAccess.js'
+import { date, fail, field, id, transaction } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
 
 export const pdfLimit = 10 * 1024 * 1024
@@ -30,12 +30,77 @@ export async function listContractSeries(db, actor, code) {
   const record = await scopedCase(db, actor, code)
   const { rows } = await db.query(
     `SELECT DISTINCT ON (titulo) id_documento::text AS id, titulo AS title,
-       version, fecha_vigencia_inicio::text AS "validFrom"
+       version, fecha_vigencia_inicio::text AS "validFrom",
+       estado_indexacion AS "indexStatus", motivo_revision AS "reviewReason"
      FROM public.documentos WHERE id_expediente = $1 AND categoria = 'contrato'
        AND nivel_acceso = 'cliente'
      ORDER BY titulo, version DESC`, [record.id_expediente],
   )
   return rows
+}
+
+async function lockAssignedCase(db, actor, code) {
+  const { rows: [record] } = await db.query(
+    `SELECT id_expediente FROM public.expedientes
+     WHERE codigo_caso = $1 AND id_abogado_responsable = $2 FOR UPDATE`, [code, actor.userId],
+  )
+  if (!record) fail(404, 'El expediente no está disponible.')
+  return record.id_expediente
+}
+
+async function indexVersion(db, caseId, title, validity, documentId, clause) {
+  await db.query(
+    `UPDATE public.documentos SET fecha_vigencia_fin = $3::date - 1
+     WHERE id_expediente = $1 AND titulo = $2 AND categoria = 'contrato'
+       AND nivel_acceso = 'cliente' AND estado_vigencia IN ('vigente', 'historico')
+       AND estado_indexacion = 'indexado' AND fecha_vigencia_inicio < $3::date
+       AND (fecha_vigencia_fin IS NULL OR fecha_vigencia_fin >= $3::date)`,
+    [caseId, title, validity],
+  )
+  await db.query(
+    `INSERT INTO public.fragmentos_rag (id_documento, numero_seccion, contenido_texto, pagina_pdf)
+     VALUES ($1, '4', $2, $3)`, [documentId, clause.text, clause.page],
+  )
+}
+
+export async function publishContract(pool, actor, code, versionId, body) {
+  const documentId = id(versionId)
+  const text = field(body.texto, 20000, 'texto de la cláusula 4')
+  if (!/^cl[áa]usula\s+4[.():\s–—-]+[\p{L}\p{N}]/iu.test(text) || body.confirmar !== true) {
+    fail(400, 'Ingresá el texto con el encabezado Cláusula 4 y confirmá la revisión.')
+  }
+  const page = body.pagina
+  if (!Number.isSafeInteger(page) || page < 1 || page > 80) fail(400, 'Ingresá un número de página de 1 a 80.')
+
+  return transaction(pool, async db => {
+    const caseId = await lockAssignedCase(db, actor, code)
+    const { rows: [version] } = await db.query(
+      `SELECT d.titulo, d.version, d.fecha_vigencia_inicio::text AS inicio,
+         d.estado_vigencia, d.estado_indexacion, d.motivo_revision,
+         EXISTS (
+           SELECT 1 FROM public.documentos newer
+           WHERE newer.id_expediente = d.id_expediente AND newer.titulo = d.titulo
+             AND newer.categoria = d.categoria AND newer.version > d.version
+             AND newer.estado_indexacion = 'indexado'
+             AND newer.estado_vigencia IN ('vigente', 'historico')
+         ) AS superseded
+       FROM public.documentos d JOIN lexinorma_private.contratos_pdf p USING (id_documento)
+       WHERE d.id_documento = $1 AND d.id_expediente = $2
+         AND d.categoria = 'contrato' AND d.nivel_acceso = 'cliente'`, [documentId, caseId],
+    )
+    if (!version) fail(404, 'La versión no está disponible.')
+    if (version.estado_vigencia !== 'borrador' || version.estado_indexacion !== 'pendiente' ||
+        version.motivo_revision !== 'clausula_4_no_identificada' || version.superseded) {
+      fail(409, 'La versión no admite publicación manual. Actualizá el historial.')
+    }
+
+    await indexVersion(db, caseId, version.titulo, version.inicio, documentId, { text, page })
+    await db.query(
+      `UPDATE public.documentos SET estado_indexacion = 'indexado', estado_vigencia = 'vigente',
+         motivo_revision = NULL WHERE id_documento = $1`, [documentId],
+    )
+    return { id: documentId, version: version.version, indexStatus: 'indexado' }
+  })
 }
 
 export async function uploadContract(pool, actor, code, query, pdf) {
@@ -49,11 +114,7 @@ export async function uploadContract(pool, actor, code, query, pdf) {
 
   return transaction(pool, async db => {
     // Serialize writers and verify the assignment again before modifying the case.
-    const { rows: [record] } = await db.query(
-      `SELECT id_expediente FROM public.expedientes
-       WHERE codigo_caso = $1 AND id_abogado_responsable = $2 FOR UPDATE`, [code, actor.userId],
-    )
-    if (!record) fail(404, 'El expediente no está disponible.')
+    const caseId = await lockAssignedCase(db, actor, code)
 
     const { rows: [latest] } = await db.query(
       `SELECT d.id_documento::text AS id, d.titulo, d.version, d.nivel_acceso,
@@ -68,7 +129,7 @@ export async function uploadContract(pool, actor, code, query, pdf) {
          AND d.titulo = (SELECT titulo FROM public.documentos
                          WHERE id_documento = $2 AND id_expediente = $1
                            AND categoria = 'contrato' AND nivel_acceso = 'cliente')
-       ORDER BY d.version DESC LIMIT 1`, [record.id_expediente, baseId, hash],
+       ORDER BY d.version DESC LIMIT 1`, [caseId, baseId, hash],
     )
     if (!latest || latest.nivel_acceso !== 'cliente') fail(404, 'El contrato no está disponible.')
     if (latest.id !== baseId || latest.duplicate || validity <= latest.inicio) {
@@ -82,26 +143,13 @@ export async function uploadContract(pool, actor, code, query, pdf) {
        VALUES ($1, $2, 'contrato', $3, $4, $5, $6, 'cliente', $7, $8, $9)
        RETURNING id_documento::text AS id, version, estado_indexacion AS "indexStatus",
          motivo_revision AS "reviewReason"`,
-      [record.id_expediente, latest.titulo, latest.version + 1, validity,
+      [caseId, latest.titulo, latest.version + 1, validity,
         indexed ? 'vigente' : 'borrador', indexed ? 'indexado' : 'pendiente',
         `privado/contratos/${randomUUID()}`, actor.userId, clause.reason ?? null],
     )
     await db.query('INSERT INTO lexinorma_private.contratos_pdf VALUES ($1, $2, $3)', [document.id, hash, pdf])
 
-    if (indexed) {
-      await db.query(
-        `UPDATE public.documentos SET fecha_vigencia_fin = $3::date - 1
-         WHERE id_expediente = $1 AND titulo = $2 AND categoria = 'contrato'
-           AND nivel_acceso = 'cliente' AND estado_vigencia IN ('vigente', 'historico')
-           AND estado_indexacion = 'indexado' AND fecha_vigencia_inicio < $3::date
-           AND (fecha_vigencia_fin IS NULL OR fecha_vigencia_fin >= $3::date)`,
-        [record.id_expediente, latest.titulo, validity],
-      )
-      await db.query(
-        `INSERT INTO public.fragmentos_rag (id_documento, numero_seccion, contenido_texto, pagina_pdf)
-         VALUES ($1, '4', $2, $3)`, [document.id, clause.text, clause.page],
-      )
-    }
+    if (indexed) await indexVersion(db, caseId, latest.titulo, validity, document.id, clause)
     return document
   })
 }

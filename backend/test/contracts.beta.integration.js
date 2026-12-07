@@ -169,10 +169,29 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal((await request(citation, { cookie: diego })).status, 404)
 
   const missing = await upload(`${route}?base=${version.id}&desde=${future}-02-01`,
-    staff, selectablePdf(['Cláusula 1. Objeto del contrato.']))
+    staff, await readFile(new URL('../../output/pdf/contrato-demo-001-escaneado.pdf', import.meta.url)))
   assert.equal(missing.status, 201)
   const pending = await missing.json()
   assert.equal(pending.reviewReason, 'clausula_4_no_identificada')
+  const publicationDate = `${future}-02-01`
+  assert.equal((await consult(publicationDate)).cita.version, 3)
+  const publication = `${route}/${pending.id}/publicar`
+  const review = { texto: 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.', pagina: 1, confirmar: true }
+  const publish = (cookie, body = review, path = publication) => request(path, { cookie, method: 'POST', body })
+  assert.equal((await publish(maria)).status, 403)
+  assert.equal((await publish(staff, review, publication.replace('DEMO-001', 'DEMO-002'))).status, 404)
+  assert.equal((await publish(staff, { ...review, confirmar: false })).status, 400)
+  assert.equal((await publish(staff)).status, 200)
+  assert.equal((await publish(staff)).status, 409)
+  assert.equal((await consult(`${future}-01-31`)).cita.version, 3)
+  const newAnswer = await consult(publicationDate)
+  assert.equal(newAnswer.cita.version, 4)
+  assert.equal(newAnswer.dias, 45)
+  const newCitation = `/juridico/DEMO-001/citas/${newAnswer.cita.id}?fecha=${publicationDate}`
+  const reviewedCitation = await request(newCitation, { cookie: maria })
+  assert.equal(reviewedCitation.status, 200)
+  assert.equal((await reviewedCitation.json()).texto, review.texto)
+  assert.equal((await request(newCitation, { cookie: diego })).status, 404)
   const corrupt = await upload(`${route}?base=${pending.id}&desde=${future}-03-01`,
     staff, Buffer.from('%PDF-1.4\narchivo dañado'))
   assert.equal(corrupt.status, 201)

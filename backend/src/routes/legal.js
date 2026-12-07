@@ -1,7 +1,7 @@
 import { Router, json, raw } from 'express'
 import { createLegalController } from '../controllers/legalController.js'
 import { requireRoles } from '../middlewares/authMiddleware.js'
-import { listContractSeries, pdfLimit, uploadContract } from '../services/contractUploads.js'
+import { listContractSeries, pdfLimit, publishContract, uploadContract } from '../services/contractUploads.js'
 import { scopedCase } from '../services/agentOperations.js'
 import { fail, staff } from '../services/agentAccess.js'
 
@@ -19,6 +19,9 @@ export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   const collaborator = requireRoles(['Colaborador'])
   router.get('/:code/contratos', collaborator, async (req, res) => {
     res.json(await listContractSeries(pool, res.locals.actor, req.params.code))
+  })
+  router.post('/:code/contratos/:version/publicar', collaborator, sameOrigin, json({ limit: '128kb' }), async (req, res) => {
+    res.json(await publishContract(pool, res.locals.actor, req.params.code, req.params.version, req.body ?? {}))
   })
   router.post('/:code/contratos', collaborator, sameOrigin, async (req, res, next) => {
     await scopedCase(pool, res.locals.actor, req.params.code)
