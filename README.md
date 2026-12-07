@@ -70,6 +70,12 @@ PostgreSQL limita primero las secciones por expediente, rol, nivel de acceso, es
 
 ## Beta privada · Carga de contratos PDF
 
+### Crear y asignar expedientes
+
+Entrá como Administrador y abrí **Crear expediente**. Ingresá un código único y un título, y elegí un Cliente y un Colaborador responsable activos. Después de guardar, el Cliente verá el expediente en **Mis expedientes** y el Colaborador podrá seleccionarlo en las herramientas jurídicas.
+
+`GET /api/gestion/expedientes/asignables` devuelve las cuentas activas habilitadas para esos roles. `POST /api/gestion/expedientes` recibe `codigo`, `titulo`, `descripcion` opcional y los identificadores de cuenta `cliente` y `colaborador` como cadenas. Ambas rutas requieren sesión de Administrador; la creación requiere el origen de la app. Devuelve `201` al crear, `400` para datos o asignaciones inválidas y `409` si el código ya existe. Las pruebas se ejecutan con `node --test backend/test/contracts.beta.integration.js`.
+
 En una base PostgreSQL de pruebas con las tablas y la demo del contrato ya cargadas, aplicá [010_contratos_pdf.sql](backend/db/010_contratos_pdf.sql) antes de arrancar la app. En Supabase podés usar el editor SQL. La migración puede repetirse y conserva los contratos ficticios. La conexión de Express debe usar el rol que aplica la migración o un rol de servidor con los permisos correspondientes.
 
 1. Ingresá como el Colaborador asignado a DEMO-001. Desde el Centro de agentes, abrí **Asistente jurídico y detector de contradicciones** y buscá **Nueva versión de contrato**.

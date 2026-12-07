@@ -45,9 +45,9 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const hash = await bcrypt.hash(password, 10)
   await db.query(`INSERT INTO public.usuarios (nombre_completo, correo, password_hash)
     VALUES ('María Demo','maria@example.test',$1), ('Diego Demo','diego@example.test',$1),
-           ('Colaboradora Demo','staff@example.test',$1)`, [hash])
-  await db.exec(`INSERT INTO public.roles (nombre, descripcion) VALUES ('Cliente','demo'), ('Colaborador','demo');
-    INSERT INTO public.usuario_roles (id_usuario, id_rol) VALUES (1,1),(2,1),(3,2);
+           ('Colaboradora Demo','staff@example.test',$1), ('Administradora Demo','admin@example.test',$1)`, [hash])
+  await db.exec(`INSERT INTO public.roles (nombre, descripcion) VALUES ('Cliente','demo'), ('Colaborador','demo'), ('Administrador','demo');
+    INSERT INTO public.usuario_roles (id_usuario, id_rol) VALUES (1,1),(2,1),(3,2),(4,3);
     INSERT INTO public.expedientes (codigo_caso,titulo,id_cliente,id_abogado_responsable,estado)
     VALUES ('DEMO-001','Caso de María',1,3,'Abierto'), ('DEMO-002','Caso de Diego',2,NULL,'Abierto');`)
   await migration('007_contrato_demo')
@@ -85,6 +85,27 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const maria = await login('maria')
   const diego = await login('diego')
   const staff = await login('staff')
+  const admin = await login('admin')
+  const management = '/gestion/expedientes'
+  assert.equal((await request(`${management}/asignables`, { cookie: maria })).status, 403)
+  const people = await request(`${management}/asignables`, { cookie: admin })
+  assert.equal(people.status, 200)
+  assert.deepEqual((await people.json()).map(({ id }) => id).sort(), ['1', '2', '3'])
+  const newCase = { codigo: 'beta-003', titulo: 'Expediente ficticio nuevo', cliente: '1', colaborador: '3' }
+  const create = (cookie, body = newCase, options = {}) => request(management, { cookie, body, method: 'POST', ...options })
+  assert.equal((await create(maria)).status, 403)
+  assert.equal((await create(staff)).status, 403)
+  assert.equal((await create(admin, newCase, { source: 'https://example.test' })).status, 403)
+  assert.equal((await create(admin, { ...newCase, colaborador: '2' })).status, 400)
+  const created = await create(admin)
+  assert.equal(created.status, 201)
+  assert.equal((await created.json()).code, 'BETA-003')
+  assert.equal((await create(admin)).status, 409)
+  const clientCases = await request('/expedientes', { cookie: maria })
+  assert.ok((await clientCases.json()).some(item => item.code === 'BETA-003'))
+  assert.equal((await request('/expedientes/BETA-003', { cookie: maria })).status, 200)
+  assert.equal((await request('/expedientes/BETA-003', { cookie: diego })).status, 404)
+  assert.equal((await request('/juridico/BETA-003/contratos', { cookie: staff })).status, 200)
   const route = '/juridico/DEMO-001/contratos'
   const [base] = await (await request(route, { cookie: staff })).json()
   const pdf = selectablePdf(['Portada del contrato', 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.'])

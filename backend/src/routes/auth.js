@@ -1,6 +1,6 @@
 import { Router, json } from 'express'
 import cookieParser from 'cookie-parser'
-import { createCasesRouter } from './cases.js'
+import { createCaseManagementRouter, createCasesRouter } from './cases.js'
 import { createLegalRouter } from './legal.js'
 import { createAgentsRouter } from './agents.js'
 import { createIntegrationsRouter } from './integrations.js'
@@ -53,6 +53,7 @@ export function createApiRouter({
 
   router.use('/', createGovernanceRouter({ accounts, mailer, requireSession, sameOrigin, secure }))
   router.use('/expedientes', createCasesRouter(cases, requireSession))
+  router.use('/gestion/expedientes', createCaseManagementRouter(cases, requireSession, sameOrigin))
   if (pool) router.use('/juridico', createLegalRouter(pool, requireSession, sameOrigin, aiClient))
   if (pool) router.use('/agentes', createAgentsRouter({ pool, providers, requireSession, sameOrigin, aiClient }))
   if (providers) router.use('/integraciones', createIntegrationsRouter({ providers, requireSession, sameOrigin }))
