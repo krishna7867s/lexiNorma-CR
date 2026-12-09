@@ -1,7 +1,7 @@
 import { Router, json, raw } from 'express'
 import { createLegalController } from '../controllers/legalController.js'
 import { requireRoles } from '../middlewares/authMiddleware.js'
-import { listContractSeries, pdfLimit, publishContract, uploadContract } from '../services/contractUploads.js'
+import { listContractSeries, pdfLimit, publishContract, retryContractIndex, uploadContract } from '../services/contractUploads.js'
 import { scopedCase } from '../services/agentOperations.js'
 import { fail, staff } from '../services/agentAccess.js'
 
@@ -16,14 +16,17 @@ export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   router.post('/:code/contradicciones', requireRoles(staff), sameOrigin, parse, controller.contradictions)
   router.get('/:code/citas/:fragment', requireRoles(readers), controller.citation)
 
-  const collaborator = requireRoles(['Colaborador'])
-  router.get('/:code/contratos', collaborator, async (req, res) => {
+  const contractStaff = requireRoles(staff)
+  router.get('/:code/contratos', contractStaff, async (req, res) => {
     res.json(await listContractSeries(pool, res.locals.actor, req.params.code))
   })
-  router.post('/:code/contratos/:version/publicar', collaborator, sameOrigin, json({ limit: '128kb' }), async (req, res) => {
+  router.post('/:code/contratos/:version/publicar', contractStaff, sameOrigin, json({ limit: '128kb' }), async (req, res) => {
     res.json(await publishContract(pool, res.locals.actor, req.params.code, req.params.version, req.body ?? {}))
   })
-  router.post('/:code/contratos', collaborator, sameOrigin, async (req, res, next) => {
+  router.post('/:code/contratos/:version/reindexar', contractStaff, sameOrigin, async (req, res) => {
+    res.json(await retryContractIndex(pool, res.locals.actor, req.params.code, req.params.version))
+  })
+  router.post('/:code/contratos', contractStaff, sameOrigin, async (req, res, next) => {
     await scopedCase(pool, res.locals.actor, req.params.code)
     if (!req.is('application/pdf')) fail(415, 'El archivo debe ser application/pdf.')
     if (req.get('content-encoding') && req.get('content-encoding') !== 'identity') {

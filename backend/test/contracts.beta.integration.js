@@ -127,7 +127,11 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const series = await request(route, { cookie: staff })
   assert.equal(series.status, 200)
   const [base] = await series.json()
-  const pdf = selectablePdf(['Portada del contrato', 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.'])
+  const pdf = selectablePdf([
+    'Portada del contrato',
+    'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.',
+    'Cláusula 5. Las comunicaciones se envían por escrito.',
+  ])
   const upload = (path, cookie = staff, body = pdf, options = {}) =>
     request(path, { cookie, method: 'POST', type: 'application/pdf', body, ...options })
 
@@ -160,6 +164,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.deepEqual(document.history.map(item => item.version), [3, 2, 1])
   assert.equal(document.history[1].validUntil, `${future - 1}-12-31`)
   assert.equal(document.sections[0].page, 2)
+  assert.deepEqual(document.sections.map(({ number, page }) => [number, page]), [['4', 2], ['5', 3]])
   assert.equal((await request(docPath, { cookie: diego })).status, 404)
 
   async function consult(fecha) {
@@ -257,6 +262,12 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal(corrupt.status, 201)
   const failed = await corrupt.json()
   assert.equal(failed.reviewReason, 'extraccion_fallida')
+  const retry = (id, cookie = admin) => request(`${route}/${id}/reindexar`, { cookie, method: 'POST' })
+  assert.equal((await retry(failed.id, maria)).status, 403)
+  assert.equal((await retry(version.id)).status, 409)
+  const retried = await retry(failed.id)
+  assert.equal(retried.status, 200)
+  assert.deepEqual(await retried.json(), failed)
   assert.equal((await consult(`${future}-03-01`)).dias, 45)
 
   await db.exec('ALTER TABLE lexinorma_private.contratos_pdf ADD CONSTRAINT simular_error CHECK (false) NOT VALID')

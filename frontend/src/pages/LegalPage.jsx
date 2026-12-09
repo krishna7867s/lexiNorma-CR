@@ -77,7 +77,7 @@ function LegalForm({ code, date, base }) {
     {state.pending && <p className="mt-3 text-silver" role="status">Consultando fuentes…</p>}
     {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
     </section>
-    {roles.includes('Colaborador') && <ContractUpload code={code} />}
+    {roles.some(role => role === 'Administrador' || role === 'Colaborador') && <ContractUpload code={code} />}
     {result && (detector ? <DetectorResult result={result} base={base} /> : <div className={result.cita ? 'work-result-grid' : 'work-stack'}>
       <article className="work-card work-answer grid gap-3">
       <p className="work-kicker">{result.estado === 'referencia_normativa' ? 'Consulta normativa' : 'Respuesta contractual'}</p>

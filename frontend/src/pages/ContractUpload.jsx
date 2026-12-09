@@ -62,6 +62,18 @@ export default function ContractUpload({ code }) {
     }
   }
 
+  async function retry(versionId) {
+    setState({ pending: true })
+    try {
+      const result = await apiRequest(`${path}/${versionId}/reindexar`, { method: 'POST' })
+      setState({ result })
+    } catch (error) {
+      setState({ error: error.message })
+    } finally {
+      setRefresh(value => value + 1)
+    }
+  }
+
   return <section className="work-card work-stack" aria-labelledby="contract-upload-title">
     <h2 id="contract-upload-title" className="work-heading">Nueva versión de contrato</h2>
     {!series && !state.error && <p role="status">Cargando contratos…</p>}
@@ -80,6 +92,14 @@ export default function ContractUpload({ code }) {
       </label>
       <button className="work-primary disabled:opacity-60" disabled={state.pending}>Subir versión</button>
     </form>}
+    {series?.filter(item => item.indexStatus === 'pendiente' && item.reviewReason).map(item =>
+      <div key={item.id} className="work-inset flex flex-wrap items-center justify-between gap-3 p-4">
+        <p>Versión {item.version} · {item.title}. {item.reviewReason === 'extraccion_fallida'
+          ? 'Falló la extracción del PDF.' : 'No se identificó la cláusula 4.'}</p>
+        <button type="button" className="work-secondary" disabled={state.pending} onClick={() => retry(item.id)}>
+          Reintentar indexación
+        </button>
+      </div>)}
     {series?.filter(item => item.indexStatus === 'pendiente' && item.reviewReason === 'clausula_4_no_identificada')
       .map(item => <form key={item.id} className="work-inset grid gap-3 p-4" onSubmit={event => publish(event, item.id)}>
         <h3 className="font-semibold">Revisar versión {item.version} · {item.title}</h3>

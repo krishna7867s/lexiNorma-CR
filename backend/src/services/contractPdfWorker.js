@@ -24,17 +24,23 @@ try {
   }
 
   const heading = /^cl[áa]usula\s+(\d+)(?=\s|[.():–—-]|$)/iu
-  const starts = lines.flatMap(({ text }, index) => heading.exec(text)?.[1] === '4' ? [index] : [])
-  if (starts.length !== 1) {
-    parentPort.postMessage({ reason: 'clausula_4_no_identificada' })
-  } else {
-    const start = starts[0]
-    const next = lines.findIndex(({ text }, index) => index > start && heading.test(text))
-    const text = lines.slice(start, next === -1 ? undefined : next).map(line => line.text).join('\n').trim()
-    parentPort.postMessage(text.length > 12 && text.length <= 20000
-      ? { text, page: lines[start].page }
-      : { reason: 'clausula_4_no_identificada' })
+  const starts = []
+  const counts = new Map()
+  for (const [index, line] of lines.entries()) {
+    const match = heading.exec(line.text)
+    if (!match) continue
+    const number = match[1]
+    starts.push({ index, number })
+    counts.set(number, (counts.get(number) ?? 0) + 1)
   }
+  const sections = starts.flatMap(({ index, number }, position) => {
+    if (counts.get(number) !== 1 || number.length > 20) return []
+    const text = lines.slice(index, starts[position + 1]?.index).map(line => line.text).join('\n').trim()
+    if (text.length <= 12 || text.length > 20000 || !/\p{L}/u.test(text.slice(heading.exec(text)?.[0].length))) return []
+    return [{ number, text, page: lines[index].page }]
+  })
+  parentPort.postMessage(sections.some(section => section.number === '4')
+    ? { sections } : { reason: 'clausula_4_no_identificada' })
 } catch {
   parentPort.postMessage({ reason: 'extraccion_fallida' })
 } finally {
