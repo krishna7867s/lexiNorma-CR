@@ -2,6 +2,8 @@
 
 Copiloto jurídico para cooperativas y bufetes costarricenses. Express usa la base PostgreSQL del proyecto Supabase `mwheuzdolvnopiadeijq` y conserva la autenticación propia con bcrypt y JWT.
 
+La portada pública está en `http://127.0.0.1:5173/`. Desde ahí, **Iniciar sesión** abre `/login`. El área privada empieza en `/panel` y requiere una sesión válida.
+
 Este repositorio contiene la demo y el avance solicitado del proyecto LexiNorma CR.
 
 ## Configuración local en Windows

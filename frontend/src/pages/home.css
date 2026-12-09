@@ -1,0 +1,263 @@
+.public-home {
+  min-height: 100vh;
+  background: #f8f4ed;
+  color: #241d22;
+  color-scheme: light;
+  font-family: var(--font-sans);
+}
+
+.public-home :focus-visible {
+  outline-color: #8b1e32;
+}
+
+.public-width {
+  width: min(100% - 3rem, 74rem);
+  margin-inline: auto;
+}
+
+.public-skip {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto auto 1rem;
+  padding: .65rem 1rem;
+  background: #f8f4ed;
+  color: #241d22;
+  transform: translateY(-120%);
+}
+
+.public-skip:focus {
+  transform: translateY(.5rem);
+}
+
+.public-header {
+  background: var(--color-obsidiana);
+  color: var(--color-ivory);
+}
+
+.public-header :focus-visible {
+  outline-color: var(--color-focus);
+}
+
+.public-header-inner, .public-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .85rem 1.5rem;
+  flex-wrap: wrap;
+}
+
+.public-header-inner {
+  min-height: 5rem;
+  padding-block: .6rem;
+}
+
+.public-logo {
+  display: block;
+  width: clamp(8.5rem, 27vw, 12.5rem);
+  height: auto;
+}
+
+.public-nav, .public-footer nav, .public-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .85rem 1.4rem;
+}
+
+.public-nav a:not(.public-header-login):hover, .public-footer a:hover, .public-secondary:hover {
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+.public-header-login, .public-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 2.75rem;
+  padding: .65rem 1rem;
+  border: 1px solid transparent;
+  border-radius: .35rem;
+  font-weight: 700;
+}
+
+.public-header-login {
+  border-color: #c48a94;
+}
+
+.public-header-login:hover {
+  background: #42232c;
+}
+
+.public-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.09fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 5rem);
+  padding-block: clamp(3.25rem, 7.7vw, 7rem);
+}
+
+.public-label {
+  font-size: .78rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+.public-intro .public-label {
+  color: #8b1e32;
+}
+
+.public-intro h1 {
+  max-width: 11ch;
+  margin: 1.05rem 0 1.25rem;
+  font: 500 clamp(3.4rem, 7vw, 6.3rem)/.94 var(--font-editorial);
+  letter-spacing: -.04em;
+}
+
+.public-intro em {
+  color: #8b1e32;
+}
+
+.public-description {
+  max-width: 39ch;
+  color: #574953;
+  font-size: clamp(1.1rem, 1.75vw, 1.25rem);
+  line-height: 1.6;
+}
+
+.public-actions {
+  margin-top: 1.65rem;
+}
+
+.public-button {
+  background: #8b1e32;
+  color: #fff7f7;
+}
+
+.public-button:hover {
+  background: #71182a;
+}
+
+.public-secondary {
+  font-weight: 700;
+}
+
+.public-example {
+  border: 1px solid #3c252e;
+  border-radius: .65rem;
+  background: #291d25;
+  color: #fff5f2;
+  box-shadow: 0 1.4rem 3rem #331b2b24;
+}
+
+.public-example-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  border-bottom: 1px solid #69515d;
+  padding: .85rem clamp(1rem, 3vw, 1.75rem);
+  color: #edcdd3;
+  font-size: .85rem;
+}
+
+.public-example-body {
+  padding: clamp(1.1rem, 3.2vw, 2rem);
+}
+
+.public-example-body > p {
+  margin-bottom: 1rem;
+  font: 450 clamp(1.7rem, 3vw, 2.45rem)/1.06 var(--font-editorial);
+}
+
+.public-citation {
+  border-left: .26rem solid #8b1e32;
+  border-radius: .25rem;
+  padding: clamp(.9rem, 2.5vw, 1.45rem);
+  background: #fffaf3;
+  color: #35242c;
+}
+
+.public-citation .public-label, .public-citation-source {
+  color: #674550;
+}
+
+.public-citation blockquote {
+  margin-block: .65rem;
+  font: 460 clamp(1.3rem, 2.3vw, 1.8rem)/1.16 var(--font-editorial);
+}
+
+.public-citation mark {
+  background: #f4d7da;
+  color: #53202c;
+  box-decoration-break: clone;
+  padding-inline: .12em;
+}
+
+.public-citation-source, .public-example figcaption {
+  font-size: .9rem;
+}
+
+.public-example figcaption {
+  padding: 0 clamp(1.1rem, 3.2vw, 2rem) 1.2rem;
+  color: #edcdd3;
+}
+
+.public-tools {
+  border-top: 1px solid #d7cacf;
+  padding-block: clamp(1.8rem, 4.5vw, 3rem);
+}
+
+.public-tools h2 {
+  font: 500 clamp(1.9rem, 4vw, 2.9rem)/1.12 var(--font-editorial);
+}
+
+.public-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.35rem 2rem;
+  margin-top: 1.4rem;
+}
+
+.public-tools-grid > div {
+  border-top: 1px solid #d7cacf;
+  padding-top: .8rem;
+}
+
+.public-tools-grid dt {
+  margin-bottom: .3rem;
+  font-size: 1.09rem;
+  font-weight: 800;
+}
+
+.public-tools-grid dd {
+  max-width: 32ch;
+  color: #574953;
+}
+
+.public-footer {
+  border-top: 1px solid #d7cacf;
+  padding-block: 1.35rem;
+  color: #574953;
+  font-size: .95rem;
+}
+
+@media (max-width: 47rem) {
+  .public-hero, .public-tools-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .public-intro h1 {
+    max-width: 12ch;
+  }
+}
+
+@media (max-width: 32rem) {
+  .public-width {
+    width: calc(100% - 2rem);
+  }
+
+  .public-nav > a:first-child {
+    display: none;
+  }
+}

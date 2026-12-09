@@ -52,6 +52,7 @@ export default function LoginPage() {
       </header>
 
       <nav className="login-navigation" aria-label="Secciones de acceso">
+        <Link to="/">Inicio</Link>
         <a className="login-primary" href="#acceso">Iniciar sesión <span aria-hidden="true">→</span></a>
         <a href="#acceso-por-rol">Acceso por rol</a>
         <a href="#ayuda-acceso">Ayuda de acceso</a>

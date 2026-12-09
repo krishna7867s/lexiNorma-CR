@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useOutletContext } from 'react-router'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/hanken-grotesk'
+import HomePage from './pages/HomePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import CasesPage from './pages/CasesPage.jsx'
 import CaseManagementPage from './pages/CaseManagementPage.jsx'
@@ -25,7 +26,7 @@ function PanelIndex() {
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>
     <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/registro" element={<RegisterPage />} />
       <Route path="/recuperar" element={<ResetPasswordPage />} />
