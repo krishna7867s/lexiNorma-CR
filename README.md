@@ -23,7 +23,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `018_revision_comunicados.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `019_anulacion_facturas.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
 
@@ -38,6 +38,8 @@ Abrí **Agentes** y elegí un expediente para las herramientas jurídicas. Como 
 ## Revisión visual de facturas (RF-17, HU-17)
 
 En **Agentes → Lector de facturas**, elegí el expediente e importá un comprobante. Compará el original con los campos editables antes de guardar. En pantallas estrechas, el comprobante aparece encima del formulario. La vista previa es temporal y el historial conserva los campos registrados. Para confirmar un borrador como Colaborador, marcá **Revisé los importes**.
+
+Aplicá [019_anulacion_facturas.sql](backend/db/019_anulacion_facturas.sql) después de la migración 018. En el lector, abrí **Anular en LexiNorma**, escribí el motivo y confirmá. La anulación es interna, queda registrada y excluye la factura de los totales. El Cliente ve el estado **Anulada** si la factura se había publicado en su expediente.
 
 ## Biblioteca de normativa costarricense
 

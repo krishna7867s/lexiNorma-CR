@@ -19,13 +19,13 @@ const titles = {
   respuesta_enviada: 'Respuesta enviada', respuesta_sugerida_ia: 'Borrador interno',
   total_confirmado_crc: 'Total confirmado en colones', facturas_confirmadas: 'Facturas confirmadas',
   tickets_recibidos: 'Tickets recibidos', tickets_respondidos: 'Tickets respondidos',
-  categoria: 'Categoría', operacion: 'Operación',
+  categoria: 'Categoría', operacion: 'Operación', motivo_anulacion: 'Motivo de anulación',
   analisis_ia: 'Análisis IA', nota_ia: 'Nota IA', resumen_ejecutivo: 'Resumen ejecutivo', modelo_ia: 'Modelo IA',
 }
 const statuses = {
   pendiente_revision: 'Pendiente de revisión', en_revision: 'En revisión',
   encontrado: 'Encontrado', no_encontrado: 'Sin resultado', error_proveedor: 'Proveedor no disponible',
-  borrador: 'Borrador', confirmada: 'Confirmada', respondido: 'Respondido', aprobado: 'Aprobado', descartado: 'Descartado',
+  borrador: 'Borrador', confirmada: 'Confirmada', anulada: 'Anulada', respondido: 'Respondido', aprobado: 'Aprobado', descartado: 'Descartado',
 }
 const days = { start: '2026-01-01', end: '2026-12-31', invoice: '2026-06-01' }
 const forms = {
@@ -232,7 +232,7 @@ function AgentForm({ agent, roles }) {
     setResult(undefined)
     try {
       const response = await post(path, { ...values, ...extra,
-        ...(['facturas/confirmar', 'consultas/responder', 'comunicados/guardar'].includes(path) && { confirmar: confirmar === 'true' }),
+        ...(['facturas/confirmar', 'facturas/anular', 'consultas/responder', 'comunicados/guardar'].includes(path) && { confirmar: confirmar === 'true' }),
         ...(path === 'reportes' && { indicadores: indicators }),
         ...(withCase && { expediente: code }),
       })
@@ -245,6 +245,7 @@ function AgentForm({ agent, roles }) {
           : 'Factura guardada como borrador. Podés confirmar el registro después de revisar los importes.'
       }
       if (path === 'facturas/confirmar') message = 'Factura confirmada en LexiNorma.'
+      if (path === 'facturas/anular') message = 'Factura anulada en LexiNorma.'
       if (path === 'consultas') {
         form.reset()
         message = `Consulta registrada con el folio ${response.id}.`
@@ -324,11 +325,19 @@ function AgentForm({ agent, roles }) {
       item={item} busy={status.busy}
       onSave={event => submit(event, 'comunicados/guardar', { id: item.id, texto_original: item.texto })} />)}
     {agent === 'facturas' && items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
-      <Result data={item} />
+      <Result data={item} hidden={['fecha_anulacion']} />
+      {item.fecha_anulacion && <p className="text-sm text-silver">Anulada el {ticketTime.format(new Date(item.fecha_anulacion))}</p>}
       {agent === 'facturas' && item.estado === 'borrador' && roles.includes('Colaborador') &&
         <form onSubmit={event => submit(event, 'facturas/confirmar', { id: item.id })}>
           <Confirm name="confirmar" label="Revisé los importes" button="Confirmar factura" busy={status.busy} />
         </form>}
+      {canReply && item.estado !== 'anulada' && <details>
+        <summary className="cursor-pointer font-semibold text-focus">Anular en LexiNorma</summary>
+        <form className="mt-3 grid gap-3" onSubmit={event => submit(event, 'facturas/anular', { id: item.id })}>
+          <Input spec={['motivo', 'Motivo de anulación', '', 'textarea', 500]} />
+          <Confirm name="confirmar" label="Confirmo la anulación interna" button="Registrar anulación" busy={status.busy} />
+        </form>
+      </details>}
     </article>)}
   </div>
 }

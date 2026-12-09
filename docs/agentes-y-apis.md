@@ -15,6 +15,10 @@ Todos los agentes validan el rol en el servidor, registran su ejecución en `pub
 | 7 | `privacidad` (Asistente de privacidad) | `Colaborador`, `Auditor`, `Administrador` | `formulario` | Hallazgos de cumplimiento Ley N.° 8968 y referencias legales (`revisión humana`) | Reglas Ley N.° 8968 + análisis LLM sobre descripción enmascarada del formulario. |
 | 8 | `comunicados` (Generador de comunicados) | `Colaborador`, `Administrador` | `tema`, `audiencia`, `contexto` | Borrador persistido en `public.comunicados` | Selecciona una plantilla local sin copiar el texto de entrada. El autor guarda, aprueba o descarta. Las decisiones finales requieren confirmación y comentario, y registran autor y fecha. |
 
+### Anulación interna de facturas (RF-17)
+
+`POST /api/agentes/facturas/anular` requiere cookie de sesión y origen permitido. Recibe `expediente`, `id` (folio como texto), `confirmar: true` y `motivo` (1 a 500 caracteres). El Administrador y el Colaborador asignado reciben `200` con el folio y el estado `anulada`. Devuelve `400` si falta la confirmación o el motivo, `403` por rol, `404` por expediente inaccesible y `409` si el expediente está cerrado o la factura ya no se puede anular.
+
 ## 2. APIs Externas (`backend/src/services/providers.js`)
 
 - **Ministerio de Hacienda (`https://api.hacienda.go.cr/fe/ae`):** valida cédulas/identificaciones tributarias de 9 a 12 dígitos con timeout de 5 s, sin redirecciones y registro en `bitacoras_integraciones`.

@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas']) {
     await loadSql(name)
   }
 
@@ -303,6 +303,22 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(afterFirst.facturas.length, 1)
   assert.deepEqual(afterFirst.grupos, scopedSummary.grupos)
   assert.equal((await call('agentes/conversion/resumen?desde=2026-06-02&hasta=2026-06-01', { cookie: auditor })).status, 400)
+
+  const voidInvoice = (cookie, overrides = {}) => call('agentes/facturas/anular', {
+    method: 'POST', cookie, body: { expediente: 'DEMO-001', id: r3.json().id,
+      confirmar: true, motivo: 'Comprobante sustituido', ...overrides },
+  })
+  assert.equal((await voidInvoice(maria)).status, 403)
+  assert.equal((await voidInvoice(colab, { expediente: 'DEMO-002' })).status, 404)
+  assert.equal((await voidInvoice(colab, { confirmar: false })).status, 400)
+  assert.equal((await voidInvoice(colab)).json().estado, 'anulada')
+  assert.equal((await voidInvoice(colab)).status, 409)
+  const clientInvoice = (await call('agentes/facturas/DEMO-001', { cookie: maria })).json()
+    .find(item => item.id === r3.json().id)
+  assert.equal(clientInvoice.estado, 'anulada')
+  assert.equal(clientInvoice.motivo_anulacion, null)
+  const afterVoid = (await call(summaryPath, { cookie: colab })).json()
+  assert.deepEqual(afterVoid.grupos, scopedSummary.grupos.filter(group => group.moneda === 'CRC'))
 
   const r7 = await call('agentes/privacidad', {
     method: 'POST', cookie: admin,

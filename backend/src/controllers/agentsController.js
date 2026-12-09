@@ -46,6 +46,11 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
         (db, actor) => operations.confirmInvoice(db, actor, req.body ?? {}, providers)))
     },
 
+    async voidInvoice(req, res) {
+      res.json(await executeLogged('facturas', res.locals.actor, 'Anulación interna de factura',
+        (db, actor) => operations.voidInvoice(db, actor, req.body ?? {})))
+    },
+
     async convert(req, res) {
       res.json(await executeLogged('conversion', res.locals.actor, 'Conversión USD a CRC',
         (db) => operations.convert(db, providers, req.validatedBody ?? req.body ?? {}, aiClient)))

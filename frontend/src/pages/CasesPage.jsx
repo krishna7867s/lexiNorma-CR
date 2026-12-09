@@ -94,7 +94,7 @@ function CaseInvoices({ code }) {
       .then(data => {
         if (controller.signal.aborted) return
         setItems(data)
-        setMessage(data.length ? '' : 'Todavía no hay facturas confirmadas.')
+        setMessage(data.length ? '' : 'Todavía no hay facturas publicadas.')
       })
       .catch(() => {
         if (!controller.signal.aborted) setMessage('No se pudieron cargar las facturas.')
@@ -102,11 +102,12 @@ function CaseInvoices({ code }) {
     return () => controller.abort()
   }, [code])
   return <section className="work-card">
-    <h2 className="work-heading">Facturas confirmadas</h2>
+    <h2 className="work-heading">Facturas del expediente</h2>
     {message && <p role="status" className="mt-2 text-silver">{message}</p>}
     {items?.length > 0 && <ul className="mt-3 grid gap-3">
       {items.map(invoice => <li key={invoice.id} className="rounded-md border border-line bg-obsidiana p-4">
         <p className="font-semibold">{invoice.numero} · {invoice.emisor}</p>
+        <p className="mt-1 text-sm text-silver">{invoice.estado === 'anulada' ? 'Anulada' : 'Confirmada'}</p>
         <p className="mt-1 text-silver">Subtotal {invoice.subtotal} · Impuestos {invoice.impuestos} · Total {invoice.total} {invoice.moneda}</p>
       </li>)}
     </ul>}

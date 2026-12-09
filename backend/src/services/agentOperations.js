@@ -23,9 +23,12 @@ const invoiceFields = `f.id_factura::text AS id, p.nombre_razon_social AS emisor
 export async function invoices(db, actor, code) {
   const record = await scopedCase(db, actor, code)
   const { rows } = await db.query(
-    `SELECT ${invoiceFields} FROM public.facturas f
+    `SELECT ${invoiceFields}, f.anulado_en AS fecha_anulacion,
+       CASE WHEN $2 <> 'Cliente' THEN f.motivo_anulacion END AS motivo_anulacion
+     FROM public.facturas f
      JOIN public.proveedores_clientes_hacienda p USING (id_entidad)
-     WHERE f.id_expediente = $1 AND ($2 <> 'Cliente' OR f.estado_revision = 'confirmada')
+     WHERE f.id_expediente = $1 AND ($2 <> 'Cliente' OR f.estado_revision = 'confirmada'
+       OR (f.estado_revision = 'anulada' AND f.confirmado_en IS NOT NULL))
      ORDER BY f.id_factura DESC LIMIT 100`,
     [record.id_expediente, actor.role],
   )
@@ -122,6 +125,22 @@ export async function confirmInvoice(db, actor, body, providers) {
     [record.id_expediente, id(body.id), actor.userId, providers.simulated ? 'Hacienda simulada' : 'Hacienda'],
   )
   if (!invoice) fail(409, 'La factura no está disponible para confirmación.')
+  return invoice
+}
+
+export async function voidInvoice(db, actor, body) {
+  if (body.confirmar !== true) fail(400, 'Confirmá la anulación de la factura.')
+  const reason = field(body.motivo, 500, 'motivo de anulación')
+  const record = await scopedCase(db, actor, body.expediente, { edit: true })
+  const { rows: [invoice] } = await db.query(
+    `UPDATE public.facturas SET estado_revision = 'anulada', anulado_por = $3,
+       anulado_en = now(), motivo_anulacion = $4
+     WHERE id_expediente = $1 AND id_factura = $2
+       AND estado_revision IN ('borrador', 'pendiente_revision', 'confirmada')
+     RETURNING id_factura::text AS id, estado_revision AS estado`,
+    [record.id_expediente, id(body.id), actor.userId, reason],
+  )
+  if (!invoice) fail(409, 'La factura no está disponible para anulación.')
   return invoice
 }
 

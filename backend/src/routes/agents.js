@@ -39,6 +39,7 @@ export function createAgentsRouter({ pool, providers, requireSession, sameOrigin
   })
   router.post('/facturas', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), controller.readInvoice)
   router.post('/facturas/confirmar', requireRoles(['Colaborador']), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.confirmInvoice)
+  router.post('/facturas/anular', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.voidInvoice)
   router.post('/conversion', requireRoles(agents[1].roles), sameOrigin, json({ limit: '16kb' }), validateBody(validateConversionBody), controller.convert)
   router.get('/conversion/resumen', requireRoles(agents[1].roles), async (req, res) => {
     res.json(await summarizeCurrencies(pool, res.locals.actor, req.query))
