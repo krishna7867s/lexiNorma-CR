@@ -86,18 +86,16 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
       const user = await accounts.findActiveUserByEmail(email)
       if (user) {
         const rawToken = randomBytes(32).toString('hex')
-        const expiration = new Date(Date.now() + 15 * 60 * 1000)
+        const expiration = new Date(Date.now() + 30 * 60 * 1000)
         await accounts.createPasswordResetToken(user.id_usuario, digestToken(rawToken), expiration)
         const resetUrl = `${origin.replace(/\/$/, '')}/recuperar?token=${rawToken}`
         const result = await mailer.send({
           to: user.correo,
           subject: 'Recuperación de acceso · LexiNorma CR',
-          text: `Hola ${user.nombre_completo},\n\nUsá este enlace dentro de los próximos 15 minutos para definir una nueva contraseña:\n${resetUrl}\n\nSi no solicitaste este cambio, ignorá este correo.`,
+          text: `Hola ${user.nombre_completo},\n\nUsá este enlace dentro de los próximos 30 minutos para definir una nueva contraseña:\n${resetUrl}\n\nSi no solicitaste este cambio, ignorá este correo.`,
         })
         if (!result.sent) {
-          return res.status(503).json({
-            error: { message: 'No se pudo enviar el correo de recuperación. Intentá más tarde.' },
-          })
+          console.warn('Falló el envío de un correo de recuperación.')
         }
       }
 

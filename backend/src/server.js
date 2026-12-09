@@ -15,7 +15,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 const secret = process.env.JWT_SECRET
-const ttl = Number(process.env.SESSION_TTL_SECONDS ?? 3600)
+const ttl = Number(process.env.SESSION_TTL_SECONDS ?? 1800)
 if (!secret || Buffer.byteLength(secret) < 32) {
   throw new Error('Configurá JWT_SECRET con al menos 32 bytes en backend/.env.')
 }

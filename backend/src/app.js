@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import healthRouter from './routes/health.js'
 import { handleError } from './middlewares/handleError.js'
 import { securityHeaders } from './middlewares/securityHeaders.js'
+import { createRateLimiter } from './middlewares/rateLimit.js'
 
 export function createApp(apiRouter, { secure = false, webRoot } = {}) {
   const app = express()
@@ -10,7 +11,7 @@ export function createApp(apiRouter, { secure = false, webRoot } = {}) {
   app.disable('x-powered-by')
   app.use(securityHeaders({ secure }))
   app.use('/api/health', healthRouter)
-  if (apiRouter) app.use('/api', apiRouter)
+  if (apiRouter) app.use('/api', createRateLimiter({ windowMs: 60_000, max: 100 }), apiRouter)
   if (webRoot) {
     const serveAssets = express.static(webRoot)
     app.use((req, res, next) => {

@@ -7,7 +7,7 @@ import { createIntegrationsRouter } from './integrations.js'
 import { createAutomationRouter } from './automation.js'
 import { createGovernanceRouter } from './governance.js'
 import { createAuthController } from '../controllers/authController.js'
-import { createRequireSession, createSameOrigin } from '../middlewares/authMiddleware.js'
+import { createRequireSession, createSameOrigin, digestToken } from '../middlewares/authMiddleware.js'
 import { createRateLimiter } from '../middlewares/rateLimit.js'
 import {
   validateBody,
@@ -34,7 +34,14 @@ export function createApiRouter({
   const sameOrigin = createSameOrigin(origin)
   const requireSession = createRequireSession(accounts, secret)
   const authRateLimit = createRateLimiter({
-    keyGenerator: (req) => `${req.ip ?? 'local'}:${String(req.body?.email ?? req.body?.correo ?? '').trim().toLowerCase()}`,
+    windowMs: 60_000,
+    max: Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 10),
+    keyGenerator: req => `${req.path}:${req.ip ?? req.socket.remoteAddress ?? 'unknown'}`,
+  })
+  const recoveryRateLimit = createRateLimiter({
+    windowMs: 3_600_000,
+    max: 3,
+    keyGenerator: req => digestToken(req.validatedBody.email),
   })
   const controller = createAuthController({ accounts, mailer, secret, ttl, secure, origin })
 
@@ -48,7 +55,7 @@ export function createApiRouter({
   router.get('/auth/session', requireSession, controller.session)
   router.post('/auth/logout', sameOrigin, controller.logout)
   router.post('/auth/register', sameOrigin, json({ limit: '8kb' }), authRateLimit, validateBody(validateRegisterBody), controller.register)
-  router.post('/auth/forgot-password', sameOrigin, json({ limit: '4kb' }), authRateLimit, validateBody(validateForgotPasswordBody), controller.forgotPassword)
+  router.post('/auth/forgot-password', sameOrigin, json({ limit: '4kb' }), authRateLimit, validateBody(validateForgotPasswordBody), recoveryRateLimit, controller.forgotPassword)
   router.post('/auth/reset-password', sameOrigin, json({ limit: '4kb' }), authRateLimit, validateBody(validateResetPasswordBody), controller.resetPassword)
 
   router.use('/', createGovernanceRouter({ accounts, mailer, requireSession, sameOrigin, secure }))

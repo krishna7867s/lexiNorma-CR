@@ -236,3 +236,53 @@ test('forgot-password responde 503 honesto si no hay servicio de correo configur
   })
   assert.equal(res.status, 503)
 })
+
+test('Recuperación limita el correo normalizado y oculta los fallos del proveedor', async () => {
+  const { app, origin, state } = await createTestApp({ mailerSent: false })
+  const request = correo => invokeApp(app, {
+    method: 'POST',
+    path: '/api/auth/forgot-password',
+    headers: { Origin: origin },
+    body: { correo },
+  })
+
+  const unknown = await request('ausente@example.com')
+  for (const correo of ['maria@example.com', 'MARIA@example.com', ' maria@example.com ']) {
+    const response = await request(correo)
+    assert.equal(response.status, 202)
+    assert.deepEqual(response.json(), unknown.json())
+  }
+  assert.equal(unknown.status, 202)
+  assert.equal(state.emails.length, 3)
+  assert.match(state.emails[0].text, /30 minutos/)
+
+  const blocked = await request('maria@example.com')
+  assert.equal(blocked.status, 429)
+  assert.ok(Number(blocked.headers['retry-after']) > 0)
+  assert.equal(state.emails.length, 3)
+})
+
+test('El límite de acceso por IP no se reinicia al cambiar el correo', async () => {
+  const { app, origin } = await createTestApp()
+  const max = Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 10)
+  const login = index => invokeApp(app, {
+    method: 'POST',
+    path: '/api/auth/login',
+    headers: { Origin: origin },
+    body: { email: `usuario${index}@example.com`, password: '' },
+  })
+  for (let index = 0; index < max; index++) {
+    assert.equal((await login(index)).status, 401)
+  }
+  assert.equal((await login(max)).status, 429)
+})
+
+test('El límite general de la API devuelve 429 después de 100 peticiones', async () => {
+  const { app } = await createTestApp()
+  for (let index = 0; index < 100; index++) {
+    assert.equal((await invokeApp(app, { path: '/api/gobernanza/documentos' })).status, 200)
+  }
+  const blocked = await invokeApp(app, { path: '/api/gobernanza/documentos' })
+  assert.equal(blocked.status, 429)
+  assert.ok(Number(blocked.headers['retry-after']) > 0)
+})

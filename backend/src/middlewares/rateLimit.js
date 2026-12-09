@@ -4,6 +4,9 @@ export function createRateLimiter({
   keyGenerator = (req) => req.ip ?? req.socket?.remoteAddress ?? 'unknown',
   message = 'Demasiados intentos. Esperá unos minutos antes de volver a intentar.',
 } = {}) {
+  if (!Number.isSafeInteger(max) || max < 1) {
+    throw new RangeError('El límite de solicitudes debe ser un entero positivo.')
+  }
   const buckets = new Map()
 
   return (req, res, next) => {

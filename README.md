@@ -42,6 +42,19 @@ La referencia del portal es el export original `stitch_lexinorma_cr_legaltech_ui
 
 El diseño de referencia muestra identidad y sellos notariales ilustrativos. La aplicación muestra únicamente funciones habilitadas y estados respaldados por sus datos.
 
+## Requisitos del anteproyecto y del documento de levantamiento
+
+El anteproyecto define RF-01 a RF-28 y RNF-01 a RNF-08. El levantamiento amplía la lista con RF-29 a RF-38 y RNF-09 a RNF-16. Para verificar el proyecto, se trabaja en entregas con pruebas por requisito.
+
+| Entrega | Avance y pendientes de aceptación |
+| --- | --- |
+| Acceso y seguridad | RF-02 usa 30 minutos de sesión por defecto. RF-03 emite enlaces de 30 minutos y limita la recuperación a tres solicitudes por correo normalizado en una ventana de una hora. Una vez configurado el proveedor, una solicitud aceptada devuelve el mismo mensaje aunque el correo no exista o el envío falle. Los límites HTTP de RNF-09 están implementados en Express. Quedan el bloqueo persistente y el desbloqueo administrativo de RF-38, y la selección de rol activo de RF-37. |
+| Expedientes, documentos y gobierno | Ya hay alcance por rol, expedientes, versiones PDF, revisión de cláusulas y citas. Quedan por verificar cada criterio de gestión de usuarios y roles, asignaciones, auditoría general y eliminación de datos con las reglas de retención. |
+| Agentes e integraciones | Hay ocho agentes y tres flujos n8n con pruebas en ambiente aislado. Queda verificar proveedores reales, el recorrido completo de correo y n8n en el entorno de despliegue y los criterios de aprobación y auditoría del levantamiento. |
+| Verificación del producto | Comparar las pantallas restantes contra Stitch y ejecutar las verificaciones de accesibilidad, desempeño, respaldo, restauración y despliegue que piden los RNF. |
+
+Los límites actuales se mantienen por proceso. Express usa la IP de su conexión directa. Detrás de un proxy, hay que configurar controles por IP también en el proxy o verificar expresamente qué intermediarios son de confianza antes de usar la IP reenviada. Para una instancia existente, revisá si `backend/.env` tiene valores anteriores de `SESSION_TTL_SECONDS` o `LOGIN_RATE_LIMIT_MAX`. Los valores documentados son `1800` segundos y `10` solicitudes por minuto para cada endpoint de autenticación protegido por el limitador.
+
 ## Pruebas unitarias
 
 Desde la raíz ejecutá:
