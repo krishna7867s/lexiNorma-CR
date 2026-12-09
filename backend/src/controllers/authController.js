@@ -19,6 +19,17 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
     res.clearCookie(cookieName, { ...cookieOptions, path: '/api/auth' })
   }
 
+  function issueToken(userId, role, expiresAt) {
+    return jwt.sign({ rol: role, exp: expiresAt }, secret, {
+      ...jwtOptions, algorithm: 'HS256', subject: userId, jwtid: randomUUID(),
+    })
+  }
+
+  function writeCookie(res, token, expiresAt) {
+    res.cookie(cookieName, token, { ...cookieOptions, expires: new Date(expiresAt * 1000) })
+    clearLegacyCookie(res)
+  }
+
   return {
     async login(req, res) {
       const { email, password } = req.body ?? {}
@@ -33,21 +44,50 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
         return res.status(401).json({ error: { message: invalidCredentials } })
       }
 
+      const userId = String(account.id_usuario)
+      const assigned = await accounts.assignedRoles(userId)
+      const requested = req.body?.rol
+      if (assigned.length > 1 && requested === undefined) {
+        return res.json({ roles: assigned })
+      }
+      const role = requested ?? assigned[0]
+      if (!assigned.includes(role)) {
+        return res.status(403).json({ error: { message: 'El rol solicitado no está disponible.' } })
+      }
+
       const previous = readSessionFromRequest(req, secret)
       if (previous) await accounts.revokeSession(previous.userId, previous.hash)
 
-      const userId = String(account.id_usuario)
-      const token = jwt.sign({}, secret, {
-        ...jwtOptions, algorithm: 'HS256', subject: userId, jwtid: randomUUID(), expiresIn: ttl,
-      })
-      await accounts.createSession(userId, digestToken(token), new Date(jwt.decode(token).exp * 1000))
-      res.cookie(cookieName, token, { ...cookieOptions, maxAge: ttl * 1000 })
-      clearLegacyCookie(res)
+      const expiresAt = Math.floor(Date.now() / 1000) + ttl
+      const token = issueToken(userId, role, expiresAt)
+      await accounts.createSession(userId, digestToken(token), new Date(expiresAt * 1000))
+      writeCookie(res, token, expiresAt)
       res.status(204).end()
     },
 
     session(_req, res) {
       res.json(res.locals.session.profile)
+    },
+
+    async changeRole(req, res) {
+      const { userId, hash, expiresAt, profile } = res.locals.session
+      const requested = req.body?.rol
+      const [previousRole] = profile.roles
+      if (requested === previousRole) return res.status(204).end()
+      if (!profile.availableRoles?.includes(requested)) {
+        return res.status(403).json({ error: { message: 'El rol solicitado no está disponible.' } })
+      }
+
+      const token = issueToken(userId, requested, expiresAt)
+      const rotated = await accounts.rotateSessionRole({
+        userId, oldHash: hash, newHash: digestToken(token), expiration: new Date(expiresAt * 1000),
+        previousRole, role: requested,
+      })
+      if (!rotated) {
+        return res.status(409).json({ error: { message: 'La sesión cambió. Recargá el panel e intentá nuevamente.' } })
+      }
+      writeCookie(res, token, expiresAt)
+      res.status(204).end()
     },
 
     async logout(req, res) {

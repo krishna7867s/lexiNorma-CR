@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo']) {
     await loadSql(name)
   }
 
@@ -202,4 +202,47 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   for (const expected of ['asistente_juridico', 'contradicciones', 'facturas', 'conversion', 'consultas', 'reportes', 'privacidad', 'comunicados']) {
     assert.ok(logged.has(expected), `Falta ${expected} en bitácora`)
   }
+
+  await db.exec(`INSERT INTO public.usuario_roles (id_usuario, id_rol)
+    SELECT u.id_usuario, r.id_rol FROM public.usuarios u CROSS JOIN public.roles r
+    WHERE u.correo = 'admin5@lexinorma.example' AND r.nombre = 'Cliente'`)
+  const multirole = 'admin5@lexinorma.example'
+  const multilogin = extra => call('auth/login', {
+    method: 'POST', body: { email: multirole, password: 'PruebaSegura2026!', ...extra },
+  })
+  const selection = await multilogin()
+  assert.equal(selection.status, 200)
+  assert.deepEqual(selection.json().roles, ['Administrador', 'Cliente'])
+  assert.equal(selection.headers['set-cookie'], undefined)
+  assert.equal((await multilogin({ rol: 'Auditor' })).status, 403)
+
+  const selected = await multilogin({ rol: 'Cliente' })
+  assert.equal(selected.status, 204)
+  const clientOnly = selected.headers['set-cookie'].split(';')[0]
+  const roleClaim = cookie => JSON.parse(Buffer.from(cookie.split('.')[1], 'base64url'))
+  assert.equal(roleClaim(clientOnly).rol, 'Cliente')
+  const self = await call('auth/session', { cookie: clientOnly })
+  assert.deepEqual(self.json().roles, ['Cliente'])
+  assert.deepEqual(self.json().availableRoles, ['Administrador', 'Cliente'])
+  assert.deepEqual((await call('agentes', { cookie: clientOnly })).json().map(agent => agent.id), ['consultas'])
+  assert.equal((await call('gestion/acceso/bloqueos', { cookie: clientOnly })).status, 403)
+  assert.equal((await call('auth/session/rol', { method: 'POST', cookie: clientOnly, body: { rol: 'Auditor' } })).status, 403)
+
+  const switchResponse = await call('auth/session/rol', {
+    method: 'POST', cookie: clientOnly, body: { rol: 'Administrador' },
+  })
+  assert.equal(switchResponse.status, 204)
+  const adminOnly = switchResponse.headers['set-cookie'].split(';')[0]
+  assert.equal(roleClaim(adminOnly).rol, 'Administrador')
+  assert.equal(roleClaim(adminOnly).exp, roleClaim(clientOnly).exp)
+  assert.equal((await call('auth/session', { cookie: clientOnly })).status, 401)
+  assert.equal((await call('gestion/acceso/bloqueos', { cookie: adminOnly })).status, 200)
+  assert.equal((await call('expedientes', { cookie: adminOnly })).status, 403)
+  const roleAudit = await db.query("SELECT rol_anterior, rol_nuevo FROM lexinorma_private.bitacora_seguridad WHERE accion = 'cambio_rol_activo'")
+  assert.deepEqual(roleAudit.rows, [{ rol_anterior: 'Cliente', rol_nuevo: 'Administrador' }])
+  await db.exec(`DELETE FROM public.usuario_roles ur USING public.usuarios u, public.roles r
+    WHERE ur.id_usuario = u.id_usuario AND ur.id_rol = r.id_rol
+      AND u.correo = 'admin5@lexinorma.example' AND r.nombre = 'Administrador'`)
+  assert.equal((await call('auth/session', { cookie: adminOnly })).status, 401)
+
 })

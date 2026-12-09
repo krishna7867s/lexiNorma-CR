@@ -11,6 +11,7 @@ export default function PanelPage() {
   const [profile, setProfile] = useState(null)
   const [message, setMessage] = useState('Verificando sesión…')
   const [pending, setPending] = useState(false)
+  const canConsult = profile?.roles.some(role => ['Cliente', 'Colaborador', 'Administrador'].includes(role))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -67,7 +68,7 @@ export default function PanelPage() {
           <p className="work-nav-heading">Espacio de trabajo</p>
           {profile.roles.includes('Cliente') && <NavLink to="/panel" end
             className={({ isActive }) => isActive || (caseRoute && !legalRoute) ? 'work-active' : ''}>Expedientes</NavLink>}
-          {caseRoute && <NavLink to={`/panel/expedientes/${encodeURIComponent(caseRoute.params.code)}/juridico`}
+          {caseRoute && canConsult && <NavLink to={`/panel/expedientes/${encodeURIComponent(caseRoute.params.code)}/juridico`}
             className={({ isActive }) => isActive ? 'work-active' : ''}>Consulta jurídica</NavLink>}
           <NavLink to="/panel/agentes" className={({ isActive }) => isActive ? 'work-active' : ''}>Agentes</NavLink>
           {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/expedientes"

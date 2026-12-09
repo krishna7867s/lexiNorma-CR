@@ -54,6 +54,7 @@ export function createApiRouter({
 
   router.post('/auth/login', sameOrigin, json({ limit: '4kb' }), authRateLimit, controller.login)
   router.get('/auth/session', requireSession, controller.session)
+  router.post('/auth/session/rol', requireSession, sameOrigin, json({ limit: '1kb' }), controller.changeRole)
   router.post('/auth/logout', sameOrigin, controller.logout)
   router.post('/auth/register', sameOrigin, json({ limit: '8kb' }), authRateLimit, validateBody(validateRegisterBody), controller.register)
   router.post('/auth/forgot-password', sameOrigin, json({ limit: '4kb' }), authRateLimit, validateBody(validateForgotPasswordBody), recoveryRateLimit, controller.forgotPassword)

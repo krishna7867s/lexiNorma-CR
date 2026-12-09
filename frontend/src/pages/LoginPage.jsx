@@ -8,6 +8,7 @@ import './login.css'
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
+  const [roles, setRoles] = useState([])
 
   const [pending, setPending] = useState(false)
   const navigate = useNavigate()
@@ -20,11 +21,16 @@ export default function LoginPage() {
     setMessage('')
 
     try {
-      await authRequest('login', {
+      const result = await authRequest('login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: fields.get('email'), password: fields.get('password') }),
+        body: JSON.stringify({ email: fields.get('email'), password: fields.get('password'),
+          ...(roles.length ? { rol: fields.get('rol') } : {}) }),
       })
+      if (result?.roles?.length) {
+        setRoles(result.roles)
+        return
+      }
       navigate('/panel', { replace: true })
     } catch (error) {
       form.elements.password.value = ''
@@ -63,7 +69,7 @@ export default function LoginPage() {
             <div className="login-field">
               <label htmlFor="email">Correo electrónico</label>
               <input id="email" name="email" type="email" placeholder="nombre@organizacion.cr"
-                autoComplete="username" required />
+                autoComplete="username" onChange={() => setRoles([])} required />
             </div>
             <div className="login-field">
               <label htmlFor="password">Contraseña</label>
@@ -77,6 +83,13 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+            {roles.length > 0 && <div className="login-field">
+              <label htmlFor="login-role">Rol activo</label>
+              <select id="login-role" name="rol" autoFocus required className="min-h-12 rounded-md border border-line bg-obsidiana px-3">
+                <option value="">Elegí un rol para ingresar</option>
+                {roles.map(role => <option key={role}>{role}</option>)}
+              </select>
+            </div>}
             <button className="login-submit" type="submit" disabled={pending}>
               {pending ? 'Ingresando…' : 'Ingresar al panel'} <span aria-hidden="true">→</span>
             </button>

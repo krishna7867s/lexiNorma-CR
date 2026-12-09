@@ -2,16 +2,17 @@ import { fail, transaction } from '../services/agentAccess.js'
 import { createAccessLock } from './accessLock.js'
 
 export function createAccounts(pool) {
-  async function profile(account) {
+  async function assignedRoles(userId) {
     const { rows } = await pool.query(
       `SELECT r.nombre FROM public.roles r JOIN public.usuario_roles ur ON r.id_rol = ur.id_rol
-       WHERE ur.id_usuario = $1 ORDER BY r.nombre`, [account.id_usuario],
+       WHERE ur.id_usuario = $1 ORDER BY r.nombre`, [userId],
     )
-    return { name: account.nombre_completo, roles: rows.map(({ nombre }) => nombre) }
+    return rows.map(({ nombre }) => nombre)
   }
 
   return {
     ...createAccessLock(pool),
+    assignedRoles,
     async findByEmail(email) {
       const { rows } = await pool.query(
         'SELECT id_usuario, password_hash FROM public.usuarios WHERE correo = $1 AND estado = $2',
@@ -47,7 +48,32 @@ export function createAccounts(pool) {
          AND t.tipo = 'sesion' AND t.usado_en IS NULL AND t.expira_en > CURRENT_TIMESTAMP`,
         [userId, hash],
       )
-      return rows[0] ? profile(rows[0]) : null
+      return rows[0] ? { name: rows[0].nombre_completo, roles: await assignedRoles(userId) } : null
+    },
+    async rotateSessionRole({ userId, oldHash, newHash, expiration, previousRole, role }) {
+      return transaction(pool, async db => {
+        const { rowCount } = await db.query(
+          `UPDATE public.tokens_cuenta t SET usado_en = CURRENT_TIMESTAMP
+           WHERE t.id_usuario = $1 AND t.hash_token = $2 AND t.tipo = 'sesion'
+             AND t.usado_en IS NULL AND t.expira_en > CURRENT_TIMESTAMP
+             AND EXISTS (
+               SELECT 1 FROM public.usuarios u JOIN public.usuario_roles ur USING (id_usuario)
+               JOIN public.roles r USING (id_rol)
+               WHERE u.id_usuario = $1 AND u.estado = 'activo' AND r.nombre = $3
+             )`, [userId, oldHash, role],
+        )
+        if (!rowCount) return false
+        await db.query(
+          "INSERT INTO public.tokens_cuenta (id_usuario, hash_token, tipo, expira_en) VALUES ($1, $2, 'sesion', $3)",
+          [userId, newHash, expiration],
+        )
+        await db.query(
+          `INSERT INTO lexinorma_private.bitacora_seguridad
+            (id_usuario, id_actor, accion, rol_anterior, rol_nuevo)
+           VALUES ($1, $1, 'cambio_rol_activo', $2, $3)`, [userId, previousRole, role],
+        )
+        return true
+      })
     },
     async revokeSession(userId, hash) {
       await pool.query(

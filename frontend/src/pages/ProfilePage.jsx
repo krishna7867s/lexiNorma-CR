@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useOutletContext } from 'react-router'
 import { apiRequest } from '../authApi.js'
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
+  const session = useOutletContext()
   const [profile, setProfile] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [pending, setPending] = useState(false)
@@ -60,6 +61,7 @@ export default function ProfilePage() {
         </div>
       </header>
 
+      {session.availableRoles?.length > 1 && <RoleSelection session={session} />}
       {loadError && <p className="work-card text-focus" role="alert">{loadError}</p>}
       {!profile && !loadError && <p className="work-card text-silver" role="status">Cargando perfil…</p>}
 
@@ -77,7 +79,7 @@ export default function ProfilePage() {
                 <dd className="font-semibold">{profile.email}</dd>
               </div>
               <div className="work-inset p-3">
-                <dt className="text-sm text-silver">Roles asignados</dt>
+                <dt className="text-sm text-silver">Rol activo</dt>
                 <dd className="font-semibold">{profile.roles.join(', ')}</dd>
               </div>
             </dl>
@@ -137,4 +139,42 @@ export default function ProfilePage() {
       )}
     </section>
   )
+}
+
+function RoleSelection({ session }) {
+  const [state, setState] = useState({})
+  const [active] = session.roles
+  const alternatives = session.availableRoles.filter(role => role !== active)
+
+  async function changeRole(event) {
+    event.preventDefault()
+    const role = new FormData(event.currentTarget).get('rol')
+    setState({ pending: true })
+    try {
+      await apiRequest('auth/session/rol', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rol: role }),
+      })
+      window.location.replace('/panel')
+    } catch (error) {
+      setState({ error: error.message })
+    }
+  }
+
+  return <section className="work-card work-stack" aria-labelledby="active-role-title">
+    <h2 id="active-role-title" className="work-heading">Cambiar rol activo</h2>
+    <p className="text-silver">Estás usando el rol {active}.</p>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={changeRole}>
+      <label className="grid gap-1">Nuevo rol
+        <select name="rol" className={control} required>
+          <option value="">Elegí un rol</option>
+          {alternatives.map(role => <option key={role}>{role}</option>)}
+        </select>
+      </label>
+      <button type="submit" className="work-primary" disabled={state.pending}>
+        {state.pending ? 'Cambiando rol…' : 'Cambiar rol'}
+      </button>
+    </form>
+    {state.error && <p role="alert" className="text-focus">{state.error}</p>}
+  </section>
 }

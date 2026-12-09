@@ -70,6 +70,7 @@ async function createTestApp({ mailerSent = true, mailerConfigured = true } = {}
 
   const accounts = {
     async recordLoginAttempt(_userId, _hash, correct) { return correct },
+    async assignedRoles(userId) { return state.users.get(String(userId))?.roles ?? [] },
     async findByEmail(email) {
       for (const user of state.users.values()) {
         if (user.correo === email && user.estado === 'activo') return user
