@@ -3,6 +3,7 @@ import { Link, useOutletContext, useParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
 import sampleInvoice from '../assets/factura-demo.json'
 import sampleInvoiceUrl from '../assets/factura-demo.json?url'
+import sampleXmlUrl from '../assets/factura-demo.xml?url'
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
@@ -171,15 +172,35 @@ function AgentForm({ agent, roles }) {
     const file = input.files?.[0]
     if (!file) return
     input.value = ''
+    setStatus({ busy: true })
     try {
-      if (file.size > 8192 || !file.name.toLowerCase().endsWith('.json')) throw new Error()
-      const fields = JSON.parse(await file.text())
-      if (!fields || !forms.facturas.every(([key]) => typeof fields[key] === 'string')) throw new Error()
-      setInvoice(previous => ({ fields, revision: previous.revision + 1 }))
+      if (file.name.toLowerCase().endsWith('.json')) {
+        if (!file.size || file.size > 8192) throw new Error('Elegí un JSON de hasta 8 KB con los campos de la factura de ejemplo.')
+        let fields
+        try {
+          fields = JSON.parse(await file.text())
+        } catch {
+          throw new Error('El archivo JSON no se pudo leer.')
+        }
+        if (!fields || !forms.facturas.every(([key]) => typeof fields[key] === 'string')) {
+          throw new Error('El JSON debe incluir los campos de la factura de ejemplo.')
+        }
+        setInvoice(previous => ({ fields, revision: previous.revision + 1 }))
+        setResult(undefined)
+        setStatus({ message: 'Campos importados del JSON. Revisalos antes de guardar la factura.' })
+        return
+      }
+      if (!file.name.toLowerCase().endsWith('.xml') || !file.size || file.size > 10 * 1024 * 1024) {
+        throw new Error('Elegí una factura electrónica XML de hasta 10 MiB.')
+      }
+      const { campos, avisos } = await apiRequest(`agentes/facturas/${encodeURIComponent(code)}/extraer`, {
+        method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: file,
+      })
+      setInvoice(previous => ({ fields: campos, revision: previous.revision + 1 }))
       setResult(undefined)
-      setStatus({ message: 'Factura cargada. Revisá los datos antes de procesarla.' })
-    } catch {
-      setStatus({ error: 'Elegí un JSON de hasta 8 KB con los campos de la factura de ejemplo.' })
+      setStatus({ message: 'Campos extraídos del XML. Revisalos antes de guardar la factura.', warnings: avisos })
+    } catch (error) {
+      setStatus({ error: error.message })
     }
   }
 
@@ -195,7 +216,7 @@ function AgentForm({ agent, roles }) {
       let message = 'Operación completada.'
       if (path === 'facturas') {
         message = response.estado === 'pendiente_revision'
-          ? 'Factura guardada para revisión. Consultá la validación tributaria y, si es en dólares, la tasa en el registro.'
+          ? 'Factura pendiente de verificación. Consultá el resultado de Hacienda y, si está en dólares, la tasa aplicada.'
           : 'Factura guardada como borrador. Podés confirmar el registro después de revisar los importes.'
       }
       if (path === 'facturas/confirmar') message = 'Factura confirmada en LexiNorma.'
@@ -223,9 +244,12 @@ function AgentForm({ agent, roles }) {
     {withCase && cases?.length === 0 && <p>No hay expedientes asignados a tu cuenta.</p>}
     {(caseError || listError) && <p role="alert">{caseError || listError}</p>}
     {agent === 'facturas' && code && <div className="grid gap-2">
-      <a href={sampleInvoiceUrl} download="factura-demo.json" className="text-focus underline">Descargar factura de ejemplo</a>
-      <label className="grid gap-1">Cargar una factura ficticia en JSON
-        <input type="file" accept=".json,application/json" className={control} onChange={readInvoiceFile} disabled={status.busy} />
+      <div className="flex flex-wrap gap-3">
+        <a href={sampleXmlUrl} download="factura-demo.xml" className="text-focus underline">Descargar ejemplo XML</a>
+        <a href={sampleInvoiceUrl} download="factura-demo.json" className="text-focus underline">Descargar ejemplo JSON</a>
+      </div>
+      <label className="grid gap-1">Importar XML (hasta 10 MiB) o JSON de ejemplo
+        <input type="file" accept=".xml,application/xml,text/xml,.json,application/json" className={control} onChange={readInvoiceFile} disabled={status.busy} />
       </label>
     </div>}
     {(!withCase || code) && <form className="grid gap-3" onSubmit={event => submit(event, agent)}>
@@ -235,6 +259,9 @@ function AgentForm({ agent, roles }) {
       <button className={action} disabled={status.busy}>{labels[agent]}</button>
     </form>}
     {status.error && <p role="alert" className="text-focus">{status.error}</p>}
+    {status.warnings?.length > 0 && <ul aria-label="Avisos de importación" className="list-disc pl-5 text-focus">
+      {status.warnings.map(warning => <li key={warning}>{warning}</li>)}
+    </ul>}
     {(status.busy || status.message) && <p role="status">{status.busy ? 'Procesando…' : status.message}</p>}
     {result && <Result data={result} />}
     {items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>

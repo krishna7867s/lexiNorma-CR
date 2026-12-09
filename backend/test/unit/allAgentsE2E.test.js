@@ -22,9 +22,9 @@ function invokeApp(app, { method = 'GET', path = '/', headers = {}, body } = {})
     req.url = path
     const rawHeaders = { host: '127.0.0.1:3000' }
     for (const [k, v] of Object.entries(headers)) rawHeaders[k.toLowerCase()] = v
-    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body), 'utf8')
+    const payload = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body), 'utf8')
     if (payload) {
-      rawHeaders['content-type'] = 'application/json'
+      rawHeaders['content-type'] ??= 'application/json'
       rawHeaders['content-length'] = String(payload.length)
     }
     req.headers = rawHeaders
@@ -110,11 +110,11 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     origin,
   }))
 
-  const call = (path, { method = 'GET', body, cookie } = {}) =>
+  const call = (path, { method = 'GET', body, cookie, contentType } = {}) =>
     invokeApp(app, {
       method,
       path: `/api/${path}`,
-      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}), ...(contentType ? { 'content-type': contentType } : {}) },
       body,
     })
 
@@ -165,6 +165,32 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     method: 'POST', cookie: colab,
     body: { expediente: 'DEMO-001', id: r3.json().id, confirmar: true },
   })).json().estado, 'confirmada')
+
+  const xml = await readFile(new URL('../../../frontend/src/assets/factura-demo.xml', import.meta.url))
+  const extract = (path, cookie, body = xml, contentType = 'application/xml') => call(path, {
+    method: 'POST', cookie, body, contentType,
+  })
+  const extractionPath = 'agentes/facturas/DEMO-001/extraer'
+  assert.equal((await extract(extractionPath, maria)).status, 403)
+  assert.equal((await extract(extractionPath.replace('DEMO-001', 'DEMO-002'), colab)).status, 404)
+  assert.equal((await extract(extractionPath, colab, xml, 'application/pdf')).status, 415)
+  assert.equal((await extract(extractionPath, colab, Buffer.from('<!DOCTYPE FacturaElectronica><FacturaElectronica/>'))).status, 415)
+  const parsed = await extract(extractionPath, colab)
+  assert.equal(parsed.status, 200)
+  const { campos, avisos } = parsed.json()
+  assert.deepEqual(avisos, [])
+  assert.deepEqual(campos, {
+    emisor: 'Proveedor ficticio LexiNorma', identificacion: '0000000002', numero: '00100001010000000001',
+    fecha: '2026-06-01', moneda: 'CRC', subtotal: '100.00', impuestos: '13.00', total: '113.00',
+  })
+  const unsaved = await call('agentes/facturas/DEMO-001', { cookie: colab })
+  assert.equal(unsaved.json().some(item => item.numero === campos.numero), false)
+  const imported = await call('agentes/facturas', { cookie: colab, method: 'POST',
+    body: { expediente: 'DEMO-001', ...campos },
+  })
+  assert.equal(imported.status, 200)
+  assert.equal(imported.json().estado, 'pendiente_revision')
+  assert.equal(imported.json().validacion, 'error_proveedor')
 
   const r4 = await call('agentes/conversion', {
     method: 'POST', cookie: auditor,

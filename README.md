@@ -257,6 +257,14 @@ Los permisos y la trazabilidad siguen el anteproyecto `Anteproyecto_LexiNorma_CR
 
 El centro incluye los seis agentes operativos de este bloque y el acceso del personal a la demo jurídica de DEMO-001. La clasificación, los borradores y la revisión de privacidad usan reglas y plantillas locales.
 
+### Importar una factura electrónica XML (RF-10, HU-10)
+
+En **Agentes → Lector de facturas**, elegí un expediente y cargá el [XML de ejemplo](frontend/src/assets/factura-demo.xml) o una factura electrónica costarricense en XML. Revisá los datos que llenó el formulario y guardá la factura. La importación acepta XML UTF-8 de hasta 10 MiB con raíz `FacturaElectronica` y los espacios de nombres admitidos de las versiones 4.3 y 4.4. La moneda debe ser CRC o USD.
+
+`POST /api/agentes/facturas/:code/extraer` recibe el XML como cuerpo binario con `Content-Type: application/xml` o `text/xml`. Devuelve `campos` y `avisos`. Requiere el origen de la app y el rol Administrador o Colaborador asignado. La extracción rechaza XML mal formado, declaraciones DOCTYPE y campos duplicados. Tampoco conserva el archivo enviado. Al guardar el formulario, Express ejecuta el flujo existente de validación del emisor. Si Hacienda no responde, la factura queda pendiente de verificación. El ejemplo usa un emisor ficticio que reproduce ese caso con `LEXI_DEMO_PROVIDERS=true`.
+
+Queda pendiente incorporar la extracción de PDF, JPG y PNG. La lectura de XML llena el formulario y la consulta de Hacienda verifica al emisor. El flujo actual no realiza validación de firmas ni comprueba la aceptación del comprobante por Hacienda.
+
 ### Preparar la demo
 
 En el proyecto de Supabase configurado ya se aplicaron las migraciones. Al preparar otra base con el esquema previo, ejecutá en orden [004_operacion_agentes.sql](backend/db/004_operacion_agentes.sql), [005_fuente_validacion.sql](backend/db/005_fuente_validacion.sql) y [006_automatizaciones.sql](backend/db/006_automatizaciones.sql) en el editor SQL. La primera agrega estados y metadatos de facturas y tickets y guarda los comunicados en una tabla con RLS. La segunda identifica la fuente tributaria. La tercera agrega marcas de aviso simulado y aísla las solicitudes ficticias. Las restricciones existentes de emisor y número de factura y de fecha del tipo de cambio garantizan unicidad.
