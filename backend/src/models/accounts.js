@@ -1,4 +1,5 @@
 import { fail, transaction } from '../services/agentAccess.js'
+import { createAccessLock } from './accessLock.js'
 
 export function createAccounts(pool) {
   async function profile(account) {
@@ -10,6 +11,7 @@ export function createAccounts(pool) {
   }
 
   return {
+    ...createAccessLock(pool),
     async findByEmail(email) {
       const { rows } = await pool.query(
         'SELECT id_usuario, password_hash FROM public.usuarios WHERE correo = $1 AND estado = $2',

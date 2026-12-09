@@ -29,7 +29,7 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
 
       const account = await accounts.findByEmail(email.trim().toLowerCase())
       const correct = await bcrypt.compare(password, account?.password_hash ?? dummyHash)
-      if (!account || !correct) {
+      if (!account || !await accounts.recordLoginAttempt(account.id_usuario, account.password_hash, correct)) {
         return res.status(401).json({ error: { message: invalidCredentials } })
       }
 

@@ -19,7 +19,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts de [`backend/db/`](backend/db/) (`001_cuentas.sql`, `002_expedientes.sql`, `002b_tablas_sistema.sql`, `003_documentos_demo.sql`, `004_operacion_agentes.sql`, `005_fuente_validacion.sql`, `006_automatizaciones.sql`, `007_contrato_demo.sql`, `008_gobernanza_usuario.sql`, `009_indices_y_constraints.sql` y `010_contratos_pdf.sql`). El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts de [`backend/db/`](backend/db/) (`001_cuentas.sql`, `002_expedientes.sql`, `002b_tablas_sistema.sql`, `003_documentos_demo.sql`, `004_operacion_agentes.sql`, `005_fuente_validacion.sql`, `006_automatizaciones.sql`, `007_contrato_demo.sql`, `008_gobernanza_usuario.sql`, `009_indices_y_constraints.sql`, `010_contratos_pdf.sql` y `011_bloqueo_acceso.sql`). El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Biblioteca de normativa costarricense
 
@@ -48,12 +48,21 @@ El anteproyecto define RF-01 a RF-28 y RNF-01 a RNF-08. El levantamiento amplía
 
 | Entrega | Avance y pendientes de aceptación |
 | --- | --- |
-| Acceso y seguridad | RF-02 usa 30 minutos de sesión por defecto. RF-03 emite enlaces de 30 minutos y limita la recuperación a tres solicitudes por correo normalizado en una ventana de una hora. Una vez configurado el proveedor, una solicitud aceptada devuelve el mismo mensaje aunque el correo no exista o el envío falle. Los límites HTTP de RNF-09 están implementados en Express. Quedan el bloqueo persistente y el desbloqueo administrativo de RF-38, y la selección de rol activo de RF-37. |
+| Acceso y seguridad | RF-02 usa 30 minutos de sesión por defecto. RF-03 emite enlaces de 30 minutos y limita la recuperación a tres solicitudes por correo normalizado en una ventana de una hora. Una vez configurado el proveedor, una solicitud aceptada devuelve el mismo mensaje aunque el correo no exista o el envío falle. Los límites HTTP de RNF-09 están implementados en Express. RF-38 implementa el bloqueo persistente y el desbloqueo administrativo. Queda pendiente la selección de rol activo de RF-37. |
 | Expedientes, documentos y gobierno | Ya hay alcance por rol, expedientes, versiones PDF, revisión de cláusulas y citas. Quedan por verificar cada criterio de gestión de usuarios y roles, asignaciones, auditoría general y eliminación de datos con las reglas de retención. |
 | Agentes e integraciones | Hay ocho agentes y tres flujos n8n con pruebas en ambiente aislado. Queda verificar proveedores reales, el recorrido completo de correo y n8n en el entorno de despliegue y los criterios de aprobación y auditoría del levantamiento. |
 | Verificación del producto | Comparar las pantallas restantes contra Stitch y ejecutar las verificaciones de accesibilidad, desempeño, respaldo, restauración y despliegue que piden los RNF. |
 
 Los límites actuales se mantienen por proceso. Express usa la IP de su conexión directa. Detrás de un proxy, hay que configurar controles por IP también en el proxy o verificar expresamente qué intermediarios son de confianza antes de usar la IP reenviada. Para una instancia existente, revisá si `backend/.env` tiene valores anteriores de `SESSION_TTL_SECONDS` o `LOGIN_RATE_LIMIT_MAX`. Los valores documentados son `1800` segundos y `10` solicitudes por minuto para cada endpoint de autenticación protegido por el limitador.
+
+### Bloqueos de acceso (RF-38)
+
+Aplicá [011_bloqueo_acceso.sql](backend/db/011_bloqueo_acceso.sql) en la base de pruebas después de la migración 010 y antes de reiniciar Express. Cinco contraseñas incorrectas dentro de una ventana móvil de 15 minutos bloquean nuevos inicios de sesión durante 15 minutos. La API mantiene la respuesta genérica de login (`401`). Un Administrador puede abrir **Panel → Bloqueos de acceso** y restablecer el acceso antes del vencimiento.
+
+- `GET /api/gestion/acceso/bloqueos` lista los bloqueos vigentes para el Administrador.
+- `POST /api/gestion/acceso/bloqueos/:userId/desbloquear` devuelve `204` tras desbloquear, `404` si el bloqueo ya venció o se retiró y `403` para otro rol.
+
+La bitácora de seguridad registra el bloqueo, el desbloqueo manual con su actor y el vencimiento en el siguiente intento de acceso de la cuenta. Los eventos incluyen identificadores y fecha. Para verificar este recorrido en PostgreSQL aislado ejecutá `node --test backend/test/contracts.beta.integration.js`.
 
 ## Pruebas unitarias
 

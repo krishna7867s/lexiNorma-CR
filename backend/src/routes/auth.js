@@ -7,7 +7,7 @@ import { createIntegrationsRouter } from './integrations.js'
 import { createAutomationRouter } from './automation.js'
 import { createGovernanceRouter } from './governance.js'
 import { createAuthController } from '../controllers/authController.js'
-import { createRequireSession, createSameOrigin, digestToken } from '../middlewares/authMiddleware.js'
+import { createRequireSession, createSameOrigin, digestToken, requireRoles } from '../middlewares/authMiddleware.js'
 import { createRateLimiter } from '../middlewares/rateLimit.js'
 import {
   validateBody,
@@ -15,6 +15,7 @@ import {
   validateRegisterBody,
   validateResetPasswordBody,
 } from '../middlewares/validate.js'
+import { id } from '../services/agentAccess.js'
 import { createAiClient } from '../services/aiClient.js'
 import { createMailer } from '../services/mailer.js'
 
@@ -57,6 +58,16 @@ export function createApiRouter({
   router.post('/auth/register', sameOrigin, json({ limit: '8kb' }), authRateLimit, validateBody(validateRegisterBody), controller.register)
   router.post('/auth/forgot-password', sameOrigin, json({ limit: '4kb' }), authRateLimit, validateBody(validateForgotPasswordBody), recoveryRateLimit, controller.forgotPassword)
   router.post('/auth/reset-password', sameOrigin, json({ limit: '4kb' }), authRateLimit, validateBody(validateResetPasswordBody), controller.resetPassword)
+
+  const requireAdmin = requireRoles(['Administrador'])
+  router.get('/gestion/acceso/bloqueos', requireSession, requireAdmin, async (_req, res) => {
+    res.json(await accounts.listLockedAccounts())
+  })
+  router.post('/gestion/acceso/bloqueos/:userId/desbloquear', requireSession, requireAdmin, sameOrigin, async (req, res) => {
+    const unlocked = await accounts.unlockAccount(id(req.params.userId), res.locals.actor.userId)
+    if (!unlocked) return res.status(404).json({ error: { message: 'No hay un bloqueo activo para esa cuenta.' } })
+    res.status(204).end()
+  })
 
   router.use('/', createGovernanceRouter({ accounts, mailer, requireSession, sameOrigin, secure }))
   router.use('/expedientes', createCasesRouter(cases, requireSession))

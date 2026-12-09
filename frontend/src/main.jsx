@@ -5,6 +5,7 @@ import '@fontsource-variable/hanken-grotesk'
 import LoginPage from './pages/LoginPage.jsx'
 import CasesPage from './pages/CasesPage.jsx'
 import CaseManagementPage from './pages/CaseManagementPage.jsx'
+import AccessManagementPage from './pages/AccessManagementPage.jsx'
 import PanelPage from './pages/PanelPage.jsx'
 import AgentsPage from './pages/AgentsPage.jsx'
 import LegalPage from './pages/LegalPage.jsx'
@@ -37,6 +38,7 @@ createRoot(document.getElementById('root')).render(
         <Route path="normativa/:reference" element={<NormativaPage />} />
         <Route path="perfil" element={<ProfilePage />} />
         <Route path="gestion/expedientes" element={<CaseManagementPage />} />
+        <Route path="gestion/acceso" element={<AccessManagementPage />} />
         <Route path="expedientes/:code" element={<CasesPage />} />
         <Route path="expedientes/:code/documentos/:documentId" element={<CasesPage />} />
         <Route path="expedientes/:code/juridico" element={<LegalPage />} />

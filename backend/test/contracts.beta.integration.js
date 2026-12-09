@@ -239,4 +239,38 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const counts = await db.query(`SELECT (SELECT count(*)::int FROM public.documentos) AS docs,
     (SELECT count(*)::int FROM lexinorma_private.contratos_pdf) AS files`)
   assert.deepEqual(counts.rows, [{ docs: 9, files: 3 }])
+
+  const portal = '/gestion/acceso/bloqueos'
+  const mariaEmail = 'maria@example.test'
+  for (let index = 0; index < 5; index++) {
+    const denied = await request('/auth/login', {
+      method: 'POST', body: { email: mariaEmail, password: 'incorrecta' },
+    })
+    assert.equal(denied.status, 401)
+  }
+  const accounts = createAccounts(pool)
+  const account = await accounts.findByEmail(mariaEmail)
+  assert.equal(await accounts.recordLoginAttempt(account.id_usuario, account.password_hash, true), false)
+  assert.equal((await request(portal, { cookie: staff })).status, 403)
+  const lockedResponse = await request(portal, { cookie: admin })
+  assert.equal(lockedResponse.status, 200)
+  const [locked] = await lockedResponse.json()
+  assert.equal(locked.correo, mariaEmail)
+  const unlock = `${portal}/${locked.id}/desbloquear`
+  assert.equal((await request(unlock, { cookie: staff, method: 'POST' })).status, 403)
+  assert.equal((await request(unlock, { cookie: admin, method: 'POST', source: 'https://example.test' })).status, 403)
+  assert.equal((await request(unlock, { cookie: admin, method: 'POST' })).status, 204)
+  assert.equal((await request(unlock, { cookie: admin, method: 'POST' })).status, 404)
+  await login('maria')
+  await db.query(
+    "UPDATE public.usuarios SET acceso_bloqueado_hasta = clock_timestamp() - interval '1 second' WHERE id_usuario = $1",
+    [account.id_usuario],
+  )
+  assert.equal(await accounts.recordLoginAttempt(account.id_usuario, account.password_hash, true), true)
+  const audit = await db.query('SELECT accion, id_actor IS NOT NULL AS manual FROM lexinorma_private.bitacora_seguridad ORDER BY id_evento')
+  assert.deepEqual(audit.rows, [
+    { accion: 'bloqueo_acceso', manual: false },
+    { accion: 'desbloqueo_manual', manual: true },
+    { accion: 'desbloqueo_por_expiracion', manual: false },
+  ])
 })
