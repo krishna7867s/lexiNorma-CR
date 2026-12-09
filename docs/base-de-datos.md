@@ -22,6 +22,7 @@ El esquema está normalizado en tercera forma normal (3FN) y se ejecuta íntegra
 18. `017_borradores_contradicciones.sql`
 19. `018_revision_comunicados.sql`
 20. `019_anulacion_facturas.sql`
+21. `020_ciclo_tickets.sql`
 
 ## Diagrama Entidad-Relación
 

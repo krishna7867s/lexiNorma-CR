@@ -13,10 +13,10 @@ import { createCases } from '../../src/models/cases.js'
 import { createApiRouter } from '../../src/routes/auth.js'
 import { createProviders } from '../../src/services/providers.js'
 
-function invokeApp(app, { method = 'GET', path = '/', headers = {}, body } = {}) {
+function invokeApp(app, { method = 'GET', path = '/', headers = {}, body, address = '127.0.0.1' } = {}) {
   return new Promise((resolve, reject) => {
     const socket = new PassThrough()
-    socket.remoteAddress = '127.0.0.1'
+    socket.remoteAddress = address
     const req = new http.IncomingMessage(socket)
     req.method = method
     req.url = path
@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets']) {
     await loadSql(name)
   }
 
@@ -111,13 +111,19 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     origin,
   }))
 
-  const call = (path, { method = 'GET', body, cookie, contentType } = {}) =>
-    invokeApp(app, {
+  const clientAddresses = new Map()
+  const call = (path, { method = 'GET', body, cookie, contentType } = {}) => {
+    if (cookie && !clientAddresses.has(cookie)) {
+      clientAddresses.set(cookie, `127.0.0.${clientAddresses.size + 2}`)
+    }
+    return invokeApp(app, {
       method,
       path: `/api/${path}`,
       headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}), ...(contentType ? { 'content-type': contentType } : {}) },
       body,
+      address: clientAddresses.get(cookie),
     })
+  }
 
   async function login(email) {
     const res = await call('auth/login', { method: 'POST', body: { email, password: 'PruebaSegura2026!' } })
@@ -214,6 +220,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     body: { expediente: 'DEMO-001', asunto: 'Factura urgente', mensaje: 'Necesito copia de factura' },
   })
   assert.equal(r5.status, 200)
+  assert.equal(r5.json().estado, 'nuevo')
   const ticketsPath = 'agentes/consultas/DEMO-001'
   assert.equal(r5.json().mensaje, 'Necesito copia de factura')
   assert.equal(r5.json().respuesta_enviada, null)
@@ -224,7 +231,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal((await triage('Consulta sobre el contrato')).status, 200)
   await db.exec(`INSERT INTO public.tickets_consultas
     (id_usuario_cliente, id_expediente, asunto, mensaje, prioridad, estado)
-    SELECT u.id_usuario, e.id_expediente, 'Consulta previa de otro titular', 'Mensaje histórico', 'normal', 'en_revision'
+    SELECT u.id_usuario, e.id_expediente, 'Consulta previa de otro titular', 'Mensaje histórico', 'normal', 'en_atencion'
     FROM public.usuarios u CROSS JOIN public.expedientes e
     WHERE u.correo = 'diego@lexinorma.example' AND e.codigo_caso = 'DEMO-001'`)
   const staffQueue = (await call(ticketsPath, { cookie: colab })).json()
@@ -239,6 +246,12 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     assert.equal('respuesta_sugerida_ia' in ticket || 'prioridad' in ticket || 'categoria' in ticket, false)
   }
   assert.equal((await call(ticketsPath, { cookie: diego })).status, 404)
+  const advanceTicket = (accion, cookie = colab) => call('agentes/consultas/estado', {
+    method: 'POST', cookie, body: { expediente: 'DEMO-001', id: r5.json().id, accion },
+  })
+  assert.equal((await advanceTicket('iniciar', maria)).status, 403)
+  assert.equal((await advanceTicket('cerrar')).status, 409)
+  assert.equal((await advanceTicket('iniciar')).json().estado, 'en_atencion')
   assert.equal((await call('agentes/consultas/responder', {
     method: 'POST', cookie: colab,
     body: { expediente: 'DEMO-001', id: r5.json().id, respuesta: 'No publicar', confirmar: false },
@@ -252,6 +265,10 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(published.respuesta_enviada, 'Enviada.')
   assert.ok(published.fecha_respuesta)
   assert.equal('respuesta_sugerida_ia' in published, false)
+  assert.equal((await advanceTicket('cerrar')).json().estado, 'cerrado')
+  const closed = (await call(ticketsPath, { cookie: maria })).json().find(ticket => ticket.id === r5.json().id)
+  assert.equal(closed.estado, 'cerrado')
+  assert.equal(closed.respuesta_enviada, published.respuesta_enviada)
 
   const r6 = await call('agentes/reportes', {
     method: 'POST', cookie: auditor,

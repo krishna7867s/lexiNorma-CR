@@ -153,7 +153,7 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
       if (sql.includes('UPDATE public.facturas')) return { rows: [{ id: '77', estado: 'confirmada' }] }
       if (sql.includes('round($1::numeric')) return { rows: [{ usd: '113.00', crc: '57714.75' }] }
       if (sql.includes('INSERT INTO public.tickets_consultas')) {
-        return { rows: [{ id: '8', asunto: params[2], estado: 'en_revision', respuesta_enviada: null, prioridad: 'alta', categoria: 'facturacion', respuesta_sugerida_ia: params[6] }] }
+        return { rows: [{ id: '8', asunto: params[2], estado: 'nuevo', respuesta_enviada: null, prioridad: 'alta', categoria: 'facturacion', respuesta_sugerida_ia: params[6] }] }
       }
       if (sql.includes('UPDATE public.tickets_consultas')) return { rows: [{ id: '8', asunto: 'Cobro', estado: 'respondido', respuesta_enviada: params[2] }] }
       if (sql.includes('facturas_confirmadas')) return { rows: [{ facturas_confirmadas: 2, total_confirmado_crc: '115429.50', tickets_recibidos: 1, tickets_respondidos: 1 }] }

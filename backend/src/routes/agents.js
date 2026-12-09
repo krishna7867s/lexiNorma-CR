@@ -47,6 +47,7 @@ export function createAgentsRouter({ pool, providers, requireSession, sameOrigin
   router.get('/consultas/:code', requireRoles(caseRoles), controller.listTickets)
   router.post('/consultas', requireRoles(caseRoles), sameOrigin, json({ limit: '16kb' }), controller.submitTicket)
   router.post('/consultas/responder', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.replyTicket)
+  router.post('/consultas/estado', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.advanceTicket)
   router.post('/reportes', requireRoles(review), sameOrigin, json({ limit: '16kb' }), validateBody(validateReportBody), controller.report)
   router.get('/reportes/indicadores/:indicator', requireRoles(review), async (req, res) => {
     res.json(await recalculateIndicator(pool, req.query, req.params.indicator))

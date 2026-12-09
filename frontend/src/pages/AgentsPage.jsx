@@ -23,7 +23,7 @@ const titles = {
   analisis_ia: 'Análisis IA', nota_ia: 'Nota IA', resumen_ejecutivo: 'Resumen ejecutivo', modelo_ia: 'Modelo IA',
 }
 const statuses = {
-  pendiente_revision: 'Pendiente de revisión', en_revision: 'En revisión',
+  pendiente_revision: 'Pendiente de revisión', nuevo: 'Nuevo', en_atencion: 'En atención', cerrado: 'Cerrado',
   encontrado: 'Encontrado', no_encontrado: 'Sin resultado', error_proveedor: 'Proveedor no disponible',
   borrador: 'Borrador', confirmada: 'Confirmada', anulada: 'Anulada', respondido: 'Respondido', aprobado: 'Aprobado', descartado: 'Descartado',
 }
@@ -251,6 +251,7 @@ function AgentForm({ agent, roles }) {
         message = `Consulta registrada con el folio ${response.id}.`
       }
       if (path === 'consultas/responder') message = 'Respuesta publicada en el ticket.'
+      if (path === 'consultas/estado') message = response.estado === 'cerrado' ? 'Ticket cerrado.' : 'Ticket en atención.'
       if (path === 'comunicados') {
         form.reset()
         message = `Borrador guardado con el folio ${response.id}.`
@@ -319,7 +320,8 @@ function AgentForm({ agent, roles }) {
     {result && !['reportes', 'privacidad'].includes(agent) && <Result data={result} />}
     {agent === 'consultas' && items?.length === 0 && <p className="text-silver">Todavía no hay consultas en este expediente.</p>}
     {agent === 'consultas' && items?.map(item => <TicketCard key={item.id} ticket={item} canReply={canReply}
-      busy={status.busy} onReply={event => submit(event, 'consultas/responder', { id: item.id })} />)}
+      busy={status.busy} onReply={event => submit(event, 'consultas/responder', { id: item.id })}
+      onAdvance={(event, accion) => submit(event, 'consultas/estado', { id: item.id, accion })} />)}
     {agent === 'comunicados' && items?.length === 0 && <p className="text-silver">Todavía no hay comunicados guardados.</p>}
     {agent === 'comunicados' && items?.map(item => <AnnouncementCard key={JSON.stringify([item.id, item.texto, item.estado])}
       item={item} busy={status.busy}
@@ -410,7 +412,7 @@ function AnnouncementCard({ item, busy, onSave }) {
   </article>
 }
 
-function TicketCard({ ticket, canReply, busy, onReply }) {
+function TicketCard({ ticket, canReply, busy, onReply, onAdvance }) {
   return <article className="work-inset grid gap-3 p-4" aria-labelledby={`consulta-${ticket.id}`}>
     <header className="flex flex-wrap items-start justify-between gap-2">
       <div>
@@ -433,9 +435,15 @@ function TicketCard({ ticket, canReply, busy, onReply }) {
       </time>}
       <p className="mt-1 whitespace-pre-wrap">{ticket.respuesta_enviada}</p>
     </section>}
-    {canReply && ticket.estado === 'en_revision' && <form className="grid gap-2 border-t border-line pt-3" onSubmit={onReply}>
+    {canReply && ticket.estado === 'nuevo' && <form onSubmit={event => onAdvance(event, 'iniciar')}>
+      <button className={action} disabled={busy}>Iniciar atención</button>
+    </form>}
+    {canReply && ticket.estado === 'en_atencion' && <form className="grid gap-2 border-t border-line pt-3" onSubmit={onReply}>
       <Input spec={['respuesta', 'Borrador interno de la respuesta', ticket.respuesta_sugerida_ia, 'textarea', 3000]} />
       <Confirm label="Revisé la respuesta" button="Publicar en el ticket" busy={busy} name="confirmar" />
+    </form>}
+    {canReply && ticket.estado === 'respondido' && <form onSubmit={event => onAdvance(event, 'cerrar')}>
+      <button className="work-secondary" disabled={busy}>Cerrar ticket</button>
     </form>}
   </article>
 }

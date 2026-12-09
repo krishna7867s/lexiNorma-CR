@@ -70,6 +70,11 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
         (db, actor) => operations.sendTicket(db, actor, req.body ?? {})))
     },
 
+    async advanceTicket(req, res) {
+      res.json(await executeLogged('consultas', res.locals.actor, 'Cambio de estado de ticket',
+        (db, actor) => operations.advanceTicket(db, actor, req.body ?? {})))
+    },
+
     async report(req, res) {
       res.json(await executeLogged('reportes', res.locals.actor, 'Cálculo de métricas por periodo',
         (db) => operations.report(db, req.validatedBody ?? req.body ?? {}, aiClient)))

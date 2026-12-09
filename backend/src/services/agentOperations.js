@@ -199,7 +199,7 @@ export async function tickets(db, actor, code) {
     `SELECT ${ticketFields}${actor.role === 'Cliente' ? '' : ', ' + internalFields}
      FROM public.tickets_consultas WHERE id_expediente = $1
        AND ($2 <> 'Cliente' OR id_usuario_cliente = $3)
-     ORDER BY CASE WHEN $2 <> 'Cliente' AND estado = 'en_revision' THEN
+     ORDER BY CASE WHEN $2 <> 'Cliente' AND estado IN ('nuevo', 'en_atencion') THEN
        CASE prioridad WHEN 'alta' THEN 0 WHEN 'baja' THEN 2 ELSE 1 END ELSE 3 END, id_ticket DESC LIMIT 100`,
     [record.id_expediente, actor.role, actor.userId],
   )
@@ -237,7 +237,7 @@ export async function submitTicket(db, actor, body, aiClient = createAiClient())
   const { rows: [ticket] } = await db.query(
     `INSERT INTO public.tickets_consultas
       (id_usuario_cliente, id_expediente, asunto, mensaje, prioridad, categoria, respuesta_sugerida_ia, estado)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'en_revision')
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'nuevo')
      RETURNING ${ticketFields}${actor.role === 'Cliente' ? '' : ', ' + internalFields}`,
     [record.id_cliente, record.id_expediente, subject, message, priority, category, suggested],
   )
@@ -250,11 +250,28 @@ export async function sendTicket(db, actor, body) {
   const { rows: [ticket] } = await db.query(
     `UPDATE public.tickets_consultas SET estado = 'respondido', respuesta_enviada = $3,
        respondido_por = $4, respondido_en = now()
-     WHERE id_expediente = $1 AND id_ticket = $2 AND estado = 'en_revision'
+     WHERE id_expediente = $1 AND id_ticket = $2 AND estado = 'en_atencion'
      RETURNING ${ticketFields}`,
     [record.id_expediente, id(body.id), field(body.respuesta, 3000, 'respuesta'), actor.userId],
   )
   if (!ticket) fail(409, 'El ticket no está disponible para responder.')
+  return ticket
+}
+
+export async function advanceTicket(db, actor, body) {
+  const transitions = { iniciar: ['nuevo', 'en_atencion'], cerrar: ['respondido', 'cerrado'] }
+  if (typeof body.accion !== 'string' || !Object.hasOwn(transitions, body.accion)) {
+    fail(400, 'Elegí iniciar la atención o cerrar el ticket.')
+  }
+  const [previous, next] = transitions[body.accion]
+  const record = await scopedCase(db, actor, body.expediente, { edit: true })
+  const { rows: [ticket] } = await db.query(
+    `UPDATE public.tickets_consultas SET estado = $4
+     WHERE id_expediente = $1 AND id_ticket = $2 AND estado = $3
+     RETURNING ${ticketFields}`,
+    [record.id_expediente, id(body.id), previous, next],
+  )
+  if (!ticket) fail(409, 'El ticket no está disponible para este cambio de estado.')
   return ticket
 }
 

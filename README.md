@@ -23,7 +23,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `019_anulacion_facturas.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `020_ciclo_tickets.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
 
@@ -299,7 +299,9 @@ Administración y Auditoría tienen visibilidad institucional de este resumen. E
 
 En **Agentes → Triaje de consultas**, el Cliente selecciona su expediente y registra un asunto y un mensaje. Express guarda el ticket con una prioridad propuesta —baja, media o alta—, una categoría y un borrador interno. La bandeja del personal ordena primero los tickets pendientes por prioridad. Los registros antiguos con prioridad `normal` se muestran como `media`.
 
-`POST /api/agentes/consultas` crea el ticket. `GET /api/agentes/consultas/:code` devuelve al Cliente únicamente sus propios tickets, con el mensaje, la fecha, el estado y la respuesta publicada. La prioridad, la categoría y el borrador se devuelven al personal autorizado. Para publicar una respuesta editada, el personal marca la confirmación y el servidor vuelve a verificar el permiso en `POST /api/agentes/consultas/responder`. Un intento de publicación sin confirmar devuelve 400.
+`POST /api/agentes/consultas` crea el ticket en **Nuevo**. En **Agentes → Triaje de consultas**, el personal autorizado elige **Iniciar atención**, edita el borrador y confirma antes de publicar. Después puede **Cerrar ticket**. El Cliente ve los estados y la respuesta publicada en sus propios tickets. La prioridad, la categoría y el borrador son internos.
+
+`POST /api/agentes/consultas/estado` recibe `expediente`, `id` y `accion` (`iniciar` o `cerrar`). Requiere sesión de Administrador o Colaborador asignado y origen permitido. Las transiciones fuera de orden devuelven 409. `POST /api/agentes/consultas/responder` publica desde **En atención** y exige confirmación explícita.
 
 Probá crear tres consultas como Cliente con un vencimiento inmediato, una solicitud ordinaria y una consulta sin prisa. Abrí la bandeja con el Colaborador asignado y verificá el orden. Después publicá una respuesta editada y volvé a la cuenta del Cliente para comprobar que solo aparece la versión publicada.
 
