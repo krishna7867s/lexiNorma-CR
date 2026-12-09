@@ -1,5 +1,6 @@
 import { agentLog, fail, id, transaction } from '../services/agentAccess.js'
 import { readInvoice } from '../services/agentOperations.js'
+import { assignedCollaborator } from '../services/caseAccess.js'
 
 export function createAutomationController(pool, providers, env = process.env) {
   const destination = env.N8N_DEMO_DESTINATION ?? 'buzon5@lexinorma.example'
@@ -48,7 +49,7 @@ export function createAutomationController(pool, providers, env = process.env) {
         }
         const { rows: [user] } = await db.query(
           `SELECT u.id_usuario AS "userId" FROM public.usuarios u
-           JOIN public.expedientes e ON e.id_abogado_responsable = u.id_usuario
+           JOIN public.expedientes e ON ${assignedCollaborator('u.id_usuario')}
            WHERE e.codigo_caso = 'DEMO-001' AND u.correo = 'colaborador5@lexinorma.example' AND u.estado = 'activo'
              AND EXISTS (SELECT 1 FROM public.usuario_roles ur JOIN public.roles r USING (id_rol)
                          WHERE ur.id_usuario = u.id_usuario AND r.nombre = 'Colaborador')`,

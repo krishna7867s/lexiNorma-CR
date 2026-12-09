@@ -55,10 +55,11 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const hash = await bcrypt.hash(password, 10)
   await db.query(`INSERT INTO public.usuarios (nombre_completo, correo, password_hash)
     VALUES ('María Demo','maria@example.test',$1), ('Diego Demo','diego@example.test',$1),
-           ('Colaboradora Demo','staff@example.test',$1), ('Administradora Demo','admin@example.test',$1)`, [hash])
+           ('Colaboradora Demo','staff@example.test',$1), ('Administradora Demo','admin@example.test',$1),
+           ('Colaborador adicional','extra@example.test',$1)`, [hash])
   await db.exec(`INSERT INTO public.usuario_roles (id_usuario, id_rol)
     SELECT account.id, r.id_rol
-    FROM (VALUES (1, 'Cliente'), (2, 'Cliente'), (3, 'Colaborador'), (4, 'Administrador')) AS account(id, role)
+    FROM (VALUES (1, 'Cliente'), (2, 'Cliente'), (3, 'Colaborador'), (4, 'Administrador'), (5, 'Colaborador')) AS account(id, role)
     JOIN public.roles r ON r.nombre = account.role;
     INSERT INTO public.expedientes (codigo_caso,titulo,id_cliente,id_abogado_responsable,estado)
     VALUES ('DEMO-002','Caso de Diego',2,NULL,'Abierto');`)
@@ -68,6 +69,12 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     connect: async () => ({ query: (...args) => db.query(...args), release() {} }),
   }
   const origin = 'http://127.0.0.1:5173'
+  const previousLoginLimit = process.env.LOGIN_RATE_LIMIT_MAX
+  process.env.LOGIN_RATE_LIMIT_MAX = '20'
+  t.after(() => {
+    if (previousLoginLimit === undefined) delete process.env.LOGIN_RATE_LIMIT_MAX
+    else process.env.LOGIN_RATE_LIMIT_MAX = previousLoginLimit
+  })
   const server = createApp(createApiRouter({
     pool, accounts: createAccounts(pool), cases: createCases(pool), origin,
     secret: randomBytes(32).toString('hex'), ttl: 600, secure: false,
@@ -99,7 +106,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal((await request(`${management}/asignables`, { cookie: maria })).status, 403)
   const people = await request(`${management}/asignables`, { cookie: admin })
   assert.equal(people.status, 200)
-  assert.deepEqual((await people.json()).map(({ id }) => id).sort(), ['1', '2', '3'])
+  assert.deepEqual((await people.json()).map(({ id }) => id).sort(), ['1', '2', '3', '5'])
   const newCase = { codigo: 'demo-001', titulo: 'Expediente ficticio nuevo', cliente: '1', colaborador: '3' }
   const create = (cookie, body = newCase, options = {}) => request(management, { cookie, body, method: 'POST', ...options })
   assert.equal((await create(maria)).status, 403)
@@ -200,6 +207,26 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal(opened.pagina, 2)
   assert.equal(opened.texto, 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.')
   assert.equal((await request(citation, { cookie: diego })).status, 404)
+  const extra = await login('extra')
+  const { id: managedId } = (await (await request(management, { cookie: staff })).json())[0]
+  const assignments = `${management}/${managedId}/colaboradores`
+  const assign = (id, cookie = admin, method = 'PUT') => request(`${assignments}/${id}`, { cookie, method })
+  assert.equal((await request(citation, { cookie: extra })).status, 404)
+  assert.equal((await assign('5', staff)).status, 403)
+  assert.equal((await assign('2')).status, 400)
+  assert.equal((await assign('3')).status, 409)
+  assert.equal((await assign('5')).status, 204)
+  assert.equal((await assign('5')).status, 204)
+  assert.deepEqual(await (await request(assignments, { cookie: admin })).json(), { colaboradores: ['5'] })
+  assert.equal((await request(citation, { cookie: extra })).status, 200)
+  assert.equal((await request(route, { cookie: extra })).status, 200)
+  assert.deepEqual((await (await request('/agentes/expedientes', { cookie: extra })).json()).map(item => item.code), ['DEMO-001'])
+  assert.equal((await assign('5', admin, 'DELETE')).status, 204)
+  assert.equal((await request('/auth/session', { cookie: extra })).status, 200)
+  assert.equal((await request(citation, { cookie: extra })).status, 404)
+  assert.equal((await request(route, { cookie: extra })).status, 404)
+  assert.deepEqual(await (await request(management, { cookie: extra })).json(), [])
+  assert.equal((await request(citation, { cookie: staff })).status, 200)
 
   const missing = await upload(`${route}?base=${version.id}&desde=${future}-02-01`,
     staff, await readFile(new URL('../../output/pdf/contrato-demo-001-escaneado.pdf', import.meta.url)))

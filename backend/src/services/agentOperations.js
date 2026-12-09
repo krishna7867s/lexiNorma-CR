@@ -1,11 +1,12 @@
 import { amount, date, fail, field, id } from './agentAccess.js'
 import { createAiClient } from './aiClient.js'
+import { assignedCollaborator } from './caseAccess.js'
 
 export async function scopedCase(db, actor, code, { edit = false } = {}) {
   const { rows: [record] } = await db.query(
-    `SELECT id_expediente, id_cliente, estado FROM public.expedientes WHERE codigo_caso = $1
+    `SELECT id_expediente, id_cliente, estado FROM public.expedientes e WHERE codigo_caso = $1
        AND ($2 = 'Administrador' OR ($2 = 'Cliente' AND id_cliente = $3)
-            OR ($2 = 'Colaborador' AND id_abogado_responsable = $3))${edit ? ' FOR UPDATE' : ''}`,
+            OR ($2 = 'Colaborador' AND ${assignedCollaborator('$3')}))${edit ? ' FOR UPDATE' : ''}`,
     [field(code, 30, 'expediente'), actor.role, actor.userId],
   )
   if (!record) fail(404, 'El expediente no está disponible.')

@@ -31,5 +31,16 @@ export function createCaseManagementRouter(cases, requireSession, sameOrigin) {
   router.put('/:id', sameOrigin, json({ limit: '16kb' }), async (req, res) => {
     res.json(await cases.updateManaged(res.locals.actor, id(req.params.id), req.body ?? {}))
   })
+  router.get('/:id/colaboradores', requireAdmin, async (req, res) => {
+    res.json(await cases.listAdditionalCollaborators(id(req.params.id)))
+  })
+  router.put('/:id/colaboradores/:userId', requireAdmin, sameOrigin, async (req, res) => {
+    await cases.setAdditionalCollaborator(id(req.params.id), id(req.params.userId), true)
+    res.status(204).end()
+  })
+  router.delete('/:id/colaboradores/:userId', requireAdmin, sameOrigin, async (req, res) => {
+    await cases.setAdditionalCollaborator(id(req.params.id), id(req.params.userId), false)
+    res.status(204).end()
+  })
   return router
 }

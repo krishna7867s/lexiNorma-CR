@@ -1,4 +1,5 @@
 import { agents } from '../services/agentAccess.js'
+import { assignedCollaborator } from '../services/caseAccess.js'
 
 const loggedAgents = [...agents.map(agent => agent.id), 'asistente_juridico', 'contradicciones']
 
@@ -6,9 +7,9 @@ export function createAgentsModel(pool) {
   return {
     async listCasesForActor(role, userId) {
       const { rows } = await pool.query(
-        `SELECT codigo_caso AS code, titulo AS title FROM public.expedientes
+        `SELECT codigo_caso AS code, titulo AS title FROM public.expedientes e
          WHERE $1 = 'Administrador' OR ($1 = 'Cliente' AND id_cliente = $2)
-            OR ($1 = 'Colaborador' AND id_abogado_responsable = $2)
+            OR ($1 = 'Colaborador' AND ${assignedCollaborator('$2')})
          ORDER BY codigo_caso`,
         [role, userId],
       )

@@ -19,7 +19,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `013_gestion_usuarios.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `014_colaboradores_expediente.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Biblioteca de normativa costarricense
 
@@ -49,7 +49,7 @@ El anteproyecto define RF-01 a RF-28 y RNF-01 a RNF-08. El levantamiento amplía
 | Entrega | Avance y pendientes de aceptación |
 | --- | --- |
 | Acceso y seguridad | RF-02 usa 30 minutos de sesión por defecto. RF-03 emite enlaces de 30 minutos y limita la recuperación a tres solicitudes por correo normalizado en una ventana de una hora. Una vez configurado el proveedor, una solicitud aceptada devuelve el mismo mensaje aunque el correo no exista o el envío falle. Los límites HTTP de RNF-09 están implementados en Express. RF-38 implementa el bloqueo persistente y el desbloqueo administrativo. RF-37 implementa la selección de rol activo y el cambio de rol con rotación de sesión. |
-| Expedientes, documentos y gobierno | RF-05 permite gestionar cuentas y roles con auditoría. RF-06 incorpora el listado operativo, la edición y el cierre de expedientes. Ya hay versiones PDF, revisión de cláusulas y citas. Quedan pendientes las asignaciones adicionales de RF-35, la auditoría general y la verificación de la eliminación de datos con las reglas de retención. |
+| Expedientes, documentos y gobierno | RF-05 permite gestionar cuentas y roles con auditoría. RF-06 incorpora el listado operativo, la edición y el cierre de expedientes. RF-35 incorpora la asignación de colaboradores adicionales y la revocación de acceso por expediente. Ya hay versiones PDF, revisión de cláusulas y citas. Quedan pendientes la auditoría general y la verificación de la eliminación de datos con las reglas de retención. |
 | Agentes e integraciones | Hay ocho agentes y tres flujos n8n con pruebas en ambiente aislado. Queda verificar proveedores reales, el recorrido completo de correo y n8n en el entorno de despliegue y los criterios de aprobación y auditoría del levantamiento. |
 | Verificación del producto | Comparar las pantallas restantes contra Stitch y ejecutar las verificaciones de accesibilidad, desempeño, respaldo, restauración y despliegue que piden los RNF. |
 
@@ -139,6 +139,20 @@ En **Gestionar expedientes** (RF-06, HU-06), el Administrador puede crear, edita
 | `PUT /api/gestion/expedientes/:id` | Guarda `codigo`, `titulo`, `descripcion` y `estado`. El Administrador también puede enviar `cliente` y `colaborador`. Devuelve 200 con el expediente actualizado. |
 
 Los estados que se pueden guardar son `Abierto`, `En trámite` y `Cerrado`. Las escrituras requieren el origen de la app. La API devuelve 400 para datos inválidos, 403 para un rol no habilitado, 404 para un expediente fuera de alcance y 409 para un código duplicado o un expediente cerrado. Cambiar el código cambia las URLs que lo contienen. Ejecutá `npm.cmd run test:beta` para verificar permisos y transiciones con PostgreSQL aislado.
+
+### Colaboradores adicionales (RF-35)
+
+Aplicá [014_colaboradores_expediente.sql](backend/db/014_colaboradores_expediente.sql) después de la migración 013 antes de iniciar Express. En **Gestionar expedientes**, abrí un expediente como Administrador y seleccioná un Colaborador activo en **Colaboradores adicionales**. Las asignaciones se guardan en una tabla privada con una fila por expediente y cuenta.
+
+Para verificarlo en pruebas, iniciá sesión con el Colaborador asignado, abrí **Consulta jurídica** y guardá la URL de una cita de Rayos X. Retirá su acceso desde el panel del Administrador y volvé a abrir esa URL con la misma sesión. La API devuelve 404 y el expediente desaparece de su lista. El responsable conserva su acceso. Las asignaciones se pueden administrar también en expedientes cerrados, cuyo contenido sigue siendo de solo lectura.
+
+| Método y ruta | Contrato |
+| --- | --- |
+| `GET /api/gestion/expedientes/:id/colaboradores` | Devuelve `colaboradores`, una lista de identificadores de cuenta como cadenas. |
+| `PUT /api/gestion/expedientes/:id/colaboradores/:userId` | Asigna un Colaborador activo. Devuelve 204 incluso si ya estaba asignado y 409 si ya es el responsable. |
+| `DELETE /api/gestion/expedientes/:id/colaboradores/:userId` | Retira la asignación adicional. Devuelve 204 incluso si ya se había retirado. |
+
+Las tres rutas requieren el rol activo Administrador. Las escrituras verifican el origen configurado. Al convertir a un colaborador adicional en responsable, su asignación adicional se elimina. El cambio de permisos rige en la siguiente solicitud a Express. El sistema no puede retirar el texto que ya se mostró en un dispositivo.
 
 En una base PostgreSQL de pruebas con las tablas y la demo del contrato ya cargadas, aplicá [010_contratos_pdf.sql](backend/db/010_contratos_pdf.sql) antes de arrancar la app. En Supabase podés usar el editor SQL. La migración puede repetirse y conserva los contratos ficticios. La conexión de Express debe usar el rol que aplica la migración o un rol de servidor con los permisos correspondientes.
 

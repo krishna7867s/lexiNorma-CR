@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import { apiRequest } from '../authApi.js'
 
 const path = 'gestion/expedientes'
@@ -71,10 +71,15 @@ function ManagedCases({ admin }) {
     {!selected && cases?.length > 0 && <ul className="work-stack">
       {cases.map(item => <li key={item.id} className="work-card flex flex-wrap items-center justify-between gap-4">
         <div><p className="work-kicker">{item.code} · {item.status}</p><p className="font-semibold">{item.title}</p></div>
-        <button type="button" className="work-secondary" disabled={state.pending}
-          onClick={() => { setSelected(item.id); setState({}) }}>{item.status.toLowerCase() === 'cerrado' ? 'Ver' : 'Editar'}
-          <span className="sr-only"> {item.code}</span>
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <Link className="work-secondary" to={`/panel/expedientes/${encodeURIComponent(item.code)}/juridico`}>
+            Consulta jurídica<span className="sr-only"> de {item.code}</span>
+          </Link>
+          <button type="button" className="work-secondary" disabled={state.pending}
+            onClick={() => { setSelected(item.id); setState({}) }}>{item.status.toLowerCase() === 'cerrado' ? 'Ver' : 'Editar'}
+            <span className="sr-only"> {item.code}</span>
+          </button>
+        </div>
       </li>)}
     </ul>}
     {selected && people && <section className="work-card" aria-label={current ? current.code : 'Crear expediente'}>
@@ -114,9 +119,75 @@ function ManagedCases({ admin }) {
         </button>
       </form>}
       </>}
+      {admin && current && <AdditionalCollaborators key={current.id} record={current} people={collaborators} />}
       <button type="button" className="work-secondary mt-4" disabled={state.pending}
         onClick={() => setSelected(null)}>Volver al listado</button>
     </section>}
+  </section>
+}
+
+function AdditionalCollaborators({ record, people }) {
+  const endpoint = `${path}/${record.id}/colaboradores`
+  const [members, setMembers] = useState(null)
+  const [selected, setSelected] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest(endpoint, { signal: controller.signal })
+      .then(data => setMembers(data.colaboradores))
+      .catch(error => { if (!controller.signal.aborted) setError(error.message) })
+    return () => controller.abort()
+  }, [endpoint])
+
+  async function change(userId, add) {
+    setError('')
+    setMessage('')
+    setPending(true)
+    try {
+      await apiRequest(`${endpoint}/${userId}`, { method: add ? 'PUT' : 'DELETE' })
+      setMembers(items => add ? [...items, userId] : items.filter(id => id !== userId))
+      setSelected('')
+      setMessage(add ? 'Colaborador asignado.' : 'Acceso al expediente retirado.')
+    } catch (error) {
+      setError(error.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const available = people.filter(person => person.id !== record.collaborator && !members?.includes(person.id))
+  return <section className="mt-6 grid gap-3 border-t border-line pt-4">
+    <h3 className="font-editorial text-xl">Colaboradores adicionales</h3>
+    {!members && !error && <p role="status">Cargando asignaciones…</p>}
+    {error && <p role="alert" className="text-focus">{error}</p>}
+    {message && <p role="status">{message}</p>}
+    {members?.length === 0 && <p>No hay colaboradores adicionales.</p>}
+    {members?.length > 0 && <ul className="grid gap-2">
+      {members.map(id => {
+        const name = people.find(person => person.id === id)?.name ?? `Cuenta #${id}`
+        return <li key={id} className="flex flex-wrap items-center gap-3">
+          <span>{name}</span>
+          <button type="button" className="work-secondary" disabled={pending} onClick={() => change(id, false)}>
+            Retirar acceso<span className="sr-only"> a {name}</span>
+          </button>
+        </li>
+      })}
+    </ul>}
+    {members && available.length > 0 && <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
+      event.preventDefault()
+      if (selected) void change(selected, true)
+    }}>
+      <label className="grid gap-1">Colaborador
+        <select className={control} value={selected} disabled={pending} onChange={event => setSelected(event.target.value)} required>
+          <option value="">Elegí una cuenta</option>
+          {available.map(person => <option key={person.id} value={person.id}>{person.name} · #{person.id}</option>)}
+        </select>
+      </label>
+      <button type="submit" className="work-primary" disabled={pending || !selected}>Asignar colaborador</button>
+    </form>}
   </section>
 }
 

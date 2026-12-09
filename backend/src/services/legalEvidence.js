@@ -2,6 +2,7 @@ import { date, field, id } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
 import { createAiClient } from './aiClient.js'
 import { findNormativeReferences } from './normativeReferences.js'
+import { assignedCollaborator } from './caseAccess.js'
 
 const eligible = `WITH permitted AS MATERIALIZED (
   SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto, f.pagina_pdf,
@@ -10,7 +11,7 @@ const eligible = `WITH permitted AS MATERIALIZED (
   JOIN public.documentos d USING (id_documento)
   JOIN public.expedientes e USING (id_expediente)
   WHERE e.codigo_caso = $1
-    AND ($2 = 'Administrador' OR ($2 = 'Colaborador' AND e.id_abogado_responsable = $3)
+    AND ($2 = 'Administrador' OR ($2 = 'Colaborador' AND ${assignedCollaborator('$3')})
       OR ($2 = 'Cliente' AND e.id_cliente = $3 AND d.nivel_acceso = 'cliente'))
     AND d.estado_indexacion = 'indexado'
     AND d.estado_vigencia IN ('vigente', 'historico')

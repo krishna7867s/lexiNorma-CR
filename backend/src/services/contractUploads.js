@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { date, fail, field, id, transaction } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
+import { assignedCollaborator } from './caseAccess.js'
 
 export const pdfLimit = 10 * 1024 * 1024
 
@@ -41,8 +42,8 @@ export async function listContractSeries(db, actor, code) {
 
 async function lockAssignedCase(db, actor, code) {
   const { rows: [record] } = await db.query(
-    `SELECT id_expediente, estado FROM public.expedientes
-     WHERE codigo_caso = $1 AND id_abogado_responsable = $2 FOR UPDATE`, [code, actor.userId],
+    `SELECT id_expediente, estado FROM public.expedientes e
+     WHERE codigo_caso = $1 AND ${assignedCollaborator('$2')} FOR UPDATE`, [code, actor.userId],
   )
   if (!record) fail(404, 'El expediente no está disponible.')
   if (record.estado.toLowerCase() === 'cerrado') fail(409, 'El expediente cerrado es de solo lectura.')

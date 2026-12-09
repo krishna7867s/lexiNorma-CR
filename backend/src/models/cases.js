@@ -1,4 +1,5 @@
 import { fail, field, id, transaction } from '../services/agentAccess.js'
+import { assignedCollaborator } from '../services/caseAccess.js'
 
 const statuses = ['Abierto', 'En trámite', 'Cerrado']
 const managementFields = `id_expediente::text AS id, codigo_caso AS code, titulo AS title,
@@ -35,8 +36,8 @@ export function createCases(pool) {
   return {
     async listManaged(actor) {
       const { rows } = await pool.query(
-        `SELECT ${managementFields} FROM public.expedientes
-         WHERE ($1 = 'Administrador' OR id_abogado_responsable = $2)
+        `SELECT ${managementFields} FROM public.expedientes e
+         WHERE ($1 = 'Administrador' OR ${assignedCollaborator('$2')})
          ORDER BY codigo_caso`, [actor.role, actor.userId],
       )
       return rows
@@ -47,8 +48,8 @@ export function createCases(pool) {
       try {
         return await transaction(pool, async db => {
           const { rows: [current] } = await db.query(
-            `SELECT ${managementFields} FROM public.expedientes WHERE id_expediente = $1
-             AND ($2 = 'Administrador' OR id_abogado_responsable = $3) FOR UPDATE`,
+            `SELECT ${managementFields} FROM public.expedientes e WHERE id_expediente = $1
+             AND ($2 = 'Administrador' OR ${assignedCollaborator('$3')}) FOR UPDATE`,
             [caseId, actor.role, actor.userId],
           )
           if (!current) fail(404, 'El expediente no está disponible.')
@@ -72,12 +73,56 @@ export function createCases(pool) {
                id_cliente = $5, id_abogado_responsable = $6 WHERE id_expediente = $7
              RETURNING ${managementFields}`, [...fields, client, collaborator, caseId],
           )
+          if (collaborator && collaborator !== current.collaborator) {
+            await db.query(
+              'DELETE FROM lexinorma_private.expediente_colaboradores WHERE id_expediente = $1 AND id_usuario = $2',
+              [caseId, collaborator],
+            )
+          }
           return updated
         })
       } catch (error) {
         if (error.code === '23505') fail(409, 'Ya existe un expediente con ese código.')
         throw error
       }
+    },
+
+    async listAdditionalCollaborators(caseId) {
+      const { rows } = await pool.query(
+        `SELECT ARRAY(
+           SELECT id_usuario::text FROM lexinorma_private.expediente_colaboradores
+           WHERE id_expediente = e.id_expediente ORDER BY id_usuario
+         ) AS colaboradores FROM public.expedientes e WHERE e.id_expediente = $1`, [caseId],
+      )
+      if (!rows.length) fail(404, 'El expediente no está disponible.')
+      return rows[0]
+    },
+
+    async setAdditionalCollaborator(caseId, userId, assigned) {
+      return transaction(pool, async db => {
+        const { rows: [record] } = await db.query(
+          'SELECT id_abogado_responsable::text AS responsable FROM public.expedientes WHERE id_expediente = $1 FOR UPDATE',
+          [caseId],
+        )
+        if (!record) fail(404, 'El expediente no está disponible.')
+        if (!assigned) {
+          await db.query(
+            'DELETE FROM lexinorma_private.expediente_colaboradores WHERE id_expediente = $1 AND id_usuario = $2',
+            [caseId, userId],
+          )
+          return
+        }
+        if (record.responsable === userId) fail(409, 'Esa cuenta ya es la responsable del expediente.')
+        const { rows: [eligible] } = await db.query(
+          `SELECT EXISTS (SELECT 1 FROM (${assignees}) available WHERE id_usuario = $1 AND rol = 'Colaborador') AS ok`,
+          [userId],
+        )
+        if (!eligible.ok) fail(400, 'Elegí un Colaborador activo.')
+        await db.query(
+          `INSERT INTO lexinorma_private.expediente_colaboradores (id_expediente, id_usuario)
+           VALUES ($1, $2) ON CONFLICT DO NOTHING`, [caseId, userId],
+        )
+      })
     },
 
     async listAssignees() {

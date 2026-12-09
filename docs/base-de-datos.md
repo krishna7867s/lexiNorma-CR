@@ -11,6 +11,12 @@ El esquema está normalizado en tercera forma normal (3FN) y se ejecuta íntegra
 7. `006_automatizaciones.sql`
 8. `007_contrato_demo.sql`
 9. `008_gobernanza_usuario.sql`
+10. `009_indices_y_constraints.sql`
+11. `010_contratos_pdf.sql`
+12. `011_bloqueo_acceso.sql`
+13. `012_rol_activo.sql`
+14. `013_gestion_usuarios.sql`
+15. `014_colaboradores_expediente.sql`
 
 ## Diagrama Entidad-Relación
 
@@ -24,6 +30,8 @@ erDiagram
     usuarios ||--o{ solicitudes_eliminacion_datos : "solicita"
     usuarios ||--o{ expedientes : "es_cliente"
     usuarios ||--o{ expedientes : "es_abogado"
+    usuarios ||--o{ expediente_colaboradores : "colabora"
+    expedientes ||--o{ expediente_colaboradores : "asigna"
     usuarios ||--o{ documentos : "sube"
     usuarios ||--o{ comunicados : "redacta"
     usuarios ||--o{ bitacoras_agentes : "ejecuta"
@@ -47,6 +55,7 @@ erDiagram
 | `public.consentimientos_usuario` | Registro auditable de aceptación de políticas y términos (Ley N.° 8968). | `id_consentimiento` | FK `id_usuario` -> `usuarios`, `id_politica` -> `versiones_politicas` |
 | `public.solicitudes_eliminacion_datos` | Solicitudes de baja/anonimización con confirmación de identidad y detalle de retención legal. | `id_solicitud` | FK `id_usuario` -> `usuarios` |
 | `public.expedientes` | Casos jurídicos con código único, cliente propietario y abogado responsable. | `id_expediente` | FK `id_cliente`, `id_abogado_responsable` -> `usuarios` |
+| `lexinorma_private.expediente_colaboradores` | Asignaciones adicionales de Colaboradores. El responsable se registra en el expediente. | `id_expediente`, `id_usuario` | FK a `expedientes` y `usuarios` |
 | `public.documentos` | Versiones documentales por expediente con vigencia (`fecha_vigencia_inicio/fin`) y `nivel_acceso`. | `id_documento` | FK `id_expediente` -> `expedientes`, `subido_por` -> `usuarios` |
 | `public.fragmentos_rag` | Secciones textuales indexables para recuperación contractual y citas en Modo Rayos X. | `id_fragmento` | FK `id_documento` -> `documentos` |
 | `public.proveedores_clientes_hacienda` | Catálogo de emisores/contribuyentes consultados en Hacienda. | `id_entidad` | Referenciada por `facturas` |
