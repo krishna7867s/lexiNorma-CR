@@ -104,6 +104,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     accounts: createAccounts(pool),
     cases: createCases(pool),
     providers: createProviders(pool, { LEXI_DEMO_PROVIDERS: 'true' }),
+    aiClient: { isConfigured: () => false },
     secret: randomBytes(32).toString('hex'),
     ttl: 3600,
     secure: false,
@@ -212,10 +213,45 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     method: 'POST', cookie: maria,
     body: { expediente: 'DEMO-001', asunto: 'Factura urgente', mensaje: 'Necesito copia de factura' },
   })
+  assert.equal(r5.status, 200)
+  const ticketsPath = 'agentes/consultas/DEMO-001'
+  assert.equal(r5.json().mensaje, 'Necesito copia de factura')
+  assert.equal(r5.json().respuesta_enviada, null)
+  const triage = asunto => call('agentes/consultas', { method: 'POST', cookie: maria,
+    body: { expediente: 'DEMO-001', asunto, mensaje: '¿Podrían revisar mi contrato?' },
+  })
+  assert.equal((await triage('Consulta informativa, no es urgente')).status, 200)
+  assert.equal((await triage('Consulta sobre el contrato')).status, 200)
+  await db.exec(`INSERT INTO public.tickets_consultas
+    (id_usuario_cliente, id_expediente, asunto, mensaje, prioridad, estado)
+    SELECT u.id_usuario, e.id_expediente, 'Consulta previa de otro titular', 'Mensaje histórico', 'normal', 'en_revision'
+    FROM public.usuarios u CROSS JOIN public.expedientes e
+    WHERE u.correo = 'diego@lexinorma.example' AND e.codigo_caso = 'DEMO-001'`)
+  const staffQueue = (await call(ticketsPath, { cookie: colab })).json()
+  assert.deepEqual(staffQueue.map(ticket => ticket.prioridad), ['alta', 'media', 'media', 'baja'])
+  assert.equal(staffQueue[0].categoria, 'facturacion')
+  assert.match(staffQueue[0].respuesta_sugerida_ia, /facturación/)
+  assert.equal(staffQueue[0].mensaje, 'Necesito copia de factura')
+  const ownTickets = (await call(ticketsPath, { cookie: maria })).json()
+  assert.equal(ownTickets.length, 3)
+  assert.equal(ownTickets.some(ticket => ticket.asunto === 'Consulta previa de otro titular'), false)
+  for (const ticket of [r5.json(), ...ownTickets]) {
+    assert.equal('respuesta_sugerida_ia' in ticket || 'prioridad' in ticket || 'categoria' in ticket, false)
+  }
+  assert.equal((await call(ticketsPath, { cookie: diego })).status, 404)
+  assert.equal((await call('agentes/consultas/responder', {
+    method: 'POST', cookie: colab,
+    body: { expediente: 'DEMO-001', id: r5.json().id, respuesta: 'No publicar', confirmar: false },
+  })).status, 400)
   assert.equal((await call('agentes/consultas/responder', {
     method: 'POST', cookie: colab,
     body: { expediente: 'DEMO-001', id: r5.json().id, respuesta: 'Enviada.', confirmar: true },
   })).json().estado, 'respondido')
+  const published = (await call(ticketsPath, { cookie: maria })).json().find(ticket => ticket.id === r5.json().id)
+  assert.equal(published.estado, 'respondido')
+  assert.equal(published.respuesta_enviada, 'Enviada.')
+  assert.ok(published.fecha_respuesta)
+  assert.equal('respuesta_sugerida_ia' in published, false)
 
   const r6 = await call('agentes/reportes', {
     method: 'POST', cookie: auditor,

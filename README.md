@@ -279,6 +279,14 @@ En **Agentes → Contable multimoneda**, elegí un período y, si hace falta, in
 
 Administración y Auditoría tienen visibilidad institucional de este resumen. El Colaborador ve sus expedientes asignados. La consulta es de solo lectura y no incluye nombres de emisores ni identificaciones. El resumen se calcula localmente sin enviar facturas a un modelo. La calculadora individual de USD a CRC sigue disponible en la misma pantalla.
 
+### Clasificación y borrador de consultas (RF-12, HU-12)
+
+En **Agentes → Triaje de consultas**, el Cliente selecciona su expediente y registra un asunto y un mensaje. Express guarda el ticket con una prioridad propuesta —baja, media o alta—, una categoría y un borrador interno. La bandeja del personal ordena primero los tickets pendientes por prioridad. Los registros antiguos con prioridad `normal` se muestran como `media`.
+
+`POST /api/agentes/consultas` crea el ticket. `GET /api/agentes/consultas/:code` devuelve al Cliente únicamente sus propios tickets, con el mensaje, la fecha, el estado y la respuesta publicada. La prioridad, la categoría y el borrador se devuelven al personal autorizado. Para publicar una respuesta editada, el personal marca la confirmación y el servidor vuelve a verificar el permiso en `POST /api/agentes/consultas/responder`. Un intento de publicación sin confirmar devuelve 400.
+
+Probá crear tres consultas como Cliente con un vencimiento inmediato, una solicitud ordinaria y una consulta sin prisa. Abrí la bandeja con el Colaborador asignado y verificá el orden. Después publicá una respuesta editada y volvé a la cuenta del Cliente para comprobar que solo aparece la versión publicada.
+
 ### Preparar la demo
 
 En el proyecto de Supabase configurado ya se aplicaron las migraciones. Al preparar otra base con el esquema previo, ejecutá en orden [004_operacion_agentes.sql](backend/db/004_operacion_agentes.sql), [005_fuente_validacion.sql](backend/db/005_fuente_validacion.sql) y [006_automatizaciones.sql](backend/db/006_automatizaciones.sql) en el editor SQL. La primera agrega estados y metadatos de facturas y tickets y guarda los comunicados en una tabla con RLS. La segunda identifica la fuente tributaria. La tercera agrega marcas de aviso simulado y aísla las solicitudes ficticias. Las restricciones existentes de emisor y número de factura y de fecha del tipo de cambio garantizan unicidad.

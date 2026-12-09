@@ -43,8 +43,8 @@ const forms = {
     ['fecha', 'Fecha de referencia', days.invoice, 'date'],
   ],
   consultas: [
-    ['asunto', 'Asunto', 'Consulta por factura'],
-    ['mensaje', 'Mensaje', '¿Cuándo se emite el comprobante ficticio?', 'textarea'],
+    ['asunto', 'Asunto', '', 'text', 160],
+    ['mensaje', 'Mensaje', '', 'textarea', 3000],
   ],
   reportes: [['desde', 'Desde', days.start, 'date'], ['hasta', 'Hasta', days.end, 'date']],
   privacidad: [['formulario', 'Campos del formulario ficticio', 'Correo de contacto, cédula, salario y diagnóstico de salud.', 'textarea']],
@@ -120,16 +120,16 @@ export default function AgentsPage() {
 }
 
 function Input({ spec }) {
-  const [name, label, value, type = 'text'] = spec
+  const [name, label, value, type = 'text', maxLength] = spec
   return (
     <label className="grid gap-1 font-semibold">
       {label}
-      {type === 'textarea' ? <textarea className={control} name={name} defaultValue={value} rows={3} required />
+      {type === 'textarea' ? <textarea className={control} name={name} defaultValue={value} rows={3} maxLength={maxLength} required />
           : Array.isArray(type) ? <select className={control} name={name} defaultValue={value} required>
             {value === '' && <option value="">Elegí una opción</option>}
             {type.map(item => <option key={item}>{item}</option>)}
           </select>
-          : <input className={control} type={type} name={name} defaultValue={value} required />}
+          : <input className={control} type={type} name={name} defaultValue={value} maxLength={maxLength} required />}
     </label>
   )
 }
@@ -213,11 +213,15 @@ function AgentForm({ agent, roles }) {
 
   async function submit(event, path, extra = {}) {
     event.preventDefault()
-    const values = Object.fromEntries(new FormData(event.currentTarget))
+    const form = event.currentTarget
+    const { confirmar, ...values } = Object.fromEntries(new FormData(form))
     setStatus({ busy: true })
     setResult(undefined)
     try {
-      const response = await post(path, { ...values, ...extra, ...(withCase ? { expediente: code } : {}) })
+      const response = await post(path, { ...values, ...extra,
+        ...(path === 'consultas/responder' && { confirmar: confirmar === 'true' }),
+        ...(withCase && { expediente: code }),
+      })
       if (['conversion', 'reportes', 'privacidad'].includes(agent) || response?.analisis_ia) setResult(response)
       setRevision(value => value + 1)
       let message = 'Operación completada.'
@@ -227,7 +231,10 @@ function AgentForm({ agent, roles }) {
           : 'Factura guardada como borrador. Podés confirmar el registro después de revisar los importes.'
       }
       if (path === 'facturas/confirmar') message = 'Factura confirmada en LexiNorma.'
-      if (path === 'consultas') message = 'Consulta registrada. El personal puede revisar y publicar la respuesta.'
+      if (path === 'consultas') {
+        form.reset()
+        message = `Consulta registrada con el folio ${response.id}.`
+      }
       if (path === 'consultas/responder') message = 'Respuesta publicada en el ticket.'
       setStatus({ message })
     } catch (error) {
@@ -274,16 +281,14 @@ function AgentForm({ agent, roles }) {
     </ul>}
     {(status.busy || status.message) && <p role="status">{status.busy ? 'Procesando…' : status.message}</p>}
     {result && <Result data={result} />}
-    {items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
+    {agent === 'consultas' && items?.length === 0 && <p className="text-silver">Todavía no hay consultas en este expediente.</p>}
+    {agent === 'consultas' && items?.map(item => <TicketCard key={item.id} ticket={item} canReply={canReply}
+      busy={status.busy} onReply={event => submit(event, 'consultas/responder', { id: item.id })} />)}
+    {agent !== 'consultas' && items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
       <Result data={item} hidden={agent === 'comunicados' && item.estado === 'borrador' ? ['texto'] : []} />
       {agent === 'facturas' && item.estado === 'borrador' && roles.includes('Colaborador') &&
         <form onSubmit={event => submit(event, 'facturas/confirmar', { id: item.id, confirmar: true })}>
           <Confirm label="Revisé los importes" button="Confirmar factura" busy={status.busy} />
-        </form>}
-      {agent === 'consultas' && item.estado === 'en_revision' && canReply &&
-        <form className="grid gap-2" onSubmit={event => submit(event, 'consultas/responder', { id: item.id, confirmar: true })}>
-          <Input spec={['respuesta', 'Respuesta para el cliente', item.respuesta_sugerida_ia, 'textarea']} />
-          <Confirm label="Revisé la respuesta" button="Publicar en el ticket" busy={status.busy} />
         </form>}
       {agent === 'comunicados' && item.estado === 'borrador' &&
         <form className="grid gap-2" onSubmit={event => submit(event, 'comunicados/guardar', {
@@ -299,9 +304,44 @@ function AgentForm({ agent, roles }) {
   </div>
 }
 
-function Confirm({ label, button, busy }) {
+const ticketTime = new Intl.DateTimeFormat('es-CR', {
+  timeZone: 'America/Costa_Rica', dateStyle: 'medium', timeStyle: 'short',
+})
+const ticketCategories = { facturacion: 'Facturación', documentacion: 'Documentación', general: 'General' }
+
+function TicketCard({ ticket, canReply, busy, onReply }) {
+  return <article className="work-inset grid gap-3 p-4" aria-labelledby={`consulta-${ticket.id}`}>
+    <header className="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <p className="work-kicker">Consulta · Folio {ticket.id}</p>
+        <h3 id={`consulta-${ticket.id}`} className="font-semibold">{ticket.asunto}</h3>
+        {ticket.fecha_creacion && <time className="text-sm text-silver" dateTime={ticket.fecha_creacion}>
+          {ticketTime.format(new Date(ticket.fecha_creacion))}
+        </time>}
+      </div>
+      <span className="text-sm font-semibold">{statuses[ticket.estado] ?? ticket.estado}</span>
+    </header>
+    <p className="whitespace-pre-wrap">{ticket.mensaje}</p>
+    {canReply && <p className="text-sm text-silver">
+      Prioridad <strong>{ticket.prioridad}</strong> · {ticketCategories[ticket.categoria] ?? 'General'}
+    </p>}
+    {ticket.respuesta_enviada && <section className="border-t border-line pt-3">
+      <h4 className="font-semibold">Respuesta publicada</h4>
+      {ticket.fecha_respuesta && <time className="text-sm text-silver" dateTime={ticket.fecha_respuesta}>
+        {ticketTime.format(new Date(ticket.fecha_respuesta))}
+      </time>}
+      <p className="mt-1 whitespace-pre-wrap">{ticket.respuesta_enviada}</p>
+    </section>}
+    {canReply && ticket.estado === 'en_revision' && <form className="grid gap-2 border-t border-line pt-3" onSubmit={onReply}>
+      <Input spec={['respuesta', 'Borrador interno de la respuesta', ticket.respuesta_sugerida_ia, 'textarea', 3000]} />
+      <Confirm label="Revisé la respuesta" button="Publicar en el ticket" busy={busy} name="confirmar" />
+    </form>}
+  </article>
+}
+
+function Confirm({ label, button, busy, name }) {
   return <div className="flex flex-wrap items-center gap-3">
-    <label className="flex items-center gap-2"><input type="checkbox" required />{label}</label>
+    <label className="flex items-center gap-2"><input type="checkbox" name={name} value="true" required />{label}</label>
     <button className={action} disabled={busy}>{button}</button>
   </div>
 }
