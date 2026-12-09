@@ -37,6 +37,8 @@ function CasesContent({ code, documentId }) {
     return () => controller.abort()
   }, [code, documentId, navigate])
 
+  if (!code) return <ClientPortal cases={result} message={message} />
+
   return (
     <section className="work-stack" aria-labelledby="cases-title">
       {code && <Link className="w-fit text-focus underline"
@@ -56,7 +58,7 @@ function CasesContent({ code, documentId }) {
           </Link>}
       </header>
       {message && <p className="work-card text-silver" role="status">{message}</p>}
-      {result && (documentId ? <DocumentDetail document={result} code={code} /> : code ? (
+      {result && (documentId ? <DocumentDetail document={result} code={code} /> : (
         <div className="work-split">
           <section className="work-card">
             <h2 className="work-heading">Documentos del expediente</h2>
@@ -78,7 +80,7 @@ function CasesContent({ code, documentId }) {
           </section>
           <CaseInvoices code={code} />
         </div>
-      ) : <CasesList cases={result} />)}
+      ))}
     </section>
   )
 }
@@ -159,29 +161,71 @@ function DocumentDetail({ document, code }) {
   )
 }
 
-function CasesList({ cases }) {
-  if (cases.length === 0) {
-    return <p className="mt-4 text-silver" role="status">Todavía no tenés expedientes asignados.</p>
-  }
+function ClientPortal({ cases, message }) {
+  const counts = cases && [
+    ['Expedientes', cases.length],
+    ['En trámite', cases.filter(item => /^(en tr[aá]mite|en revisi[oó]n)$/i.test(item.status)).length],
+    ['Cerrados', cases.filter(item => /^cerrado$/i.test(item.status)).length],
+  ]
+  const [status, setStatus] = useState('')
+  const available = [...new Set(cases?.map(item => item.status).filter(Boolean))]
+  const visible = status ? cases?.filter(item => item.status === status) : cases
 
-  return (
-    <section className="work-card">
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 className="work-heading">Expedientes asignados</h2>
-      <p className="text-sm text-silver">{cases.length} {cases.length === 1 ? 'expediente' : 'expedientes'}</p>
+  return <section className="work-stack client-portal" aria-labelledby="portal-title">
+    <header className="work-hero client-portal-hero">
+      <div>
+        <p className="work-kicker">Portal del cliente</p>
+        <h1 id="portal-title" className="work-title">Mis expedientes</h1>
+        <p className="client-portal-intro">Consultá el estado de tus expedientes, revisá sus documentos y seguí tus consultas.</p>
+      </div>
+      <Link className="work-primary" to="/panel/agentes/consultas">Registrar consulta <span aria-hidden="true">→</span></Link>
+    </header>
+
+    {message && <p className="work-card text-silver" role="status">{message}</p>}
+    {counts && <dl className="client-portal-metrics" aria-label="Resumen de expedientes">
+      {counts.map(([label, count]) => <div className="work-card client-portal-metric" key={label}>
+        <dt>{label}</dt>
+        <dd>{count}</dd>
+      </div>)}
+    </dl>}
+
+    <div className="client-portal-columns">
+      <section className="work-card client-portal-cases" aria-labelledby="assigned-cases">
+        <header className="client-portal-list-header">
+          <h2 id="assigned-cases" className="work-heading">Expedientes asignados</h2>
+          {available.length > 1 && <div className="client-portal-filter">
+            <label htmlFor="portal-case-status">Estado</label>
+            <select id="portal-case-status" value={status} onChange={event => setStatus(event.target.value)}>
+              <option value="">Todos</option>
+              {available.map(value => <option key={value}>{value}</option>)}
+            </select>
+          </div>}
+        </header>
+        {visible?.length === 0 && <p role="status" className="text-silver">Todavía no tenés expedientes asignados.</p>}
+        {visible?.length > 0 && <ul className="client-portal-case-list">
+          {visible.map(({ code, title, status }) => <li key={code} className="work-inset">
+            <Link to={`/panel/expedientes/${encodeURIComponent(code)}`}>
+              <div>
+                <p className="work-kicker">{code}</p>
+                <h3>{title}</h3>
+              </div>
+              <span className="client-portal-state">{status}</span>
+              <span className="client-portal-open" aria-hidden="true">→</span>
+            </Link>
+          </li>)}
+        </ul>}
+      </section>
+      <aside className="work-card client-portal-links" aria-labelledby="portal-tools">
+        <h2 id="portal-tools" className="work-heading">Recursos del portal</h2>
+        <Link className="work-inset" to="/panel/agentes/consultas">
+          <span><strong>Mis consultas</strong><small>Registrá una consulta o revisá sus respuestas.</small></span>
+          <span aria-hidden="true">→</span>
+        </Link>
+        <Link className="work-inset" to="/panel/normativa">
+          <span><strong>Normativa costarricense</strong><small>Buscá artículos y consultá las fuentes oficiales.</small></span>
+          <span aria-hidden="true">→</span>
+        </Link>
+      </aside>
     </div>
-    <ul className="mt-4 grid gap-2">
-      {cases.map(({ code, title, status }) => (
-        <li key={code}>
-          <Link to={`/panel/expedientes/${encodeURIComponent(code)}`}
-            className="work-inset grid gap-2 p-4 hover:border-focus sm:grid-cols-[1fr_auto] sm:items-center">
-            <span className="grid gap-1"><span className="work-kicker">{code}</span>
-              <span className="font-semibold">{title}</span></span>
-            <span className="text-silver">{status} <span aria-hidden="true" className="ml-2 text-focus">→</span></span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-    </section>
-  )
+  </section>
 }

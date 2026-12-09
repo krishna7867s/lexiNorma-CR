@@ -73,9 +73,9 @@ export default function AgentsPage() {
   const { roles } = useOutletContext()
   const isStaff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
   const { data: agents, error } = useRead('')
-  const { data: staffCases } = useRead(!agentId && isStaff ? 'expedientes' : null)
+  const { data: staffCases, error: staffCasesError } = useRead(!agentId && isStaff ? 'expedientes' : null)
   const [legalCase, setLegalCase] = useState('')
-  const selectedLegalCase = legalCase || staffCases?.[0]?.code || 'DEMO-001'
+  const selectedLegalCase = staffCases?.find(item => item.code === legalCase)?.code ?? staffCases?.[0]?.code
   const agent = agents?.find(item => item.id === agentId)
   return (
     <section className="rounded-xl border border-line bg-graphite p-6 sm:p-8">
@@ -86,10 +86,15 @@ export default function AgentsPage() {
         <ul className="mt-5 grid gap-3 sm:grid-cols-2">
           {isStaff && (
             <li className="grid gap-2 rounded-md border border-line bg-obsidiana p-4">
-              <Link className="font-semibold text-focus hover:underline"
+              {selectedLegalCase ? <Link className="font-semibold text-focus hover:underline"
                 to={`/panel/expedientes/${encodeURIComponent(selectedLegalCase)}/juridico`}>
                 Asistente jurídico y detector de contradicciones
-              </Link>
+              </Link> : <>
+                <p className="font-semibold">Asistente jurídico y detector de contradicciones</p>
+                <p className="text-sm text-silver" role={staffCasesError ? 'alert' : 'status'}>
+                  {staffCasesError || (staffCases ? 'No hay expedientes disponibles para consultar.' : 'Cargando expedientes…')}
+                </p>
+              </>}
               {staffCases?.length > 1 && (
                 <label className="grid gap-1 text-sm text-silver">
                   Expediente a consultar

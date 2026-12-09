@@ -63,15 +63,21 @@ export default function PanelPage() {
         </div>}
       </header>
       {profile && <nav className="work-navigation" aria-label="Navegación del panel">
-        {profile.roles.includes('Cliente') && <NavLink to="/panel" end
-          className={({ isActive }) => isActive || (caseRoute && !legalRoute) ? 'work-active' : ''}>Expedientes</NavLink>}
-        {caseRoute && <NavLink to={`/panel/expedientes/${encodeURIComponent(caseRoute.params.code)}/juridico`}
-          className={({ isActive }) => isActive ? 'work-active' : ''}>Consulta jurídica</NavLink>}
-        <NavLink to="/panel/agentes" className={({ isActive }) => isActive ? 'work-active' : ''}>Agentes</NavLink>
-        {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/expedientes"
-          className={({ isActive }) => isActive ? 'work-active' : ''}>Crear expediente</NavLink>}
-        <NavLink to="/panel/normativa" className={({ isActive }) => isActive ? 'work-active' : ''}>Normativa</NavLink>
-        <NavLink to="/panel/perfil" className={({ isActive }) => isActive ? 'work-active' : ''}>Mi perfil</NavLink>
+        <div className="work-nav-group">
+          <p className="work-nav-heading">Espacio de trabajo</p>
+          {profile.roles.includes('Cliente') && <NavLink to="/panel" end
+            className={({ isActive }) => isActive || (caseRoute && !legalRoute) ? 'work-active' : ''}>Expedientes</NavLink>}
+          {caseRoute && <NavLink to={`/panel/expedientes/${encodeURIComponent(caseRoute.params.code)}/juridico`}
+            className={({ isActive }) => isActive ? 'work-active' : ''}>Consulta jurídica</NavLink>}
+          <NavLink to="/panel/agentes" className={({ isActive }) => isActive ? 'work-active' : ''}>Agentes</NavLink>
+          {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/expedientes"
+            className={({ isActive }) => isActive ? 'work-active' : ''}>Crear expediente</NavLink>}
+          <NavLink to="/panel/normativa" className={({ isActive }) => isActive ? 'work-active' : ''}>Normativa</NavLink>
+        </div>
+        <div className="work-nav-group">
+          <p className="work-nav-heading">Cuenta</p>
+          <NavLink to="/panel/perfil" className={({ isActive }) => isActive ? 'work-active' : ''}>Mi perfil</NavLink>
+        </div>
       </nav>}
       <main className="work-main">
         {message && <p role="status" className="work-card">{message}</p>}

@@ -27,6 +27,21 @@
   border-right: 1px solid var(--work-border);
   background: var(--work-rail);
 }
+.work-nav-group {
+  display: grid;
+  gap: 4px;
+}
+.work-nav-group + .work-nav-group { margin-top: 20px; }
+.work-nav-heading {
+  padding: 0 12px 7px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--work-border);
+  color: var(--color-silver);
+  font-size: .73rem;
+  font-weight: 700;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
 .work-navigation a {
   display: flex;
   align-items: center;
@@ -154,7 +169,12 @@
     border-right: 0;
     border-top: 1px solid var(--work-border);
   }
+  .work-nav-group { display: contents; }
+  .work-nav-heading { display: none; }
   .work-navigation a {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-inline: 4px;
     justify-content: center;
     flex: 1;
     border-left: 0;
@@ -168,3 +188,112 @@
   .work-split, .work-result-grid, .work-form, .detector-passages { grid-template-columns: minmax(0, 1fr); }
 }
 
+
+/* Portal de clientes VIP oscuro (Stitch), con los datos del expediente autenticado. */
+.client-portal {
+  --portal-panel: #1c1b20;
+  --portal-inset: #141318;
+  gap: clamp(14px, 1.6vw, 24px);
+}
+.client-portal .work-card { background: var(--portal-panel); }
+.client-portal-hero {
+  position: relative;
+  min-height: 172px;
+  align-items: end;
+  background: linear-gradient(105deg, #1c1b20 54%, #2c1b24);
+}
+.client-portal-hero .work-title { margin-top: 7px; }
+.client-portal-intro {
+  max-width: 61ch;
+  margin-top: 8px;
+  color: var(--color-silver);
+  line-height: 1.5;
+}
+.client-portal-metrics, .client-portal-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: inherit;
+}
+.client-portal-metric {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.client-portal-metric dt {
+  color: var(--color-silver);
+  font-size: .82rem;
+  font-weight: 650;
+}
+.client-portal-metric dd {
+  font: 500 clamp(1.65rem, 3vw, 2.5rem)/1 var(--font-editorial);
+  font-variant-numeric: tabular-nums;
+}
+.client-portal-metric:nth-child(2) dd { color: var(--color-focus); }
+.client-portal-columns {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+}
+.client-portal-cases, .client-portal-links, .client-portal-case-list {
+  display: grid;
+  gap: 12px;
+}
+.client-portal-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.client-portal-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .85rem;
+}
+.client-portal-filter select {
+  min-height: 38px;
+  max-width: 10rem;
+  padding: 4px 8px;
+  border: 1px solid var(--work-border);
+  border-radius: 4px;
+  background: var(--portal-inset);
+}
+.client-portal-case-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 15px;
+}
+.client-portal-case-list h3 {
+  margin-top: 4px;
+  font: 500 1.28rem/1.25 var(--font-editorial);
+}
+.client-portal-state {
+  border: 1px solid #774451;
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: var(--color-focus);
+  background: #301d25;
+  font-size: .8rem;
+}
+.client-portal-open, .client-portal-links a > span:last-child { color: var(--color-focus); }
+.client-portal-case-list li:has(a:hover), .client-portal-links a:hover { border-color: var(--color-focus); }
+.client-portal-links a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 12px;
+  gap: 10px;
+}
+.client-portal-links small { display: block; margin-top: 3px; color: var(--color-silver); }
+
+@media (max-width: 760px) {
+  .client-portal-hero { min-height: 0; }
+  .client-portal-hero .work-primary { width: 100%; }
+  .client-portal-metrics { gap: 7px; }
+  .client-portal-metric { padding: 11px 8px; }
+  .client-portal-metric dt { font-size: .76rem; }
+  .client-portal-columns { grid-template-columns: minmax(0, 1fr); }
+  .client-portal-case-list a { column-gap: 8px; padding: 12px; }
+}

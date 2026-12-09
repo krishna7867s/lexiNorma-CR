@@ -33,6 +33,15 @@ Los registros editoriales están en `shared/normativa-cr.js`. Para incorporar ot
 
 En la consola de DEMO-001, probá con la fecha `2026-07-01` y la pregunta «¿Cuántos días de preaviso exige el contrato vigente? ¿Qué dice el artículo 28 del Código de Trabajo?». La respuesta contractual abre la cláusula de preaviso en Rayos X y la referencia normativa abre la ficha de la Ley 2, artículo 28. Probá «¿Qué dice la Ley 8968, artículo 5?» para consultar solo la biblioteca.
 
+## Alineación con los mockups de Stitch
+
+La referencia del portal es el export original `stitch_lexinorma_cr_legaltech_ui.zip`, con las pantallas `portal_de_clientes_vip_lexinorma_cr_modo_oscuro` y `portal_clientes_vip_lexinorma_cr_m_vil_oscuro`. El trabajo se divide en dos entregas.
+
+1. **Portal y expedientes.** La portada del cliente usa la cabecera editorial, los indicadores, la columna de expedientes y los accesos secundarios del diseño oscuro. La navegación se agrupa en la barra lateral de escritorio y pasa al pie en pantallas estrechas. Los indicadores se calculan a partir de los expedientes autorizados. El Centro de agentes solo enlaza a la consola jurídica cuando hay un expediente disponible. Corresponde a RF-04, RF-06 y RF-16.
+2. **Herramientas y operación.** Alinear consola, Rayos X, detector, administración, auditoría y conectores con sus mockups. Contrastar cada acción con los requisitos y verificar las integraciones reales en el entorno previsto para el despliegue.
+
+El diseño de referencia muestra identidad y sellos notariales ilustrativos. La aplicación muestra únicamente funciones habilitadas y estados respaldados por sus datos.
+
 ## Pruebas unitarias
 
 Desde la raíz ejecutá:
