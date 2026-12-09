@@ -4,6 +4,7 @@ import { createAiClient } from './aiClient.js'
 import { findNormativeReferences } from './normativeReferences.js'
 import { assignedCollaborator } from './caseAccess.js'
 import { historicalContractStates } from './contractValidity.js'
+import { saveContradictionDraft } from './contradictionDrafts.js'
 
 const authorizedDocuments = `e.codigo_caso = $1
     AND ($2 = 'Administrador' OR ($2 = 'Colaborador' AND ${assignedCollaborator('$3')})
@@ -31,6 +32,39 @@ const sourcePattern = /^clausula 4\. para terminar el contrato, se exige un prea
 const missing = 'Falta comprobar una cláusula autorizada y vigente que establezca un plazo de preaviso inequívoco.'
 const insufficient = 'Evidencia documental insuficiente.'
 const compact = value => value.trim().replace(/\s+/gu, ' ')
+
+function compareNoticePeriod(input, at, evidence) {
+  const result = {
+    fecha: at,
+    estado: 'pendiente_revision',
+    semaforo: 'amarillo',
+    mensaje: missing,
+  }
+  if (!evidence) return result
+
+  const pattern = /(?:\bpreaviso\s+de\s+([1-9]\d{0,2})\s+d[ií]as|(?<![\d.,+-])\b([1-9]\d{0,2})\s+d[ií]as\s+de\s+preaviso)\b/giu
+  const matches = input.split(/\.(?=\s|$)|[;!?\r\n]+/u).flatMap(sentence =>
+    [...sentence.matchAll(pattern)].map(match => ({ sentence, match })),
+  )
+  const [candidate] = matches
+  if (matches.length !== 1 ||
+      /\b(?:salvo|excepto|habiles|minimo|maximo|sujeto|sujeta)\b/u.test(normalize(input)) ||
+      /\b(?:no|entre|o|hasta|desde)\b/u.test(normalize(candidate.sentence)) ||
+      /\b\d+\s*(?:d[ií]as|semanas|meses|horas)\b/iu.test(candidate.sentence.replace(candidate.match[0], ''))) {
+    return { ...result, mensaje: 'Falta comprobar un único plazo de preaviso sin excepciones ni condiciones.' }
+  }
+
+  const proposed = Number(candidate.match[1] ?? candidate.match[2])
+  const conflict = proposed !== evidence.days
+  return {
+    ...result,
+    semaforo: conflict ? 'rojo' : 'verde',
+    pasaje_adenda: compact(candidate.match[0]),
+    dias: evidence.days,
+    mensaje: conflict ? 'El plazo propuesto contradice la cláusula vigente.' : 'Los plazos coinciden en los pasajes revisados.',
+    sugerencia: conflict ? 'Para terminar el contrato, se exige un preaviso de ' + evidence.days + ' días.' : null,
+  }
+}
 
 function evidenceResponse(data, fragments) {
   if (!Array.isArray(data?.afirmaciones) || !Array.isArray(data.sin_respaldo)) return null
@@ -173,24 +207,28 @@ export async function compareCitationValidity(db, actor, code, at, fragmentId) {
 }
 
 export async function legalOperation(db, actor, code, body, detector, aiClient = createAiClient()) {
-  await scopedCase(db, actor, code)
+  const record = await scopedCase(db, actor, code)
   const at = date(body.fecha)
   const input = field(detector ? body.adenda : body.pregunta, detector ? 4000 : 500,
     detector ? 'adenda' : 'pregunta')
-  const normalized = normalize(input)
-  const references = detector ? [] : findNormativeReferences(normalized)
-  const questions = detector ? [] : input.split('?').map(part => part.trim()).filter(Boolean)
-  const supported = detector || questions.some(part => questionPattern.test(normalize(part)))
+  if (detector) {
+    const evidence = await retrieve(db, actor, code, at)
+    return saveContradictionDraft(db, actor, record.id_expediente, compareNoticePeriod(input, at, evidence), evidence?.citation)
+  }
+
+  const references = findNormativeReferences(normalize(input))
+  const questions = input.split('?').map(part => part.trim()).filter(Boolean)
+  const supported = questions.some(part => questionPattern.test(normalize(part)))
   const evidence = supported ? await retrieve(db, actor, code, at) : null
 
   const response = {
     fecha: at,
     estado: 'evidencia_insuficiente',
-    mensaje: detector ? missing : insufficient,
-    ...(!detector && { respaldo: 'insuficiente' }),
+    mensaje: insufficient,
+    respaldo: 'insuficiente',
   }
 
-  if (evidence && !detector) {
+  if (evidence) {
     const uncovered = questions.filter(part => !questionPattern.test(normalize(part)))
     const answer = `El contrato vigente en la fecha de referencia exige ${evidence.days} días de preaviso.`
     Object.assign(response, {
@@ -205,7 +243,7 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
   } else if (!supported && references.length) {
     response.estado = 'referencia_normativa'
     response.mensaje = 'Encontré estas referencias en la biblioteca de normativa costarricense.'
-  } else if (!detector && aiClient?.isConfigured()) {
+  } else if (aiClient?.isConfigured()) {
     const fragments = await retrieveGeneralFragments(db, actor, code, at, input)
     if (fragments.length) {
       const ai = await aiClient.generateJson({
@@ -216,68 +254,6 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
       if (backed) Object.assign(response, backed, { modelo_ia: `${ai.provider}:${ai.model}` })
     }
   }
-
-  if (evidence && detector) {
-    const matches = [...normalized.matchAll(/(?:preaviso de ([1-9]\d{0,2}) dias|([1-9]\d{0,2}) dias de preaviso)\b/g)]
-    const ambiguous = /\b(?:no|salvo|excepto|habiles|minimo|maximo)\b/.test(normalized) ||
-      (normalized.match(/\d+/g)?.length ?? 0) !== 1
-    if (matches.length === 1 && !ambiguous) {
-      const proposed = Number(matches[0][1] ?? matches[0][2])
-      const conflict = proposed !== evidence.days
-      Object.assign(response, {
-        estado: 'pendiente_revision',
-        semaforo: conflict ? 'rojo' : 'verde',
-        pasaje_adenda: input,
-        dias: evidence.days,
-        mensaje: conflict ? 'El plazo propuesto contradice la cláusula vigente.' : 'Los plazos coinciden en los pasajes revisados.',
-        sugerencia: conflict ? `Para terminar el contrato, se exige un preaviso de ${evidence.days} días.` : null,
-      })
-    } else if (aiClient?.isConfigured()) {
-      const ai = await aiClient.generateJson({
-        systemPrompt: 'Compará el borrador de adenda contra la cláusula vigente. Devolvé JSON {"semaforo":"rojo|verde|amarillo","mensaje":"...","sugerencia":"...|null"}.',
-        userPrompt: JSON.stringify({ adenda: input, clausula: evidence.citation }),
-      })
-      if (ai?.data && ['rojo', 'verde', 'amarillo'].includes(ai.data.semaforo)) {
-        Object.assign(response, {
-          estado: 'pendiente_revision',
-          semaforo: ai.data.semaforo,
-          pasaje_adenda: input,
-          mensaje: String(ai.data.mensaje || 'Comparación asistida pendiente de revisión humana.'),
-          sugerencia: ai.data.sugerencia ? String(ai.data.sugerencia) : null,
-          modelo_ia: `${ai.provider}:${ai.model}`,
-        })
-      } else {
-        response.mensaje = 'Falta comprobar qué plazo único propone la adenda y si prevé excepciones o condiciones.'
-        response.semaforo = 'amarillo'
-      }
-    } else {
-      response.mensaje = 'Falta comprobar qué plazo único propone la adenda y si prevé excepciones o condiciones.'
-      response.semaforo = 'amarillo'
-    }
-  } else if (detector && !evidence && aiClient?.isConfigured()) {
-    const fragments = await retrieveGeneralFragments(db, actor, code, at, input)
-    if (fragments.length) {
-      const ai = await aiClient.generateJson({
-        systemPrompt: 'Compará la adenda propuesta contra los fragmentos del contrato vigente. Devolvé JSON {"semaforo":"rojo|verde|amarillo","citaId":"<id>","mensaje":"...","sugerencia":"...|null"}.',
-        userPrompt: JSON.stringify({ fecha: at, adenda: input, fragmentos: fragments }),
-      })
-      const cited = ai?.data && fragments.find(item => item.id === String(ai.data.citaId))
-      if (cited && ['rojo', 'verde', 'amarillo'].includes(ai.data.semaforo)) {
-        Object.assign(response, {
-          estado: 'pendiente_revision',
-          semaforo: ai.data.semaforo,
-          pasaje_adenda: input,
-          cita: cited,
-          mensaje: String(ai.data.mensaje || 'Comparación asistida pendiente de revisión humana.'),
-          sugerencia: ai.data.sugerencia ? String(ai.data.sugerencia) : null,
-          modelo_ia: `${ai.provider}:${ai.model}`,
-        })
-      }
-    }
-  }
-
-  if (detector && !response.semaforo) response.semaforo = 'amarillo'
-  if (evidence && !response.cita) response.cita = evidence.citation
 
   if (references.length) response.referencias_normativas = references
 
@@ -293,14 +269,14 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
      RETURNING id_bitacora::text AS folio`,
     [
-      detector ? 'contradicciones' : 'asistente_juridico',
+      'asistente_juridico',
       actor.userId,
       actor.role,
-      detector ? 'Comparación de plazo de preaviso' : 'Consulta contractual por vigencia',
+      'Consulta contractual por vigencia',
       ['respuesta_con_cita', 'respuesta_parcial', 'referencia_normativa'].includes(response.estado) ? 'completada' : 'pendiente',
       JSON.stringify(citedIds),
       templateVersion,
-      response.semaforo ?? null,
+      null,
     ],
   )
   return { ...response, folio: entry.folio }

@@ -13,6 +13,7 @@ export default function LegalPage() {
   const { code, fragment } = useParams()
   const [query] = useSearchParams()
   const date = query.get('fecha') ?? costaRicaDate.format(new Date())
+  const draft = query.get('borrador')
   const base = `/panel/expedientes/${encodeURIComponent(code)}/juridico`
   return <section className="work-stack">
     <header className="work-hero">
@@ -20,20 +21,32 @@ export default function LegalPage() {
         <p className="work-kicker">{code}</p>
         <h1 className="work-title">{fragment ? 'Modo Rayos X' : 'Consola jurídica'}</h1>
       </div>
-      {fragment && <Link className="work-secondary" to={`${base}?fecha=${encodeURIComponent(date)}`}>← Volver a la consulta</Link>}
+      {fragment && <Link className="work-secondary" to={`${base}?${new URLSearchParams({ fecha: date,
+        ...(draft && { borrador: draft }) })}`}>← {draft ? 'Volver al borrador' : 'Volver a la consulta'}</Link>}
     </header>
     {fragment
       ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} base={base} />
-      : <LegalForm key={JSON.stringify([code, date])} code={code} date={date} base={base} />}
+      : <LegalForm key={JSON.stringify([code, date, draft])} code={code} date={date} base={base} draft={draft} />}
   </section>
 }
 
-function LegalForm({ code, date, base }) {
+function LegalForm({ code, date, base, draft }) {
   const { roles } = useOutletContext()
   const staff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
-  const [mode, setMode] = useState('consulta')
+  const [mode, setMode] = useState(draft && staff ? 'contradicciones' : 'consulta')
   const [state, setState] = useState({})
   const detector = mode === 'contradicciones'
+
+  useEffect(() => {
+    if (!draft || !detector) return
+    const controller = new AbortController()
+    setState({ pending: true })
+    apiRequest(`juridico/${encodeURIComponent(code)}/contradicciones/${encodeURIComponent(draft)}`,
+      { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setState({ result }) })
+      .catch(error => { if (!controller.signal.aborted) setState({ error: error.message }) })
+    return () => controller.abort()
+  }, [code, draft, detector])
 
   async function submit(event) {
     event.preventDefault()
@@ -82,6 +95,7 @@ function LegalForm({ code, date, base }) {
     </section>
     {roles.some(role => role === 'Administrador' || role === 'Colaborador') && <ContractUpload code={code} />}
     {result && (detector ? <DetectorResult result={result} base={base} /> : <ContractAnswer result={result} base={base} />)}
+    {detector && <ContradictionDrafts code={code} base={base} currentFolio={result?.folio} />}
     {result?.referencias_normativas?.length > 0 && <section className="work-card work-stack" aria-labelledby="normative-sources">
       <h2 id="normative-sources" className="work-heading">Referencias normativas</h2>
       <p className="text-silver">Verificá en cada ficha la edición consultada y la vigencia de la norma.</p>
@@ -138,9 +152,34 @@ function ContractAnswer({ result, base }) {
 }
 
 const findings = {
-  rojo: 'Contradicción detectada',
-  verde: 'Los plazos coinciden',
-  amarillo: 'Comparación inconclusa',
+  rojo: 'Rojo · Contradicción detectada',
+  verde: 'Verde · Los plazos coinciden',
+  amarillo: 'Amarillo · Comparación inconclusa',
+}
+
+const draftLink = (base, draft) => `${base}?${new URLSearchParams({ fecha: draft.fecha, borrador: draft.folio })}`
+
+function ContradictionDrafts({ code, base, currentFolio }) {
+  const [state, setState] = useState({})
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest(`juridico/${encodeURIComponent(code)}/contradicciones`, { signal: controller.signal })
+      .then(items => { if (!controller.signal.aborted) setState({ items }) })
+      .catch(error => { if (!controller.signal.aborted) setState({ error: error.message }) })
+    return () => controller.abort()
+  }, [code, currentFolio])
+
+  return <section className="work-card work-stack" aria-labelledby="saved-contradictions">
+    <h2 id="saved-contradictions" className="work-heading">Borradores recientes</h2>
+    {state.error && <p role="alert">{state.error}</p>}
+    {state.items?.length === 0 && <p className="text-silver">Todavía no hay borradores disponibles.</p>}
+    {state.items?.length > 0 && <ul className="grid gap-2">
+      {state.items.map(item => <li key={item.folio} className="work-inset flex flex-wrap items-center justify-between gap-2 p-3">
+        <span>{findings[item.semaforo]} · {item.fecha}</span>
+        <Link className="work-secondary" to={draftLink(base, item)}>Abrir folio {item.folio}</Link>
+      </li>)}
+    </ul>}
+  </section>
 }
 
 function DetectorResult({ result, base }) {
@@ -148,7 +187,7 @@ function DetectorResult({ result, base }) {
   return <article className="work-card work-answer work-stack detector-result" aria-labelledby="detector-finding">
     <header className="detector-summary">
       <div className="grid gap-2">
-        <h2 id="detector-finding" className="work-heading" role="status">{findings[result.semaforo]}</h2>
+        <h2 id="detector-finding" className="work-heading" data-finding={result.semaforo} role="status">{findings[result.semaforo]}</h2>
         <p>{result.mensaje}</p>
       </div>
       {result.estado === 'pendiente_revision' &&
@@ -165,7 +204,7 @@ function DetectorResult({ result, base }) {
         <p className="font-semibold">{cita.documento}</p>
         <p className="text-sm text-silver">Versión {cita.version} · Cláusula {cita.clausula}</p>
       </div>
-      <Link className="work-secondary" to={`${base}/citas/${cita.id}?fecha=${result.fecha}`}>Abrir en Rayos X →</Link>
+      <Link className="work-secondary" to={`${base}/citas/${cita.id}?${new URLSearchParams({ fecha: result.fecha, borrador: result.folio })}`}>Abrir en Rayos X →</Link>
     </div>}
     {result.sugerencia && <div className="work-source">
       <Quote title="Redacción sugerida" text={result.sugerencia} />

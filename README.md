@@ -23,7 +23,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `016_ciclo_vigencia_contratos.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `017_borradores_contradicciones.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Biblioteca de normativa costarricense
 
@@ -207,6 +207,14 @@ La consulta abre con la fecha actual de Costa Rica. Cambiá **Fecha de referenci
 ### Respuestas con respaldo parcial (RF-08, HU-08)
 
 La consulta contractual devuelve el nivel de `respaldo`, las `afirmaciones` con cita y extracto, y los puntos `sin_respaldo` cuando solo puede responder una parte. Conserva `cita` como acceso al primer fragmento. Para respuestas asistidas, Express acepta únicamente identificadores de fragmentos recuperados para ese rol, expediente y fecha, y comprueba que el extracto exista en la fuente. Cada cita se puede abrir en Rayos X. Sin evidencia documental, la respuesta contractual muestra «Evidencia documental insuficiente».
+
+### Borradores del detector de contradicciones (RF-09, HU-09)
+
+Aplicá [017_borradores_contradicciones.sql](backend/db/017_borradores_contradicciones.sql) después de la migración 016. Abrí DEMO-001 como Administrador o Colaborador asignado y elegí **Detector de contradicciones**. Con referencia `2026-07-01`, probá `La adenda propone un preaviso de 10 días.` El resultado rojo muestra el plazo propuesto, la cláusula fuente y una redacción sugerida. Con 30 días da verde. Si hay condiciones, plazos ambiguos o falta una fuente inequívoca, da amarillo.
+
+Express compara el preaviso localmente. Guarda el fragmento mínimo del plazo, el resultado y la referencia a la fuente como borrador privado pendiente de revisión. El borrador completo, los nombres y las identificaciones del texto ingresado quedan fuera del registro y de las llamadas a proveedores. Desde **Borradores recientes**, el Administrador puede abrir los borradores del expediente y el Colaborador puede abrir los propios mientras siga asignado. Si la cláusula deja de estar autorizada, el borrador se abre sin cita ni sugerencia. El Auditor queda pendiente de una política de acceso por expediente.
+
+`POST /api/juridico/:code/contradicciones` recibe `adenda` y `fecha` y devuelve el borrador con folio. `GET /api/juridico/:code/contradicciones` lista hasta 20 borradores autorizados y `GET /api/juridico/:code/contradicciones/:folio` reabre uno. Un rol sin permiso recibe `403` y un expediente o folio fuera del alcance devuelve `404`.
 
 ## Arrancar y probar
 

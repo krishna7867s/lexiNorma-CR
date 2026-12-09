@@ -24,6 +24,8 @@
     --accent-line: #925160;
     --highlight-background: #522538;
     --highlight-text: #fff3f5;
+    --finding-green: #8ee1ba;
+    --finding-amber: #f2c587;
   }
 
   html[data-theme='light'] {
@@ -41,6 +43,8 @@
     --accent-line: #a46270;
     --highlight-background: #f3d5db;
     --highlight-text: #651526;
+    --finding-green: #146045;
+    --finding-amber: #795005;
   }
 
   body {

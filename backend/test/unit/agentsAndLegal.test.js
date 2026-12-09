@@ -99,22 +99,39 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
   assert.equal(notFoundCitation, undefined)
 })
 
-test('legalOperation detecta contradicciones deterministas y asistidas por IA', async () => {
+test('El detector compara plazos localmente y guarda solo el pasaje mínimo', async () => {
+  const logged = []
   const mockDb = {
-    async query(sql) {
+    async query(sql, params) {
       if (sql.includes('FROM public.expedientes')) return { rows: [{ id_expediente: 1, id_cliente: 10 }] }
       if (sql.includes("numero_seccion = '4'")) return { rows: [clause4] }
-      if (sql.includes('INSERT INTO public.bitacoras_agentes')) return { rows: [{ folio: '101' }] }
+      if (sql.includes('INSERT INTO public.bitacoras_agentes')) {
+        logged.push(params)
+        return { rows: [{ folio: '101' }] }
+      }
       return { rows: [] }
     },
   }
   const staff = { userId: '2', role: 'Colaborador' }
+  const ai = { isConfigured: () => true, generateJson() { assert.fail('El detector no debe invocar IA externa.') } }
   const conflict = await legalOperation(mockDb, staff, 'DEMO-001', {
-    adenda: 'La adenda propone un preaviso de 10 días.',
+    adenda: 'María Apellido, cédula 1-2345-6789, propone un preaviso de 10 días.',
     fecha: '2026-07-01',
-  }, true, { isConfigured: () => false })
+  }, true, ai)
   assert.equal(conflict.semaforo, 'rojo')
   assert.equal(conflict.estado, 'pendiente_revision')
+  assert.equal(conflict.pasaje_adenda, 'preaviso de 10 días')
+  assert.equal(conflict.cita.id, clause4.id)
+  assert.doesNotMatch(JSON.stringify(logged), /María|Apellido|1-2345-6789/)
+  const agrees = await legalOperation(mockDb, staff, 'DEMO-001', {
+    adenda: 'La adenda exige 30 días de preaviso.', fecha: '2026-07-01',
+  }, true, ai)
+  assert.equal(agrees.semaforo, 'verde')
+  const conditional = await legalOperation(mockDb, staff, 'DEMO-001', {
+    adenda: 'La adenda propone un preaviso de 30 días salvo acuerdo escrito.', fecha: '2026-07-01',
+  }, true, ai)
+  assert.equal(conditional.semaforo, 'amarillo')
+  assert.equal(conditional.sugerencia, undefined)
 })
 
 test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simuladas', async () => {

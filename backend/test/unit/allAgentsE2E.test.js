@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones']) {
     await loadSql(name)
   }
 
@@ -146,6 +146,12 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   })
   assert.equal(r2.status, 200)
   assert.equal(r2.json().semaforo, 'rojo')
+  const draftsPath = 'juridico/DEMO-001/contradicciones'
+  const draftPath = `${draftsPath}/${r2.json().folio}`
+  assert.equal((await call(draftsPath, { cookie: colab })).json()[0].folio, r2.json().folio)
+  assert.deepEqual((await call(draftPath, { cookie: admin })).json().cita.id, r2.json().cita.id)
+  assert.equal((await call(draftPath, { cookie: maria })).status, 403)
+  assert.equal((await call(draftPath.replace('DEMO-001', 'DEMO-002'), { cookie: colab })).status, 404)
 
   const r3 = await call('agentes/facturas', {
     method: 'POST', cookie: colab,
@@ -280,6 +286,15 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     { id_actor: cuentaActual, accion: 'retiro_rol', antes: withAuditor, despues: original },
     { id_actor: cuentaActual, accion: 'desactivacion_usuario', antes: original, despues: { ...original, estado: 'inactivo' } },
   ])
+  await db.query(
+    `UPDATE public.documentos SET estado_vigencia = 'retirada', estado_indexacion = 'retirado'
+     WHERE id_documento = (SELECT id_documento FROM public.fragmentos_rag WHERE id_fragmento = $1)`,
+    [r2.json().cita.id],
+  )
+  const unavailableSource = (await call(draftPath, { cookie: colab })).json()
+  assert.equal(unavailableSource.semaforo, 'amarillo')
+  assert.equal(unavailableSource.cita, undefined)
+  assert.equal(unavailableSource.sugerencia, undefined)
   await db.exec(`DELETE FROM public.usuario_roles ur USING public.usuarios u, public.roles r
     WHERE ur.id_usuario = u.id_usuario AND ur.id_rol = r.id_rol
       AND u.correo = 'admin5@lexinorma.example' AND r.nombre = 'Administrador'`)

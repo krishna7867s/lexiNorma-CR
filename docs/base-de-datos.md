@@ -19,6 +19,7 @@ El esquema está normalizado en tercera forma normal (3FN) y se ejecuta íntegra
 15. `014_colaboradores_expediente.sql`
 16. `015_formatos_contrato.sql`
 17. `016_ciclo_vigencia_contratos.sql`
+18. `017_borradores_contradicciones.sql`
 
 ## Diagrama Entidad-Relación
 
@@ -59,6 +60,7 @@ erDiagram
 | `public.expedientes` | Casos jurídicos con código único, cliente propietario y abogado responsable. | `id_expediente` | FK `id_cliente`, `id_abogado_responsable` -> `usuarios` |
 | `lexinorma_private.expediente_colaboradores` | Asignaciones adicionales de Colaboradores. El responsable se registra en el expediente. | `id_expediente`, `id_usuario` | FK a `expedientes` y `usuarios` |
 | `lexinorma_private.contratos_pdf` | Original privado de cada versión cargada como PDF, DOCX o TXT, con formato y huella SHA-256. | `id_documento` | FK a `documentos` |
+| `lexinorma_private.borradores_contradicciones` | Comparación de preaviso pendiente de revisión, con resultado mínimo, fecha de referencia y fuente. | `id_bitacora` | FK a `bitacoras_agentes`, `expedientes` y `fragmentos_rag` |
 | `public.documentos` | Versiones documentales por expediente con vigencia (`fecha_vigencia_inicio/fin`) y `nivel_acceso`. | `id_documento` | FK `id_expediente` -> `expedientes`, `subido_por` -> `usuarios` |
 | `public.fragmentos_rag` | Secciones textuales indexables para recuperación contractual y citas en Modo Rayos X. | `id_fragmento` | FK `id_documento` -> `documentos` |
 | `public.proveedores_clientes_hacienda` | Catálogo de emisores/contribuyentes consultados en Hacienda. | `id_entidad` | Referenciada por `facturas` |
