@@ -204,6 +204,10 @@ La consulta abre con la fecha actual de Costa Rica. Cambiá **Fecha de referenci
 
 `GET /api/juridico/:code/citas/:fragment/vigencia-actual?fecha=AAAA-MM-DD` valida el acceso a la cita en la fecha suministrada y vuelve a filtrar la versión actual por expediente, rol y nivel de acceso. Devuelve la fecha de Costa Rica, `estado`, `solape`, `documentoVigente` y `citaVigente`. Una cita fuera del alcance o de la fecha solicitada devuelve `404`. El Administrador, el Colaborador asignado y el Cliente propietario conservan su alcance actual. Queda pendiente definir cómo se autoriza al Auditor a consultar expedientes específicos.
 
+### Respuestas con respaldo parcial (RF-08, HU-08)
+
+La consulta contractual devuelve el nivel de `respaldo`, las `afirmaciones` con cita y extracto, y los puntos `sin_respaldo` cuando solo puede responder una parte. Conserva `cita` como acceso al primer fragmento. Para respuestas asistidas, Express acepta únicamente identificadores de fragmentos recuperados para ese rol, expediente y fecha, y comprueba que el extracto exista en la fuente. Cada cita se puede abrir en Rayos X. Sin evidencia documental, la respuesta contractual muestra «Evidencia documental insuficiente».
+
 ## Arrancar y probar
 
 En terminales separadas, desde la raíz:

@@ -28,7 +28,7 @@ test('Bloque 4 · vigencia, cita exacta, abstención y alcance en Supabase', asy
 
   const unknown = await ask({ ...current, pregunta: '¿Cuál es la penalidad por terminación anticipada?' })
   assert.equal(unknown.estado, 'evidencia_insuficiente')
-  assert.match(unknown.mensaje, /Falta comprobar/)
+  assert.equal(unknown.mensaje, 'Evidencia documental insuficiente.')
   assert.equal(unknown.cita, undefined)
   const beforeValidity = await ask({ ...current, fecha: '2025-12-31' })
   assert.equal(beforeValidity.estado, 'evidencia_insuficiente')

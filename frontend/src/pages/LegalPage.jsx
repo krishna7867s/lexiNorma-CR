@@ -81,23 +81,7 @@ function LegalForm({ code, date, base }) {
     {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
     </section>
     {roles.some(role => role === 'Administrador' || role === 'Colaborador') && <ContractUpload code={code} />}
-    {result && (detector ? <DetectorResult result={result} base={base} /> : <div className={result.cita ? 'work-result-grid' : 'work-stack'}>
-      <article className="work-card work-answer grid gap-3">
-      <p className="work-kicker">{result.estado === 'referencia_normativa' ? 'Consulta normativa' : 'Respuesta contractual'}</p>
-      <h2 className="work-heading" role="status">{result.mensaje}</h2>
-      <p className="text-silver">{result.estado !== 'referencia_normativa' && `Fecha de referencia ${result.fecha} · `}Folio {result.folio}</p>
-      </article>
-      {result.cita && <aside className="work-card work-stack">
-        <h2 className="work-heading">Modo Rayos X</h2>
-        <div className="work-source">
-          <p className="work-kicker">Cláusula {result.cita.clausula} · Versión {result.cita.version}</p>
-          <p className="mt-1 font-semibold">{result.cita.documento}</p>
-        </div>
-        <Link className="work-primary" to={`${base}/citas/${result.cita.id}?fecha=${result.fecha}`}>
-          Abrir cita <span aria-hidden="true">→</span>
-        </Link>
-      </aside>}
-    </div>)}
+    {result && (detector ? <DetectorResult result={result} base={base} /> : <ContractAnswer result={result} base={base} />)}
     {result?.referencias_normativas?.length > 0 && <section className="work-card work-stack" aria-labelledby="normative-sources">
       <h2 id="normative-sources" className="work-heading">Referencias normativas</h2>
       <p className="text-silver">Verificá en cada ficha la edición consultada y la vigencia de la norma.</p>
@@ -112,6 +96,44 @@ function LegalForm({ code, date, base }) {
         </li>)}
       </ul>
     </section>}
+  </div>
+}
+
+function ContractAnswer({ result, base }) {
+  const assertions = result.afirmaciones ?? []
+  const sources = [...new Map(assertions.map(({ cita }) => [cita.id, cita])).values()]
+  return <div className={sources.length ? 'work-result-grid' : 'work-stack'}>
+    <article className="work-card work-answer work-stack">
+      <p className="work-kicker">{result.estado === 'referencia_normativa' ? 'Consulta normativa' : 'Respuesta contractual'}</p>
+      <h2 className="work-heading" role="status">{result.mensaje}</h2>
+      {assertions.length > 0 && <ul className="work-stack">
+        {assertions.map((claim, index) => <li className="work-inset p-4" key={index}>
+          {claim.texto !== result.mensaje && <p className="mb-2">{claim.texto}</p>}
+          <Quote title="Pasaje de respaldo" text={claim.extracto} />
+          <Link className="mt-2 inline-block text-focus underline"
+            to={`${base}/citas/${claim.cita.id}?fecha=${result.fecha}`}>
+            Cláusula {claim.cita.clausula} · Versión {claim.cita.version}
+          </Link>
+        </li>)}
+      </ul>}
+      {result.sin_respaldo?.length > 0 && <section aria-labelledby="unsupported-evidence">
+        <h3 id="unsupported-evidence" className="font-semibold text-focus">Puntos sin respaldo documental</h3>
+        <ul className="mt-2 list-disc pl-5 text-silver">
+          {result.sin_respaldo.map((item, index) => <li key={index}>{item}</li>)}
+        </ul>
+      </section>}
+      <p className="text-sm text-silver">{result.estado !== 'referencia_normativa' && `Fecha de referencia ${result.fecha} · `}Folio {result.folio}</p>
+    </article>
+    {sources.length > 0 && <aside className="work-card work-stack">
+      <h2 className="work-heading">Modo Rayos X</h2>
+      <ul className="grid gap-3">
+        {sources.map(citation => <li key={citation.id} className="work-source grid gap-2">
+          <p className="work-kicker">Cláusula {citation.clausula} · Versión {citation.version}</p>
+          <p className="font-semibold">{citation.documento}</p>
+          <Link className="work-secondary w-fit" to={`${base}/citas/${citation.id}?fecha=${result.fecha}`}>Abrir cita <span aria-hidden="true">→</span></Link>
+        </li>)}
+      </ul>
+    </aside>}
   </div>
 }
 

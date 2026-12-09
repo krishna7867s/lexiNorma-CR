@@ -46,7 +46,10 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
   const mockAi = {
     isConfigured: () => true,
     async generateJson() {
-      return { provider: 'gemini', model: 'gemini-2.5-flash', data: { suficiente: true, citaId: '12', mensaje: 'El contrato exige 30 días.' } }
+      return { provider: 'gemini', model: 'gemini-2.5-flash', data: {
+        afirmaciones: [{ texto: 'El contrato exige 30 días.', citaId: '12', extracto: 'se exige un preaviso de 30 días.' }],
+        sin_respaldo: [],
+      } }
     },
   }
   const openRag = await legalOperation(mockDb, actor, 'DEMO-001', {
@@ -56,6 +59,27 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
   assert.equal(openRag.estado, 'respuesta_con_cita')
   assert.equal(openRag.cita.id, '12')
   assert.equal(openRag.modelo_ia, 'gemini:gemini-2.5-flash')
+  assert.equal(openRag.afirmaciones[0].extracto, 'se exige un preaviso de 30 días.')
+
+  const maskedOrInvented = await legalOperation(mockDb, actor, 'DEMO-001', {
+    pregunta: '¿Cómo se termina el contrato y qué penalidad aplica?',
+    fecha: '2026-07-01',
+  }, false, {
+    isConfigured: () => true,
+    async generateJson() {
+      const original = await mockAi.generateJson()
+      original.data.afirmaciones.push(
+        { texto: 'Se paga una multa.', citaId: '12', extracto: 'El pago de una multa es obligatorio.' },
+        { texto: 'Se requieren dos avisos.', citaId: '99', extracto: 'se exige un preaviso de 30 días.' },
+      )
+      original.data.sin_respaldo = ['Penalidad por terminación.']
+      return original
+    },
+  })
+  assert.equal(maskedOrInvented.estado, 'respuesta_parcial')
+  assert.equal(maskedOrInvented.respaldo, 'parcial')
+  assert.deepEqual(maskedOrInvented.afirmaciones.map(item => item.cita.id), ['12'])
+  assert.ok(maskedOrInvented.sin_respaldo.includes('Penalidad por terminación.'))
 
   const emptyDb = {
     async query(sql) {
@@ -69,6 +93,7 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
     fecha: '2026-07-01',
   }, false, mockAi)
   assert.equal(abstained.estado, 'evidencia_insuficiente')
+  assert.equal(abstained.mensaje, 'Evidencia documental insuficiente.')
 
   const notFoundCitation = await openCitation(emptyDb, actor, 'DEMO-001', '2026-07-01', '12')
   assert.equal(notFoundCitation, undefined)

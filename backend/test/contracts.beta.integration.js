@@ -188,7 +188,11 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal(mixedResponse.status, 200)
   const mixed = await mixedResponse.json()
   assert.equal(mixed.dias, 45)
+  assert.equal(mixed.estado, 'respuesta_parcial')
+  assert.equal(mixed.respaldo, 'parcial')
+  assert.match(mixed.sin_respaldo[0], /artículo 28/)
   assert.equal(mixed.cita.version, 3)
+  assert.equal(mixed.afirmaciones[0].cita.id, mixed.cita.id)
   assert.deepEqual(mixed.referencias_normativas.map(reference => reference.id), ['2-28'])
   assert.equal((await request('/juridico/DEMO-001/consulta', { ...mixedRequest, cookie: diego })).status, 404)
 
