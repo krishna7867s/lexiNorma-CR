@@ -57,7 +57,7 @@ const forms = {
   ],
 }
 const labels = {
-  facturas: 'Procesar factura ficticia', conversion: 'Calcular conversión', consultas: 'Registrar consulta',
+  facturas: 'Guardar factura para revisión', conversion: 'Calcular conversión', consultas: 'Registrar consulta',
   reportes: 'Generar reporte', privacidad: 'Revisar formulario', comunicados: 'Crear borrador',
 }
 const post = (path, body) => apiRequest(`agentes/${path}`, {
@@ -186,16 +186,18 @@ function AgentForm({ agent, roles }) {
     try {
       if (file.name.toLowerCase().endsWith('.json')) {
         if (!file.size || file.size > 8192) throw new Error('Elegí un JSON de hasta 8 KB con los campos de la factura de ejemplo.')
+        const text = await file.text()
         let fields
         try {
-          fields = JSON.parse(await file.text())
+          fields = JSON.parse(text)
         } catch {
           throw new Error('El archivo JSON no se pudo leer.')
         }
         if (!fields || !forms.facturas.every(([key]) => typeof fields[key] === 'string')) {
           throw new Error('El JSON debe incluir los campos de la factura de ejemplo.')
         }
-        setInvoice(previous => ({ fields, revision: previous.revision + 1 }))
+        setInvoice(previous => ({ fields, source: { name: file.name, text },
+          revision: previous.revision + 1 }))
         setResult(undefined)
         setStatus({ message: 'Campos importados del JSON. Revisalos antes de guardar la factura.' })
         return
@@ -208,7 +210,10 @@ function AgentForm({ agent, roles }) {
       const { campos, avisos } = await apiRequest(`agentes/facturas/${encodeURIComponent(code)}/extraer`, {
         method: 'POST', headers: { 'Content-Type': type }, body: file,
       })
-      setInvoice(previous => ({ fields: campos, revision: previous.revision + 1 }))
+      const source = type === 'application/xml'
+        ? { name: file.name, text: await file.slice(0, 128 * 1024).text(), partial: file.size > 128 * 1024 }
+        : { name: file.name, media: file.slice(0, file.size, type) }
+      setInvoice(previous => ({ fields: campos, source, revision: previous.revision + 1 }))
       setResult(undefined)
       setStatus({ message: 'Revisá los campos extraídos contra la factura original antes de guardar.', warnings: avisos })
     } catch (error) {
@@ -227,7 +232,7 @@ function AgentForm({ agent, roles }) {
     setResult(undefined)
     try {
       const response = await post(path, { ...values, ...extra,
-        ...(['consultas/responder', 'comunicados/guardar'].includes(path) && { confirmar: confirmar === 'true' }),
+        ...(['facturas/confirmar', 'consultas/responder', 'comunicados/guardar'].includes(path) && { confirmar: confirmar === 'true' }),
         ...(path === 'reportes' && { indicadores: indicators }),
         ...(withCase && { expediente: code }),
       })
@@ -269,6 +274,7 @@ function AgentForm({ agent, roles }) {
       Expediente
       <select className={control} disabled={status.busy} value={code} onChange={event => {
         setSelection(event.target.value)
+        if (agent === 'facturas') setInvoice(previous => ({ fields: sampleInvoice, revision: previous.revision + 1 }))
         setResult(undefined)
         setStatus({ busy: false })
       }}>
@@ -286,7 +292,9 @@ function AgentForm({ agent, roles }) {
         <input type="file" accept=".xml,.pdf,.jpg,.jpeg,.png,.json" className={control} onChange={readInvoiceFile} disabled={status.busy} />
       </label>
     </div>}
-    {(!withCase || code) && <form className="grid gap-3" onSubmit={event => submit(event, agent)}>
+    <div className={invoice.source ? 'grid items-start gap-4 lg:grid-cols-2' : undefined}>
+    {agent === 'facturas' && invoice.source && <InvoiceSource key={invoice.revision} source={invoice.source} />}
+    {(!withCase || code) && <form className="grid min-w-0 gap-3" onSubmit={event => submit(event, agent)}>
       {agent === 'privacidad' && <p className="text-silver">Para probar la revisión, usá nombres ficticios o valores enmascarados.</p>}
       {forms[agent].map(spec => agent === 'facturas'
         ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]], spec[3]]} />
@@ -299,6 +307,7 @@ function AgentForm({ agent, roles }) {
       </fieldset>}
       <button className={action} disabled={status.busy}>{labels[agent]}</button>
     </form>}
+    </div>
     {status.error && <p role="alert" className="text-focus">{status.error}</p>}
     {status.warnings?.length > 0 && <ul aria-label="Avisos de importación" className="list-disc pl-5 text-focus">
       {status.warnings.map(warning => <li key={warning}>{warning}</li>)}
@@ -317,11 +326,34 @@ function AgentForm({ agent, roles }) {
     {agent === 'facturas' && items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
       <Result data={item} />
       {agent === 'facturas' && item.estado === 'borrador' && roles.includes('Colaborador') &&
-        <form onSubmit={event => submit(event, 'facturas/confirmar', { id: item.id, confirmar: true })}>
-          <Confirm label="Revisé los importes" button="Confirmar factura" busy={status.busy} />
+        <form onSubmit={event => submit(event, 'facturas/confirmar', { id: item.id })}>
+          <Confirm name="confirmar" label="Revisé los importes" button="Confirmar factura" busy={status.busy} />
         </form>}
     </article>)}
   </div>
+}
+
+function InvoiceSource({ source }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!source.media) return
+    const objectUrl = URL.createObjectURL(source.media)
+    setUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [source.media])
+  return <section className="work-inset grid min-w-0 gap-2 p-4">
+    <h3 className="font-semibold">Comprobante original</h3>
+    <p className="break-words text-sm text-silver">{source.name}</p>
+    {source.text !== undefined && <pre tabIndex={0} aria-label="Contenido del comprobante"
+      className="max-h-96 overflow-auto whitespace-pre-wrap break-all text-sm">{source.text}</pre>}
+    {source.partial && <p className="text-sm text-silver">Vista parcial del XML.</p>}
+    {url && (source.media.type === 'application/pdf'
+      ? <>
+        <a className="text-focus underline" href={url} target="_blank" rel="noopener noreferrer">Abrir PDF en otra pestaña</a>
+        <iframe className="h-96 w-full rounded-md" src={url} title="Vista previa del comprobante PDF" />
+      </>
+      : <img className="max-h-96 w-full object-contain" src={url} alt="Imagen del comprobante original" />)}
+  </section>
 }
 
 const ticketTime = new Intl.DateTimeFormat('es-CR', {

@@ -35,6 +35,10 @@ Elegí **Guardar** para seguir editando más adelante. Para **Aprobar** o **Desc
 
 Abrí **Agentes** y elegí un expediente para las herramientas jurídicas. Como Cliente podés abrir el **Asistente jurídico** de tus expedientes. Como Colaborador podés usar el **Asistente jurídico** y abrir directamente el formulario del **Detector de contradicciones** para los expedientes asignados. El Administrador tiene ambas herramientas. Las demás tarjetas se muestran según el catálogo autorizado por Express.
 
+## Revisión visual de facturas (RF-17, HU-17)
+
+En **Agentes → Lector de facturas**, elegí el expediente e importá un comprobante. Compará el original con los campos editables antes de guardar. En pantallas estrechas, el comprobante aparece encima del formulario. La vista previa es temporal y el historial conserva los campos registrados. Para confirmar un borrador como Colaborador, marcá **Revisé los importes**.
+
 ## Biblioteca de normativa costarricense
 
 En el panel, abrí **Normativa**. Buscá por número de ley, artículo o tema y seleccioná **Abrir en Rayos X**. La selección incluye 14 artículos de la Ley 4179, el Código de Trabajo y la Ley 8968. Cada ficha identifica la edición o el pronunciamiento consultado, indica la fecha de revisión y enlaza a SINALEVI. Las fichas distinguen el resumen editorial del fragmento textual cuando hay uno.
