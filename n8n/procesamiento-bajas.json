@@ -15,7 +15,7 @@
         "httpMethod": "POST",
         "path": "lexinorma-5-bajas",
         "authentication": "headerAuth",
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "options": {}
       }
     },
@@ -37,7 +37,32 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.body }}",
         "options": {
-          "timeout": 20000
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "93a5ff20-0328-42fb-8bc8-398addf468e7",
+      "name": "Responder al remitente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        560,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.statusCode ? $json.body : { error: { message: 'LexiNorma no está disponible.' } } }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 502 }}"
         }
       }
     }
@@ -48,6 +73,17 @@
         [
           {
             "node": "Consultar Express",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Express": {
+      "main": [
+        [
+          {
+            "node": "Responder al remitente",
             "type": "main",
             "index": 0
           }

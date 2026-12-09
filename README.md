@@ -185,7 +185,7 @@ El Colaborador usa solo expedientes asignados en los agentes. El Administrador t
 
 ### Importar n8n y ensayar reintentos
 
-Importá los tres JSON con **Import from File**. Cada nodo **Consultar Express** usa una credencial genérica **Header Auth** con nombre `Authorization` y valor `Bearer <token del flujo>`. Si n8n está en otro host o contenedor, ajustá la URL con el host de Express alcanzable por n8n. Para los dos nodos **Recibir evento**, elegí una credencial **Header Auth** de entrada independiente, por ejemplo `X-LexiNorma-Demo` con otro secreto. Usá la URL de prueba que muestra n8n al seleccionar **Listen for test event**. Los JSON se importan inactivos.
+Importá los tres JSON con **Import from File**. Cada nodo **Consultar Express** usa una credencial genérica **Header Auth** con nombre `Authorization` y valor `Bearer <token del flujo>`. Si n8n está en otro host o contenedor, ajustá la URL con el host de Express alcanzable por n8n. Para los dos nodos **Recibir evento**, elegí una credencial **Header Auth** de entrada independiente, por ejemplo `X-LexiNorma-Demo` con otro secreto. Usá la URL de prueba que muestra n8n al seleccionar **Listen for test event**. Los JSON se importan inactivos. Los webhooks de facturas y bajas devuelven el estado HTTP y el cuerpo JSON de Express. Si Express no responde, devuelven `502` con un mensaje general.
 
 | Flujo | Demo |
 | --- | --- |

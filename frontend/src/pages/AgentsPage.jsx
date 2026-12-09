@@ -187,7 +187,16 @@ function AgentForm({ agent, roles }) {
       const response = await post(path, { ...values, ...extra, ...(withCase ? { expediente: code } : {}) })
       if (['conversion', 'reportes', 'privacidad'].includes(agent) || response?.analisis_ia) setResult(response)
       setRevision(value => value + 1)
-      setStatus({ busy: false, message: 'Operación completada.' })
+      let message = 'Operación completada.'
+      if (path === 'facturas') {
+        message = response.estado === 'pendiente_revision'
+          ? 'Factura guardada para revisión. Consultá la validación tributaria y, si es en dólares, la tasa en el registro.'
+          : 'Factura guardada como borrador. Podés confirmar el registro después de revisar los importes.'
+      }
+      if (path === 'facturas/confirmar') message = 'Factura confirmada en LexiNorma.'
+      if (path === 'consultas') message = 'Consulta registrada. El personal puede revisar y publicar la respuesta.'
+      if (path === 'consultas/responder') message = 'Respuesta publicada en el ticket.'
+      setStatus({ message })
     } catch (error) {
       setStatus({ busy: false, error: error.message })
     }
