@@ -243,45 +243,4 @@ export { report } from './reportMetrics.js'
 
 export { privacy } from './privacyReview.js'
 
-export async function announcement(db, actor, body, aiClient = createAiClient()) {
-  const topic = field(body.tema, 160, 'tema')
-  const audience = field(body.audiencia, 120, 'audiencia')
-  let text = `${topic}\n\nPara ${audience}:\n\nLes informamos sobre ${topic}. El equipo compartirá los detalles y plazos por los canales habituales.\n\nLexiNorma CR`
-
-  if (aiClient?.isConfigured()) {
-    const ai = await aiClient.generateText({
-      systemPrompt: 'Redactá un borrador de comunicado institucional claro y profesional en español de Costa Rica para revisión humana. Firmá como LexiNorma CR.',
-      userPrompt: JSON.stringify({ tema: topic, audiencia: audience }),
-    })
-    if (ai?.text) text = ai.text.slice(0, 5000)
-  }
-
-  const { rows: [draft] } = await db.query(
-    `INSERT INTO public.comunicados (autor, texto) VALUES ($1, $2)
-     RETURNING id_comunicado::text AS id, texto, estado`,
-    [actor.userId, text],
-  )
-  return draft
-}
-
-export async function saveAnnouncement(db, actor, body) {
-  const approved = body.confirmar === true
-  const { rows: [draft] } = await db.query(
-    `UPDATE public.comunicados SET texto = $3, estado = $4::varchar,
-       aprobado_en = CASE WHEN $4::varchar = 'aprobado' THEN now() END
-     WHERE autor = $1 AND id_comunicado = $2 AND estado = 'borrador'
-     RETURNING id_comunicado::text AS id, texto, estado`,
-    [actor.userId, id(body.id), field(body.texto, 5000, 'comunicado'), approved ? 'aprobado' : 'borrador'],
-  )
-  if (!draft) fail(409, 'El comunicado no está disponible para edición.')
-  return draft
-}
-
-export async function announcements(db, actor) {
-  const { rows } = await db.query(
-    `SELECT id_comunicado::text AS id, texto, estado FROM public.comunicados
-     WHERE autor = $1 ORDER BY id_comunicado DESC LIMIT 50`,
-    [actor.userId],
-  )
-  return rows
-}
+export { announcement, saveAnnouncement, announcements } from './announcements.js'

@@ -80,7 +80,9 @@ test('5A · seis agentes, confirmaciones y alcance por rol en Express', async ()
   assert.equal(announcement.estado, 'borrador')
   await act('comunicados/guardar', { id: announcement.id, texto: 'Edición de prueba' }, admin, 409)
   assert.equal((await act('comunicados/guardar', { id: announcement.id, texto: 'Edición de prueba' })).estado, 'borrador')
-  assert.equal((await act('comunicados/guardar', { id: announcement.id, texto: 'Versión aprobada', confirmar: true })).estado, 'aprobado')
+  assert.equal((await act('comunicados/guardar', {
+    id: announcement.id, texto: 'Versión aprobada', confirmar: true, comentario: 'Texto revisado.',
+  })).estado, 'aprobado')
   await act('comunicados/guardar', { id: announcement.id, texto: 'Edición posterior' }, staff, 409)
   const log = await check('agentes/bitacora?estado=error', 200, { cookie: auditor })
   assert.ok(log.some(item => item.agente === 'comunicados'))

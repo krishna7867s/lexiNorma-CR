@@ -25,7 +25,7 @@ const titles = {
 const statuses = {
   pendiente_revision: 'Pendiente de revisión', en_revision: 'En revisión',
   encontrado: 'Encontrado', no_encontrado: 'Sin resultado', error_proveedor: 'Proveedor no disponible',
-  borrador: 'Borrador', confirmada: 'Confirmada', respondido: 'Respondido', aprobado: 'Aprobado',
+  borrador: 'Borrador', confirmada: 'Confirmada', respondido: 'Respondido', aprobado: 'Aprobado', descartado: 'Descartado',
 }
 const days = { start: '2026-01-01', end: '2026-12-31', invoice: '2026-06-01' }
 const forms = {
@@ -50,7 +50,11 @@ const forms = {
   ],
   reportes: [['desde', 'Desde', days.start, 'date'], ['hasta', 'Hasta', days.end, 'date']],
   privacidad: [['formulario', 'Texto o campos del formulario', 'Correo de contacto, cédula, salario y diagnóstico de salud.', 'textarea', 4000]],
-  comunicados: [['tema', 'Tema', 'Horario de atención de fin de año'], ['audiencia', 'Audiencia', 'personas usuarias']],
+  comunicados: [
+    ['tema', 'Tema', '', 'text', 160],
+    ['audiencia', 'Audiencia', '', 'text', 120],
+    ['contexto', 'Contexto institucional', '', 'textarea', 1200],
+  ],
 }
 const labels = {
   facturas: 'Procesar factura ficticia', conversion: 'Calcular conversión', consultas: 'Registrar consulta',
@@ -224,7 +228,7 @@ function AgentForm({ agent, roles }) {
     setResult(undefined)
     try {
       const response = await post(path, { ...values, ...extra,
-        ...(path === 'consultas/responder' && { confirmar: confirmar === 'true' }),
+        ...(['consultas/responder', 'comunicados/guardar'].includes(path) && { confirmar: confirmar === 'true' }),
         ...(path === 'reportes' && { indicadores: indicators }),
         ...(withCase && { expediente: code }),
       })
@@ -242,6 +246,14 @@ function AgentForm({ agent, roles }) {
         message = `Consulta registrada con el folio ${response.id}.`
       }
       if (path === 'consultas/responder') message = 'Respuesta publicada en el ticket.'
+      if (path === 'comunicados') {
+        form.reset()
+        message = `Borrador guardado con el folio ${response.id}.`
+      }
+      if (path === 'comunicados/guardar') {
+        message = response.estado === 'aprobado' ? 'Comunicado aprobado en el panel.'
+          : response.estado === 'descartado' ? 'Comunicado descartado.' : 'Borrador actualizado.'
+      }
       setStatus({ message })
     } catch (error) {
       setStatus({ busy: false, error: error.message })
@@ -299,21 +311,15 @@ function AgentForm({ agent, roles }) {
     {agent === 'consultas' && items?.length === 0 && <p className="text-silver">Todavía no hay consultas en este expediente.</p>}
     {agent === 'consultas' && items?.map(item => <TicketCard key={item.id} ticket={item} canReply={canReply}
       busy={status.busy} onReply={event => submit(event, 'consultas/responder', { id: item.id })} />)}
-    {agent !== 'consultas' && items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
-      <Result data={item} hidden={agent === 'comunicados' && item.estado === 'borrador' ? ['texto'] : []} />
+    {agent === 'comunicados' && items?.length === 0 && <p className="text-silver">Todavía no hay comunicados guardados.</p>}
+    {agent === 'comunicados' && items?.map(item => <AnnouncementCard key={JSON.stringify([item.id, item.texto, item.estado])}
+      item={item} busy={status.busy}
+      onSave={event => submit(event, 'comunicados/guardar', { id: item.id, texto_original: item.texto })} />)}
+    {agent === 'facturas' && items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
+      <Result data={item} />
       {agent === 'facturas' && item.estado === 'borrador' && roles.includes('Colaborador') &&
         <form onSubmit={event => submit(event, 'facturas/confirmar', { id: item.id, confirmar: true })}>
           <Confirm label="Revisé los importes" button="Confirmar factura" busy={status.busy} />
-        </form>}
-      {agent === 'comunicados' && item.estado === 'borrador' &&
-        <form className="grid gap-2" onSubmit={event => submit(event, 'comunicados/guardar', {
-          id: item.id, confirmar: event.nativeEvent.submitter?.value === 'approve',
-        })}>
-          <Input spec={['texto', 'Texto del comunicado', item.texto, 'textarea']} />
-          <div className="flex flex-wrap gap-2">
-            <button className="rounded-md border border-line px-4 py-2" disabled={status.busy}>Guardar borrador</button>
-            <button className={action} value="approve" disabled={status.busy}>Aprobar comunicado</button>
-          </div>
         </form>}
     </article>)}
   </div>
@@ -323,6 +329,46 @@ const ticketTime = new Intl.DateTimeFormat('es-CR', {
   timeZone: 'America/Costa_Rica', dateStyle: 'medium', timeStyle: 'short',
 })
 const ticketCategories = { facturacion: 'Facturación', documentacion: 'Documentación', general: 'General' }
+
+function AnnouncementCard({ item, busy, onSave }) {
+  const [decision, setDecision] = useState('guardar')
+  const buttons = { guardar: 'Guardar borrador', aprobar: 'Registrar aprobación', descartar: 'Registrar descarte' }
+  return <article className="work-inset grid gap-3 p-4" aria-labelledby={`comunicado-${item.id}`}>
+    <header className="flex flex-wrap justify-between gap-2">
+      <h3 className="font-semibold" id={`comunicado-${item.id}`}>Comunicado · Folio {item.id}</h3>
+      <span className="text-sm text-silver">{statuses[item.estado]}</span>
+    </header>
+    {item.estado === 'borrador' ? <form className="grid gap-3" onSubmit={onSave}>
+      <label className="grid gap-1">Texto del comunicado
+        <textarea className={control} name="texto" rows={6} maxLength={5000} defaultValue={item.texto} required
+          disabled={decision === 'descartar'} />
+      </label>
+      <label className="grid gap-1">Acción
+        <select className={control} name="accion" value={decision} onChange={event => setDecision(event.target.value)}>
+          <option value="guardar">Guardar cambios</option>
+          <option value="aprobar">Aprobar para uso institucional</option>
+          <option value="descartar">Descartar borrador</option>
+        </select>
+      </label>
+      {decision !== 'guardar' && <fieldset className="grid gap-2" key={decision}>
+        <legend className="font-semibold">Revisión humana</legend>
+        <Input spec={['comentario', 'Comentario de revisión', '', 'textarea', 500]} />
+        <label className="flex items-center gap-2">
+          <input name="confirmar" type="checkbox" value="true" required />
+          {decision === 'aprobar' ? 'Revisé el texto y confirmo su aprobación.' : 'Confirmo que quiero descartar este borrador.'}
+        </label>
+      </fieldset>}
+      <button className="work-primary w-fit" disabled={busy}>{buttons[decision]}</button>
+    </form> : <>
+      <p className="whitespace-pre-wrap">{item.texto}</p>
+      {item.fecha_revision && <p className="text-sm text-silver">
+        Revisado el <time dateTime={item.fecha_revision}>{ticketTime.format(new Date(item.fecha_revision))}</time>
+        {item.revisado_por && ` por la cuenta #${item.revisado_por}`}
+      </p>}
+      {item.comentario_revision && <p className="text-sm"><strong>Comentario de revisión</strong> · {item.comentario_revision}</p>}
+    </>}
+  </article>
+}
 
 function TicketCard({ ticket, canReply, busy, onReply }) {
   return <article className="work-inset grid gap-3 p-4" aria-labelledby={`consulta-${ticket.id}`}>

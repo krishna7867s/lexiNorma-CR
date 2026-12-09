@@ -237,7 +237,15 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
   assert.equal(noFindings.estado, 'revisión humana')
   assert.deepEqual(noFindings.hallazgos, [])
 
-  const draft = await announcement(mockDb, staff, { tema: 'Cierre', audiencia: 'clientes' }, ai)
+  const draft = await announcement(mockDb, staff, {
+    tema: 'Cierre', audiencia: 'clientes', contexto: 'cierre temporal de Persona Ficticia, expediente EXP-989',
+  }, { isConfigured: () => true, generateText() { assert.fail('El comunicado se genera localmente.') } })
   assert.equal(draft.estado, 'borrador')
-  assert.equal((await saveAnnouncement(mockDb, staff, { id: '3', texto: 'Final', confirmar: true })).estado, 'aprobado')
+  assert.match(draft.texto, /horario de atención/)
+  assert.doesNotMatch(draft.texto, /Persona Ficticia|EXP-989/)
+  await assert.rejects(saveAnnouncement(mockDb, staff, { id: '3', texto: 'Caso DEMO-001' }), { status: 400 })
+  await assert.rejects(saveAnnouncement(mockDb, staff, { id: '3', texto: 'Final', confirmar: true }), { status: 400 })
+  assert.equal((await saveAnnouncement(mockDb, staff, {
+    id: '3', texto: 'Final', confirmar: true, comentario: 'Texto revisado.',
+  })).estado, 'aprobado')
 })

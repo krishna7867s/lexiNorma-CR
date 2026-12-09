@@ -13,7 +13,7 @@ Todos los agentes validan el rol en el servidor, registran su ejecución en `pub
 | 5 | `consultas` (Triaje de consultas) | `Cliente`, `Colaborador`, `Administrador` | `expediente`, `asunto`, `mensaje` | Ticket `en_revision` con `categoria`, `prioridad` y `respuesta_sugerida_ia` (oculta al cliente) | Clasifica y redacta borrador con LLM usando texto enmascarado (o regex local); publicación requiere confirmación humana. |
 | 6 | `reportes` (Analista de reportes) | `Auditor`, `Administrador` | `desde`, `hasta` | Totales agregados de facturas confirmadas y tickets + `resumen_ejecutivo` opcional | Solo envía métricas agregadas (cero datos personales) al LLM. |
 | 7 | `privacidad` (Asistente de privacidad) | `Colaborador`, `Auditor`, `Administrador` | `formulario` | Hallazgos de cumplimiento Ley N.° 8968 y referencias legales (`revisión humana`) | Reglas Ley N.° 8968 + análisis LLM sobre descripción enmascarada del formulario. |
-| 8 | `comunicados` (Generador de comunicados) | `Colaborador`, `Administrador` | `tema`, `audiencia` | Borrador persistido en `public.comunicados` editable y aprobable manualmente | Redacta borrador con LLM sobre tema/audiencia enmascarados (o plantilla local); requiere aprobación humana. |
+| 8 | `comunicados` (Generador de comunicados) | `Colaborador`, `Administrador` | `tema`, `audiencia`, `contexto` | Borrador persistido en `public.comunicados` | Selecciona una plantilla local sin copiar el texto de entrada. El autor guarda, aprueba o descarta. Las decisiones finales requieren confirmación y comentario, y registran autor y fecha. |
 
 ## 2. APIs Externas (`backend/src/services/providers.js`)
 

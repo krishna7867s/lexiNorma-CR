@@ -23,7 +23,13 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `017_borradores_contradicciones.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `018_revision_comunicados.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+
+## Generador de comunicados (RF-15, HU-15, RF-33)
+
+Entrá como Colaborador o Administrador y abrí **Agentes → Generador de comunicados**. Escribí el tema, la audiencia y el contexto. El generador elige una plantilla local y guarda un borrador para que lo edite su autor. Evitá incluir nombres y referencias a expedientes al editarlo.
+
+Elegí **Guardar** para seguir editando más adelante. Para **Aprobar** o **Descartar**, agregá el comentario de revisión y marcá la confirmación. La decisión cierra la edición y registra quién revisó, cuándo y por qué (RF-29). La aprobación queda registrada dentro de LexiNorma CR.
 
 ## Biblioteca de normativa costarricense
 

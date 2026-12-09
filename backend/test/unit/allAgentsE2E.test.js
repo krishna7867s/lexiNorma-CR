@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados']) {
     await loadSql(name)
   }
 
@@ -318,12 +318,45 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
 
   const r8 = await call('agentes/comunicados', {
     method: 'POST', cookie: colab,
-    body: { tema: 'Cierre de fin de año', audiencia: 'clientes' },
+    body: { tema: 'Aviso institucional', audiencia: 'clientes, Persona Ficticia', contexto: 'Mantenimiento. Canal alternativo para DEMO-001.' },
   })
+  assert.equal(r8.status, 200)
+  assert.match(r8.json().texto, /servicios digitales/)
+  assert.match(r8.json().texto, /canal alternativo/)
+  assert.doesNotMatch(r8.json().texto, /Persona Ficticia|DEMO-001/)
+  const approve = { id: r8.json().id, texto: 'Comunicado aprobado.', accion: 'aprobar', comentario: 'Revisé el texto y la audiencia.' }
+  assert.equal((await call('agentes/comunicados/guardar', {
+    method: 'POST', cookie: colab, body: { ...approve, confirmar: false },
+  })).status, 400)
+  const savedAnnouncement = await call('agentes/comunicados/guardar', {
+    method: 'POST', cookie: colab,
+    body: { id: approve.id, texto: 'Borrador ajustado.', texto_original: r8.json().texto, accion: 'guardar' },
+  })
+  assert.equal(savedAnnouncement.json().estado, 'borrador')
   assert.equal((await call('agentes/comunicados/guardar', {
     method: 'POST', cookie: colab,
-    body: { id: r8.json().id, texto: 'Comunicado aprobado.', confirmar: true },
-  })).json().estado, 'aprobado')
+    body: { ...approve, texto_original: r8.json().texto, confirmar: true },
+  })).status, 409)
+  const approved = await call('agentes/comunicados/guardar', {
+    method: 'POST', cookie: colab, body: { ...approve, confirmar: true },
+  })
+  assert.equal(approved.json().estado, 'aprobado')
+  assert.ok(approved.json().fecha_revision && approved.json().revisado_por)
+  assert.equal(approved.json().comentario_revision, approve.comentario)
+  assert.equal((await call('agentes/comunicados/guardar', {
+    method: 'POST', cookie: colab,
+    body: { id: approve.id, texto: 'Cambio posterior.' },
+  })).status, 409)
+  const second = await call('agentes/comunicados', {
+    method: 'POST', cookie: colab, body: { tema: 'Reunión', audiencia: 'personal' },
+  })
+  const discarded = await call('agentes/comunicados/guardar', {
+    method: 'POST', cookie: colab,
+    body: { id: second.json().id, accion: 'descartar', confirmar: true, comentario: 'La convocatoria ya no se necesita.' },
+  })
+  assert.equal(discarded.json().estado, 'descartado')
+  assert.equal(discarded.json().texto, second.json().texto)
+  assert.ok(discarded.json().fecha_revision)
 
   const audit = await call('agentes/bitacora', { cookie: auditor })
   assert.equal(audit.status, 200)
