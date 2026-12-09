@@ -241,41 +241,7 @@ export async function sendTicket(db, actor, body) {
 
 export { report } from './reportMetrics.js'
 
-const privacyFields = [
-  [/c[eé]dula|identificaci[oó]n/i, 'Identificación', 'Comprobá si hace falta identificar a la persona para este trámite.'],
-  [/ingreso|salario/i, 'Ingresos', 'Revisá si el trámite puede resolverse sin información económica.'],
-  [/salud|diagn[oó]stico/i, 'Salud', 'Elevá este campo a revisión por tratarse de una posible categoría sensible.'],
-  [/domicilio|direcci[oó]n residencial/i, 'Domicilio', 'Comprobá si basta un medio de contacto.'],
-]
-
-export async function privacy(body, aiClient = createAiClient()) {
-  const form = field(body.formulario, 4000, 'formulario')
-  const findings = privacyFields
-    .filter(([pattern]) => pattern.test(form))
-    .map(([, campo, revision]) => ({ campo, revision }))
-
-  if (aiClient?.isConfigured()) {
-    const ai = await aiClient.generateJson({
-      systemPrompt: 'Sos un asistente de cumplimiento de la Ley N.° 8968 de Costa Rica. Identificá riesgos de recopilación excesiva o datos sensibles en el formulario descrito. Devolvé JSON {"hallazgos":[{"campo":"...","revision":"..."}]}.',
-      userPrompt: form,
-    })
-    if (Array.isArray(ai?.data?.hallazgos)) {
-      const seen = new Set(findings.map(item => item.campo.toLowerCase()))
-      for (const item of ai.data.hallazgos) {
-        if (item?.campo && item?.revision && !seen.has(String(item.campo).toLowerCase())) {
-          findings.push({ campo: String(item.campo).slice(0, 60), revision: String(item.revision).slice(0, 240) })
-          seen.add(String(item.campo).toLowerCase())
-        }
-      }
-    }
-  }
-
-  return {
-    estado: 'revisión humana',
-    hallazgos: findings,
-    referencias: [{ titulo: 'Ley N.º 8968, artículos 6 y 9', url: 'https://pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/2010-2019/2010-2014/2011/1153F/DCEF7.HTML' }],
-  }
-}
+export { privacy } from './privacyReview.js'
 
 export async function announcement(db, actor, body, aiClient = createAiClient()) {
   const topic = field(body.tema, 160, 'tema')

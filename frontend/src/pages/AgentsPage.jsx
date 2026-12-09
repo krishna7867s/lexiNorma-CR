@@ -6,6 +6,7 @@ import sampleInvoiceUrl from '../assets/factura-demo.json?url'
 import sampleXmlUrl from '../assets/factura-demo.xml?url'
 import CurrencySummary from './CurrencySummary.jsx'
 import ReportResult, { reportIndicators } from './ReportResult.jsx'
+import PrivacyFindings from './PrivacyFindings.jsx'
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
@@ -48,7 +49,7 @@ const forms = {
     ['mensaje', 'Mensaje', '', 'textarea', 3000],
   ],
   reportes: [['desde', 'Desde', days.start, 'date'], ['hasta', 'Hasta', days.end, 'date']],
-  privacidad: [['formulario', 'Campos del formulario ficticio', 'Correo de contacto, cédula, salario y diagnóstico de salud.', 'textarea']],
+  privacidad: [['formulario', 'Texto o campos del formulario', 'Correo de contacto, cédula, salario y diagnóstico de salud.', 'textarea', 4000]],
   comunicados: [['tema', 'Tema', 'Horario de atención de fin de año'], ['audiencia', 'Audiencia', 'personas usuarias']],
 }
 const labels = {
@@ -275,6 +276,7 @@ function AgentForm({ agent, roles }) {
       </label>
     </div>}
     {(!withCase || code) && <form className="grid gap-3" onSubmit={event => submit(event, agent)}>
+      {agent === 'privacidad' && <p className="text-silver">Para probar la revisión, usá nombres ficticios o valores enmascarados.</p>}
       {forms[agent].map(spec => agent === 'facturas'
         ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]], spec[3]]} />
         : <Input key={spec[0]} spec={spec} />)}
@@ -291,7 +293,9 @@ function AgentForm({ agent, roles }) {
       {status.warnings.map(warning => <li key={warning}>{warning}</li>)}
     </ul>}
     {(status.busy || status.message) && <p role="status">{status.busy ? 'Procesando…' : status.message}</p>}
-    {result && (agent === 'reportes' ? <ReportResult report={result} /> : <Result data={result} />)}
+    {result && agent === 'reportes' && <ReportResult report={result} />}
+    {result && agent === 'privacidad' && <PrivacyFindings result={result} />}
+    {result && !['reportes', 'privacidad'].includes(agent) && <Result data={result} />}
     {agent === 'consultas' && items?.length === 0 && <p className="text-silver">Todavía no hay consultas en este expediente.</p>}
     {agent === 'consultas' && items?.map(item => <TicketCard key={item.id} ticket={item} canReply={canReply}
       busy={status.busy} onReply={event => submit(event, 'consultas/responder', { id: item.id })} />)}
@@ -394,9 +398,5 @@ function Result({ data, hidden = [] }) {
       {Object.entries(data).filter(([key, value]) => !hidden.includes(key) && value !== null && ['string', 'number'].includes(typeof value)).map(([key, value]) =>
         <div className="contents" key={key}><dt className="capitalize text-silver">{titles[key] ?? key.replaceAll('_', ' ')}</dt><dd className="whitespace-pre-wrap break-words">{Object.hasOwn(statuses, value) ? statuses[value] : value}</dd></div>)}
     </dl>
-    {data.hallazgos && (data.hallazgos.length ? <ul className="mt-3 grid gap-2">
-      {data.hallazgos.map(item => <li key={item.campo}><strong>{item.campo}</strong> — {item.revision}</li>)}
-    </ul> : <p className="mt-3">Sin coincidencias en los campos revisados.</p>)}
-    {data.referencias?.map(item => <p className="mt-3" key={item.url}><a className="text-focus underline" href={item.url}>{item.titulo}</a></p>)}
   </div>
 }

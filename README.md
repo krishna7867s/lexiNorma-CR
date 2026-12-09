@@ -295,6 +295,12 @@ En **Agentes → Analista de reportes**, Administración y Auditoría eligen un 
 
 `GET /api/agentes/reportes/indicadores/:indicator?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` vuelve a calcular un indicador autorizado. Los rangos de tickets incluyen ambos días según la zona horaria de Costa Rica. Los reportes y la comprobación omiten nombres, identificaciones y contenido de tickets.
 
+### Asistente de privacidad (RF-14, HU-14)
+
+En **Agentes → Asistente de privacidad**, Administración, Colaboración y Auditoría pueden revisar un texto o los campos de un formulario. Usá datos ficticios o valores enmascarados para probar. Cada hallazgo muestra el campo, el nivel sugerido, el riesgo, una acción de revisión y enlaces a la [Ley N.º 8968](https://www.tse.go.cr/pdf/normativa/leydeprotecciondelapersona.pdf) y a la sección pertinente de la política interna de LexiNorma CR. La salida queda pendiente de revisión humana.
+
+`POST /api/agentes/privacidad` recibe `formulario` de hasta 4 000 caracteres. Los hallazgos se obtienen mediante reglas locales. La respuesta devuelve categorías y fuentes predefinidas, y la bitácora registra solo el tipo de operación y su estado. El texto original y sus valores personales quedan fuera de la respuesta, de la bitácora y de llamadas a modelos externos.
+
 ### Preparar la demo
 
 En el proyecto de Supabase configurado ya se aplicaron las migraciones. Al preparar otra base con el esquema previo, ejecutá en orden [004_operacion_agentes.sql](backend/db/004_operacion_agentes.sql), [005_fuente_validacion.sql](backend/db/005_fuente_validacion.sql) y [006_automatizaciones.sql](backend/db/006_automatizaciones.sql) en el editor SQL. La primera agrega estados y metadatos de facturas y tickets y guarda los comunicados en una tabla con RLS. La segunda identifica la fuente tributaria. La tercera agrega marcas de aviso simulado y aísla las solicitudes ficticias. Las restricciones existentes de emisor y número de factura y de fecha del tipo de cambio garantizan unicidad.

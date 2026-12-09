@@ -72,7 +72,7 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
 
     async privacy(req, res) {
       res.json(await executeLogged('privacidad', res.locals.actor, 'Revisión de campos de formulario',
-        () => operations.privacy(req.validatedBody ?? req.body ?? {}, aiClient)))
+        () => operations.privacy(req.validatedBody ?? req.body ?? {})))
     },
 
     async listAnnouncements(_req, res) {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { apiRequest } from '../authApi.js'
 import AccessMasthead from './AccessMasthead.jsx'
 
 export default function GovernanceDocPage({ kind }) {
+  const { hash } = useLocation()
   const [docs, setDocs] = useState(null)
   const [error, setError] = useState('')
 
@@ -16,6 +17,12 @@ export default function GovernanceDocPage({ kind }) {
   }, [])
 
   const doc = docs ? (kind === 'privacy' ? docs.privacyPolicy : docs.termsAndConditions) : null
+  useEffect(() => {
+    if (!doc || !/^#seccion-\d+$/u.test(hash)) return
+    const section = document.getElementById(hash.slice(1))
+    section?.focus()
+    section?.scrollIntoView({ block: 'start' })
+  }, [doc, hash])
 
   return (
     <main className="login-page">
@@ -37,8 +44,8 @@ export default function GovernanceDocPage({ kind }) {
               <h1>{doc.title}</h1>
               <p className="text-silver">{docs.law}</p>
             </header>
-            {doc.sections.map(section => (
-              <section key={section.heading} className="grid gap-2 border-t border-line pt-4">
+            {doc.sections.map((section, index) => (
+              <section key={section.heading} id={`seccion-${index + 1}`} tabIndex={-1} className="grid gap-2 border-t border-line pt-4">
                 <h2>{section.heading}</h2>
                 <p className="text-silver leading-relaxed">{section.body}</p>
               </section>

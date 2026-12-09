@@ -223,9 +223,19 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
   assert.match(rep.resumen_ejecutivo, /CRC 115429\.50/)
   assert.doesNotMatch(rep.resumen_ejecutivo, /99%|luego|ingreso/)
 
-  const priv = await privacy({ formulario: 'Cédula y huella dactilar' }, ai)
+  const priv = await privacy({ formulario: 'Persona Ficticia: cédula 1-2345-6789 y huella dactilar' }, {
+    isConfigured: () => true, generateJson() { assert.fail('El texto de privacidad debe revisarse localmente.') },
+  })
   assert.ok(priv.hallazgos.some(item => item.campo === 'Identificación'))
   assert.ok(priv.hallazgos.some(item => item.campo === 'Biometría'))
+  assert.equal(priv.hallazgos.find(item => item.id === 'biometria').nivel, 'alto')
+  assert.equal(priv.hallazgos.every(item => item.riesgo && item.revision &&
+    item.fuentes.every(id => priv.referencias.some(source => source.id === id))), true)
+  assert.equal(priv.referencias.some(item => item.tipo === 'politica' && item.url === '/privacidad#seccion-4'), true)
+  assert.doesNotMatch(JSON.stringify(priv), /Persona Ficticia|1-2345-6789/)
+  const noFindings = await privacy({ formulario: 'Tema elegido para la actividad' })
+  assert.equal(noFindings.estado, 'revisión humana')
+  assert.deepEqual(noFindings.hallazgos, [])
 
   const draft = await announcement(mockDb, staff, { tema: 'Cierre', audiencia: 'clientes' }, ai)
   assert.equal(draft.estado, 'borrador')

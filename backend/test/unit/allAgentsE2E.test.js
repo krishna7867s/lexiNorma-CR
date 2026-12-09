@@ -306,9 +306,15 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
 
   const r7 = await call('agentes/privacidad', {
     method: 'POST', cookie: admin,
-    body: { formulario: 'Nombre, cédula, salario y diagnóstico médico.' },
+    body: { formulario: 'Nombre Persona Ficticia, cédula 1-2345-6789, salario y diagnóstico médico.' },
   })
   assert.equal(r7.json().hallazgos.length, 3)
+  const healthRisk = r7.json().hallazgos.find(item => item.id === 'salud')
+  assert.deepEqual(healthRisk.fuentes, ['ley-9', 'ley-10', 'politica-4'])
+  assert.doesNotMatch(JSON.stringify(r7.json()), /Persona Ficticia|1-2345-6789/)
+  assert.equal((await call('agentes/privacidad', {
+    method: 'POST', cookie: maria, body: { formulario: 'Cédula' },
+  })).status, 403)
 
   const r8 = await call('agentes/comunicados', {
     method: 'POST', cookie: colab,
@@ -321,6 +327,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
 
   const audit = await call('agentes/bitacora', { cookie: auditor })
   assert.equal(audit.status, 200)
+  assert.doesNotMatch(JSON.stringify(audit.json()), /Persona Ficticia|1-2345-6789/)
   const logged = new Set(audit.json().map(row => row.agente))
   for (const expected of ['asistente_juridico', 'contradicciones', 'facturas', 'conversion', 'consultas', 'reportes', 'privacidad', 'comunicados']) {
     assert.ok(logged.has(expected), `Falta ${expected} en bitácora`)
