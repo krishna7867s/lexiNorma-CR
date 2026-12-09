@@ -17,7 +17,7 @@ La prueba beta arranca Express contra PostgreSQL aislado en memoria mediante PGl
 
 1. Prepará un proyecto de Supabase exclusivo para pruebas. Aplicá los scripts SQL en este orden desde su editor SQL. [Guía de migraciones de Supabase](https://supabase.com/docs/guides/deployment/database-migrations).
 
-   `001_cuentas` → `002_expedientes` → `002b_tablas_sistema` → `003_documentos_demo` → `004_operacion_agentes` → `005_fuente_validacion` → `006_automatizaciones` → `007_contrato_demo` → `008_gobernanza_usuario` → `009_indices_y_constraints` → `010_contratos_pdf`.
+   Aplicá todos los scripts numerados de `backend/db/` en orden, de `001_cuentas.sql` a `015_formatos_contrato.sql`.
 
    Los scripts `003` y `007` agregan datos a expedientes de demo existentes. En una base vacía, ejecutalos otra vez después de crear los expedientes. El script `010` crea el almacenamiento privado del PDF original.
 2. Cargá las variables en la terminal de Express o en su `backend/.env` local. Si ya usás ese archivo para otro ambiente, definí los valores de prueba en una terminal separada.

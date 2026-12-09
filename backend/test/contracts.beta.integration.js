@@ -75,17 +75,20 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     if (previousLoginLimit === undefined) delete process.env.LOGIN_RATE_LIMIT_MAX
     else process.env.LOGIN_RATE_LIMIT_MAX = previousLoginLimit
   })
-  const server = createApp(createApiRouter({
+  const app = createApp(createApiRouter({
     pool, accounts: createAccounts(pool), cases: createCases(pool), origin,
     secret: randomBytes(32).toString('hex'), ttl: 600, secure: false,
-  })).listen(0, '127.0.0.1')
+  }))
+  app.set('trust proxy', 'loopback')
+  const server = app.listen(0, '127.0.0.1')
   t.after(() => server.close())
   await once(server, 'listening')
 
+  let clientAddress = '192.0.2.1'
   function request(path, { cookie, body, method = 'GET', type = 'application/json', source = origin } = {}) {
     return fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
       method,
-      headers: { origin: source, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': type } : {}) },
+      headers: { origin: source, 'x-forwarded-for': clientAddress, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': type } : {}) },
       body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
     })
   }
@@ -277,6 +280,38 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const counts = await db.query(`SELECT (SELECT count(*)::int FROM public.documentos) AS docs,
     (SELECT count(*)::int FROM lexinorma_private.contratos_pdf) AS files`)
   assert.deepEqual(counts.rows, [{ docs: 9, files: 3 }])
+
+  await db.exec('ALTER TABLE lexinorma_private.contratos_pdf DROP CONSTRAINT simular_error')
+  // Simulate a separate browser so format checks have their own HTTP rate-limit bucket.
+  clientAddress = '192.0.2.2'
+  const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const docx = await readFile(new URL('./fixtures/contrato-minimo.docx', import.meta.url))
+  const txt = Buffer.from('Cláusula 4. Para terminar el contrato, se exige un preaviso de 90 días.')
+  const docxPath = `${route}?base=${failed.id}&desde=${future}-04-01`
+  assert.equal((await upload(docxPath, staff, docx, { type: 'text/plain' })).status, 415)
+  assert.equal((await upload(docxPath, staff, txt, { type: docxType })).status, 415)
+  const newDocx = await upload(docxPath, staff, docx, { type: docxType })
+  assert.equal(newDocx.status, 201)
+  const wordVersion = await newDocx.json()
+  assert.equal(wordVersion.indexStatus, 'indexado')
+  const txtPath = `${route}?base=${wordVersion.id}&desde=${future}-05-01`
+  const newTxt = await upload(txtPath, admin, txt, { type: 'text/plain' })
+  assert.equal(newTxt.status, 201)
+  const textVersion = await newTxt.json()
+  assert.equal(textVersion.indexStatus, 'indexado')
+  assert.equal((await upload(`${route}?base=${textVersion.id}&desde=${future}-06-01`, staff, txt, { type: 'text/plain' })).status, 409)
+  const wordAnswer = await consult(`${future}-04-01`)
+  const textAnswer = await consult(`${future}-05-01`)
+  assert.equal(wordAnswer.cita.version, wordVersion.version)
+  assert.equal(textAnswer.cita.version, textVersion.version)
+  assert.equal(wordAnswer.cita.pagina, null)
+  assert.equal(textAnswer.cita.pagina, null)
+  const formats = await db.query(
+    'SELECT formato FROM lexinorma_private.contratos_pdf WHERE id_documento IN ($1, $2) ORDER BY id_documento',
+    [wordVersion.id, textVersion.id],
+  )
+  assert.deepEqual(formats.rows, [{ formato: 'docx' }, { formato: 'txt' }])
+  clientAddress = '192.0.2.1'
 
   const managed = async cookie => (await request(management, { cookie })).json()
   assert.equal((await request(management, { cookie: maria })).status, 403)

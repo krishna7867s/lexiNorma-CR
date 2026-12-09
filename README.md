@@ -19,7 +19,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `014_colaboradores_expediente.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `015_formatos_contrato.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Biblioteca de normativa costarricense
 
@@ -121,7 +121,7 @@ Con Express activo y las cuentas ficticias preparadas, configurá `TEST_DEMO_PAS
 
 PostgreSQL limita primero las secciones por expediente, rol, nivel de acceso, estado de indexación y vigencia. La búsqueda léxica selecciona la cláusula de preaviso y Express construye la respuesta con una plantilla determinista y el plazo copiado de la fuente. Rayos X vuelve a comprobar el acceso y la vigencia del fragmento solicitado. La bitácora conserva el folio, el actor, el estado y los IDs usados. Queda pendiente conectar un proveedor para generar respuestas abiertas y analizar adendas fuera del patrón de la demo.
 
-## Beta privada · Carga de contratos PDF
+## Beta privada · Carga de contratos PDF, DOCX y TXT
 
 La [guía del entorno de pruebas](docs/beta-privada.md) explica el arranque desde una base vacía, el recorrido manual y las verificaciones de GitHub Actions.
 
@@ -154,24 +154,24 @@ Para verificarlo en pruebas, iniciá sesión con el Colaborador asignado, abrí 
 
 Las tres rutas requieren el rol activo Administrador. Las escrituras verifican el origen configurado. Al convertir a un colaborador adicional en responsable, su asignación adicional se elimina. El cambio de permisos rige en la siguiente solicitud a Express. El sistema no puede retirar el texto que ya se mostró en un dispositivo.
 
-En una base PostgreSQL de pruebas con las tablas y la demo del contrato ya cargadas, aplicá [010_contratos_pdf.sql](backend/db/010_contratos_pdf.sql) antes de arrancar la app. En Supabase podés usar el editor SQL. La migración puede repetirse y conserva los contratos ficticios. La conexión de Express debe usar el rol que aplica la migración o un rol de servidor con los permisos correspondientes.
+En una base PostgreSQL con las migraciones aplicadas hasta la 014, ejecutá [015_formatos_contrato.sql](backend/db/015_formatos_contrato.sql) antes de arrancar Express. La migración conserva las versiones previas y registra su formato como PDF. La conexión de Express debe usar el rol que aplica la migración o un rol de servidor con los permisos correspondientes.
 
 1. Ingresá como el Colaborador asignado a DEMO-001. Desde el Centro de agentes, abrí **Asistente jurídico y detector de contradicciones** y buscá **Nueva versión de contrato**.
-2. Elegí el contrato existente, indicá una fecha posterior al inicio de la última versión y seleccioná un PDF de texto seleccionable de hasta 10 MiB. Para la demo, poné en una página la frase «Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.» como párrafo propio.
-3. Ingresá como María. En DEMO-001, abrí el contrato y su **Historial de versiones**. La versión cargada incluye un enlace a Rayos X con el texto y la página del PDF. En **Consultar contrato**, preguntá por el preaviso el día anterior al inicio y el día de inicio. La primera consulta conserva la versión anterior y la segunda cita la nueva.
-4. El extractor indexa las cláusulas numeradas con encabezados `Cláusula N` y guarda la página donde empieza cada una. Trabaja sobre texto seleccionable y admite hasta 80 páginas. Si falla la extracción o falta una cláusula 4 identificable, la versión queda **Pendiente de revisión**, fuera de las consultas por fecha, y conserva intacto el intervalo anterior.
-5. Desde **Consulta jurídica**, usá **Reintentar indexación** para procesar de nuevo el PDF privado de la última versión pendiente. Si vuelve a fallar, el aviso sigue visible. Si el PDF tiene texto pero no se identificó la cláusula 4, también podés cotejarla y publicarla con el formulario de revisión manual.
+2. Elegí el contrato existente, indicá una fecha posterior al inicio de la última versión y seleccioná un PDF con texto seleccionable, un DOCX o un TXT en UTF-8 de hasta 10 MiB. Para la demo, poné «Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.» como párrafo propio.
+3. Ingresá como María. En DEMO-001, abrí el contrato y su **Historial de versiones**. Rayos X muestra la cláusula y, para PDF, la página de referencia. En **Consultar contrato**, preguntá por el preaviso el día anterior al inicio y el día de inicio. Cada consulta cita la versión que correspondía a esa fecha.
+4. El extractor indexa las cláusulas numeradas con encabezados `Cláusula N`. Admite PDF de hasta 80 páginas, DOCX con un máximo de 2 000 entradas y 4 MiB por pieza XML que procesa, y hasta 250 000 caracteres extraídos por documento. Si falla la extracción o falta una cláusula 4 identificable, la versión queda **Pendiente de revisión** y se conserva el intervalo anterior.
+5. Desde **Consulta jurídica**, usá **Reintentar indexación** para procesar de nuevo el archivo privado de la última versión pendiente. Si vuelve a fallar, el aviso sigue visible. Si el archivo tiene texto pero no se identificó la cláusula 4, también podés cotejarla y publicarla con el formulario de revisión manual.
 5. Para ensayar la revisión manual, subí el [contrato escaneado de DEMO-001](output/pdf/contrato-demo-001-escaneado.pdf). En **Revisar versión**, ingresá `Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.`, indicá la página 1, confirmá el cotejo y seleccioná **Publicar versión revisada**. Como María, consultá el preaviso en la fecha asignada a la nueva versión y abrí la cita en Rayos X. Para una fecha anterior, la consulta usa la versión previa.
 
-La publicación manual usa `POST /api/juridico/:code/contratos/:version/publicar` con `{ "texto": "...", "pagina": 1, "confirmar": true }` e indexa la cláusula 4 revisada. El reintento usa `POST /api/juridico/:code/contratos/:version/reindexar` sin cuerpo y devuelve el estado actualizado. Ambos requieren el origen de la app y una sesión de Administrador o de Colaborador asignado. Express devuelve `409` si se intenta reindexar una versión publicada, sustituida por otra publicación posterior o perteneciente a un expediente cerrado. Para un archivo dañado o escaneado sin texto seleccionable, cargá una versión con un PDF legible.
+La publicación manual usa `POST /api/juridico/:code/contratos/:version/publicar` con `texto`, `confirmar: true` y, para PDF, `pagina`. El reintento usa `POST /api/juridico/:code/contratos/:version/reindexar` sin cuerpo y devuelve el estado actualizado. Ambos requieren el origen de la app y una sesión de Administrador o de Colaborador asignado. Express devuelve `409` si se intenta reindexar una versión publicada, sustituida por otra publicación posterior o perteneciente a un expediente cerrado.
 
-Express guarda el PDF como `bytea` en el esquema privado `lexinorma_private` de PostgreSQL. El PDF, los metadatos, la vigencia anterior y la cláusula se guardan en la misma transacción. La API pública de la app devuelve el fragmento autorizado, con la página de referencia. El PDF original queda en el esquema privado.
+Express guarda el archivo original como `bytea` en `lexinorma_private.contratos_pdf`, con el formato y la huella SHA-256. Guarda los metadatos, la vigencia anterior y las cláusulas en la misma transacción. Para cargar el archivo, usá el cuerpo binario y el tipo correspondiente: `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` o `text/plain`.
 
 | Solicitud | Resultado |
 | --- | --- |
-| `GET /api/juridico/:code/contratos` | Lista de versiones base para el Colaborador asignado. |
-| `POST /api/juridico/:code/contratos?base=<id>&desde=AAAA-MM-DD` | Cuerpo binario con `Content-Type: application/pdf`. Responde `201` con el ID, número de versión y estado de indexación. |
-| Errores de carga | `401` sin sesión, `403` sin rol u origen permitido, `404` sin expediente o contrato autorizado, `409` con base desactualizada, mismo PDF o fecha incompatible, `413` si excede el límite y `415` si el tipo o la firma básica no corresponde. |
+| `GET /api/juridico/:code/contratos` | Lista de versiones base para el Administrador o Colaborador asignado. |
+| `POST /api/juridico/:code/contratos?base=<id>&desde=AAAA-MM-DD` | Cuerpo binario con uno de los tres tipos admitidos. Responde `201` con el ID, número de versión y estado de indexación. |
+| Errores de carga | `401` sin sesión, `403` sin rol u origen permitido, `404` sin expediente o contrato autorizado, `409` con base desactualizada, archivo duplicado o fecha incompatible, `413` si excede el límite y `415` si el contenido no corresponde al tipo. |
 
 Para repetir la prueba con Express, PDF.js y una instancia PostgreSQL aislada en memoria, ejecutá:
 

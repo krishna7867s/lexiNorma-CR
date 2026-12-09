@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../authApi.js'
 
+const mediaTypes = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain',
+}
+
 export default function ContractUpload({ code }) {
   const path = `juridico/${encodeURIComponent(code)}/contratos`
   const [series, setSeries] = useState(null)
@@ -21,9 +27,11 @@ export default function ContractUpload({ code }) {
     event.preventDefault()
     const form = event.currentTarget
     const fields = new FormData(form)
-    const pdf = fields.get('pdf')
-    if (!pdf?.size || pdf.size > 10 * 1024 * 1024) {
-      setState({ error: 'Elegí un PDF de hasta 10 MiB.' })
+    const file = fields.get('archivo')
+    const extension = file?.name.split('.').at(-1).toLowerCase()
+    const type = Object.hasOwn(mediaTypes, extension) ? mediaTypes[extension] : null
+    if (!type || !file.size || file.size > 10 * 1024 * 1024) {
+      setState({ error: 'Elegí un PDF, DOCX o TXT de hasta 10 MiB.' })
       return
     }
 
@@ -31,7 +39,7 @@ export default function ContractUpload({ code }) {
     setState({ pending: true })
     try {
       const result = await apiRequest(`${path}?${query}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: pdf,
+        method: 'POST', headers: { 'Content-Type': type }, body: file,
       })
       form.reset()
       setState({ result })
@@ -50,7 +58,7 @@ export default function ContractUpload({ code }) {
       const result = await apiRequest(`${path}/${versionId}/publicar`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          texto: fields.get('texto'), pagina: Number(fields.get('pagina')),
+          texto: fields.get('texto'), ...(fields.has('pagina') && { pagina: Number(fields.get('pagina')) }),
           confirmar: fields.has('confirmar'),
         }),
       })
@@ -87,15 +95,15 @@ export default function ContractUpload({ code }) {
       <label className="grid gap-1">Inicio de vigencia
         <input className="rounded-md border border-line bg-obsidiana px-3 py-2" type="date" name="desde" required />
       </label>
-      <label className="grid gap-1">Contrato PDF (hasta 10 MiB)
-        <input type="file" name="pdf" accept="application/pdf,.pdf" required />
+      <label className="grid gap-1">Contrato PDF, DOCX o TXT (hasta 10 MiB)
+        <input type="file" name="archivo" accept=".pdf,.docx,.txt" required />
       </label>
       <button className="work-primary disabled:opacity-60" disabled={state.pending}>Subir versión</button>
     </form>}
     {series?.filter(item => item.indexStatus === 'pendiente' && item.reviewReason).map(item =>
       <div key={item.id} className="work-inset flex flex-wrap items-center justify-between gap-3 p-4">
         <p>Versión {item.version} · {item.title}. {item.reviewReason === 'extraccion_fallida'
-          ? 'Falló la extracción del PDF.' : 'No se identificó la cláusula 4.'}</p>
+          ? 'Falló la extracción del texto.' : 'No se identificó la cláusula 4.'}</p>
         <button type="button" className="work-secondary" disabled={state.pending} onClick={() => retry(item.id)}>
           Reintentar indexación
         </button>
@@ -103,18 +111,18 @@ export default function ContractUpload({ code }) {
     {series?.filter(item => item.indexStatus === 'pendiente' && item.reviewReason === 'clausula_4_no_identificada')
       .map(item => <form key={item.id} className="work-inset grid gap-3 p-4" onSubmit={event => publish(event, item.id)}>
         <h3 className="font-semibold">Revisar versión {item.version} · {item.title}</h3>
-        <p className="text-silver">Vigencia propuesta {item.validFrom}. Cotejá la cláusula con el PDF antes de publicar.</p>
+        <p className="text-silver">Vigencia propuesta {item.validFrom}. Cotejá la cláusula con el archivo antes de publicar.</p>
         <label className="grid gap-1">Texto de la cláusula 4
           <textarea className="rounded-md border border-line bg-obsidiana px-3 py-2" name="texto" rows={4}
             maxLength={20000} placeholder="Cláusula 4. Para terminar el contrato…" required />
         </label>
-        <label className="grid gap-1">Página del PDF
+        {item.format === 'pdf' && <label className="grid gap-1">Página del PDF
           <input className="w-fit rounded-md border border-line bg-obsidiana px-3 py-2" name="pagina"
             type="number" min={1} max={80} defaultValue={1} required />
-        </label>
+        </label>}
         <label className="flex items-start gap-2">
           <input className="mt-1" type="checkbox" name="confirmar" required />
-          Confirmo que el texto coincide con el PDF.
+          Confirmo que el texto coincide con el archivo.
         </label>
         <button className="work-primary w-fit disabled:opacity-60" disabled={state.pending}>Publicar versión revisada</button>
       </form>)}

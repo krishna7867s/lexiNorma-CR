@@ -3,10 +3,17 @@ import { Worker } from 'node:worker_threads'
 import { date, fail, field, id, transaction } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
 import { assignedCollaborator } from './caseAccess.js'
+import { readDocxText } from './contractDocx.js'
+import { splitContractSections } from './contractSections.js'
 
-export const pdfLimit = 10 * 1024 * 1024
+export const contractLimit = 10 * 1024 * 1024
+export const contractMedia = {
+  'application/pdf': 'pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'text/plain': 'txt',
+}
 
-function extractSections(pdf) {
+function extractPdfSections(pdf) {
   return new Promise(resolve => {
     const worker = new Worker(new URL('./contractPdfWorker.js', import.meta.url), {
       workerData: Uint8Array.from(pdf),
@@ -27,15 +34,34 @@ function extractSections(pdf) {
   })
 }
 
+async function extractSections(bytes, format) {
+  if (format === 'pdf') return extractPdfSections(bytes)
+  let text
+  try {
+    if (format === 'docx') {
+      text = await readDocxText(bytes)
+    } else {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/u.test(text) || /^%PDF-/u.test(text)) {
+        throw new Error('Contenido binario')
+      }
+    }
+  } catch {
+    fail(415, format === 'docx' ? 'Elegí un documento DOCX válido.' : 'Elegí un archivo TXT de texto plano en UTF-8.')
+  }
+  if (text.length > 250000) return { reason: 'extraccion_fallida' }
+  return splitContractSections(text.split(/\r\n?|\n/u).map(line => ({ text: line.trim(), page: null })))
+}
+
 export async function listContractSeries(db, actor, code) {
   const record = await scopedCase(db, actor, code)
   const { rows } = await db.query(
-    `SELECT DISTINCT ON (titulo) id_documento::text AS id, titulo AS title,
-       version, fecha_vigencia_inicio::text AS "validFrom",
-       estado_indexacion AS "indexStatus", motivo_revision AS "reviewReason"
-     FROM public.documentos WHERE id_expediente = $1 AND categoria = 'contrato'
-       AND nivel_acceso = 'cliente'
-     ORDER BY titulo, version DESC`, [record.id_expediente],
+    `SELECT DISTINCT ON (d.titulo) d.id_documento::text AS id, d.titulo AS title,
+       d.version, d.fecha_vigencia_inicio::text AS "validFrom",
+       d.estado_indexacion AS "indexStatus", d.motivo_revision AS "reviewReason", p.formato AS format
+     FROM public.documentos d LEFT JOIN lexinorma_private.contratos_pdf p USING (id_documento)
+     WHERE d.id_expediente = $1 AND d.categoria = 'contrato' AND d.nivel_acceso = 'cliente'
+     ORDER BY d.titulo, d.version DESC`, [record.id_expediente],
   )
   return rows
 }
@@ -73,14 +99,11 @@ export async function publishContract(pool, actor, code, versionId, body) {
   if (!/^cl[áa]usula\s+4[.():\s–—-]+[\p{L}\p{N}]/iu.test(text) || body.confirmar !== true) {
     fail(400, 'Ingresá el texto con el encabezado Cláusula 4 y confirmá la revisión.')
   }
-  const page = body.pagina
-  if (!Number.isSafeInteger(page) || page < 1 || page > 80) fail(400, 'Ingresá un número de página de 1 a 80.')
-
   return transaction(pool, async db => {
     const caseId = await lockAssignedCase(db, actor, code)
     const { rows: [version] } = await db.query(
       `SELECT d.titulo, d.version, d.fecha_vigencia_inicio::text AS inicio,
-         d.estado_vigencia, d.estado_indexacion, d.motivo_revision,
+         d.estado_vigencia, d.estado_indexacion, d.motivo_revision, p.formato,
          EXISTS (
            SELECT 1 FROM public.documentos newer
            WHERE newer.id_expediente = d.id_expediente AND newer.titulo = d.titulo
@@ -98,6 +121,10 @@ export async function publishContract(pool, actor, code, versionId, body) {
       fail(409, 'La versión no admite publicación manual. Actualizá el historial.')
     }
 
+    const page = version.formato === 'pdf' ? body.pagina : null
+    if (version.formato === 'pdf' && (!Number.isSafeInteger(page) || page < 1 || page > 80)) {
+      fail(400, 'Ingresá un número de página de 1 a 80.')
+    }
     await indexVersion(db, caseId, version.titulo, version.inicio, documentId, [{ number: '4', text, page }])
     await db.query(
       `UPDATE public.documentos SET estado_indexacion = 'indexado', estado_vigencia = 'vigente',
@@ -111,7 +138,7 @@ export async function retryContractIndex(pool, actor, code, versionId) {
   const documentId = id(versionId)
   const record = await scopedCase(pool, actor, code)
   const { rows: [source] } = await pool.query(
-    `SELECT p.bytes, d.estado_vigencia, d.estado_indexacion
+    `SELECT p.bytes, p.formato, d.estado_vigencia, d.estado_indexacion
      FROM lexinorma_private.contratos_pdf p JOIN public.documentos d USING (id_documento)
      WHERE d.id_documento = $1 AND d.id_expediente = $2 AND d.categoria = 'contrato' AND d.nivel_acceso = 'cliente'`,
     [documentId, record.id_expediente],
@@ -120,7 +147,7 @@ export async function retryContractIndex(pool, actor, code, versionId) {
   if (source.estado_vigencia !== 'borrador' || source.estado_indexacion !== 'pendiente') {
     fail(409, 'Esta versión no admite reintentos de indexación.')
   }
-  const extraction = await extractSections(source.bytes)
+  const extraction = await extractSections(source.bytes, source.formato)
 
   return transaction(pool, async db => {
     const caseId = await lockAssignedCase(db, actor, code)
@@ -147,14 +174,15 @@ export async function retryContractIndex(pool, actor, code, versionId) {
   })
 }
 
-export async function uploadContract(pool, actor, code, query, pdf) {
+export async function uploadContract(pool, actor, code, query, bytes, format) {
   const baseId = id(query.base)
   const validity = date(query.desde)
-  if (!Buffer.isBuffer(pdf) || pdf.length > pdfLimit || !/^%PDF-\d\.\d[\r\n]/.test(pdf.subarray(0, 12).toString('ascii'))) {
+  if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > contractLimit) fail(415, 'Elegí un archivo válido.')
+  if (format === 'pdf' && !/^%PDF-\d\.\d[\r\n]/.test(bytes.subarray(0, 12).toString('ascii'))) {
     fail(415, 'Elegí un archivo PDF válido.')
   }
-  const hash = createHash('sha256').update(pdf).digest('hex')
-  const extraction = await extractSections(pdf)
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  const extraction = await extractSections(bytes, format)
 
   return transaction(pool, async db => {
     // Serialize writers and verify the assignment again before modifying the case.
@@ -177,7 +205,7 @@ export async function uploadContract(pool, actor, code, query, pdf) {
     )
     if (!latest || latest.nivel_acceso !== 'cliente') fail(404, 'El contrato no está disponible.')
     if (latest.id !== baseId || latest.duplicate || validity <= latest.inicio) {
-      fail(409, 'La versión, el PDF o la fecha de vigencia ya no están disponibles. Actualizá el historial.')
+      fail(409, 'La versión, el archivo o la fecha de vigencia ya no están disponibles. Actualizá el historial.')
     }
 
     const indexed = Boolean(extraction.sections)
@@ -191,7 +219,10 @@ export async function uploadContract(pool, actor, code, query, pdf) {
         indexed ? 'vigente' : 'borrador', indexed ? 'indexado' : 'pendiente',
         `privado/contratos/${randomUUID()}`, actor.userId, extraction.reason ?? null],
     )
-    await db.query('INSERT INTO lexinorma_private.contratos_pdf VALUES ($1, $2, $3)', [document.id, hash, pdf])
+    await db.query(
+      'INSERT INTO lexinorma_private.contratos_pdf (id_documento, sha256, bytes, formato) VALUES ($1, $2, $3, $4)',
+      [document.id, hash, bytes, format],
+    )
 
     if (indexed) await indexVersion(db, caseId, latest.titulo, validity, document.id, extraction.sections)
     return document

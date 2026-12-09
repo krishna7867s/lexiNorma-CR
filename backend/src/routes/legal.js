@@ -1,7 +1,7 @@
 import { Router, json, raw } from 'express'
 import { createLegalController } from '../controllers/legalController.js'
 import { requireRoles } from '../middlewares/authMiddleware.js'
-import { listContractSeries, pdfLimit, publishContract, retryContractIndex, uploadContract } from '../services/contractUploads.js'
+import { contractLimit, contractMedia, listContractSeries, publishContract, retryContractIndex, uploadContract } from '../services/contractUploads.js'
 import { scopedCase } from '../services/agentOperations.js'
 import { fail, staff } from '../services/agentAccess.js'
 
@@ -17,6 +17,7 @@ export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   router.get('/:code/citas/:fragment', requireRoles(readers), controller.citation)
 
   const contractStaff = requireRoles(staff)
+  const mediaTypes = Object.keys(contractMedia)
   router.get('/:code/contratos', contractStaff, async (req, res) => {
     res.json(await listContractSeries(pool, res.locals.actor, req.params.code))
   })
@@ -28,13 +29,14 @@ export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   })
   router.post('/:code/contratos', contractStaff, sameOrigin, async (req, res, next) => {
     await scopedCase(pool, res.locals.actor, req.params.code)
-    if (!req.is('application/pdf')) fail(415, 'El archivo debe ser application/pdf.')
+    if (!req.is(mediaTypes)) fail(415, 'Elegí un archivo PDF, DOCX o TXT.')
     if (req.get('content-encoding') && req.get('content-encoding') !== 'identity') {
-      fail(415, 'Enviá el PDF sin compresión HTTP.')
+      fail(415, 'Enviá el archivo sin compresión HTTP.')
     }
     next()
-  }, raw({ type: 'application/pdf', limit: pdfLimit, inflate: false }), async (req, res) => {
-    res.status(201).json(await uploadContract(pool, res.locals.actor, req.params.code, req.query, req.body))
+  }, raw({ type: mediaTypes, limit: contractLimit, inflate: false }), async (req, res) => {
+    const format = contractMedia[req.is(mediaTypes)]
+    res.status(201).json(await uploadContract(pool, res.locals.actor, req.params.code, req.query, req.body, format))
   })
 
   return router

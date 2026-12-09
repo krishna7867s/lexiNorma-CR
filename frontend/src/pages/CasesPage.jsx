@@ -122,7 +122,7 @@ function DocumentValidity({ document }) {
 function DocumentReview({ document }) {
   if (!document.reviewReason) return null
   return <p className="mt-1 text-focus">Pendiente de revisión. {document.reviewReason === 'extraccion_fallida'
-    ? 'No se pudo extraer el texto del PDF.'
+    ? 'No se pudo extraer el texto del archivo.'
     : 'No se identificó una cláusula 4 inequívoca.'}</p>
 }
 
