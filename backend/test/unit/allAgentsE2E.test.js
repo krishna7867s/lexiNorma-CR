@@ -258,6 +258,22 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     body: { desde: '2026-01-01', hasta: '2026-12-31' },
   })
   assert.equal(r6.json().facturas_confirmadas, 1)
+  const period = { desde: '2026-06-01', hasta: '2026-06-01' }
+  const selectedReport = await call('agentes/reportes', { method: 'POST', cookie: auditor,
+    body: { ...period, indicadores: ['total_confirmado_crc'] },
+  })
+  assert.equal(selectedReport.status, 200)
+  assert.equal(selectedReport.json().facturas_confirmadas, undefined)
+  const [totalIndicator] = selectedReport.json().indicadores
+  assert.equal(totalIndicator.valor, '57714.75')
+  const indicatorPath = 'agentes/reportes/indicadores/total_confirmado_crc?' + new URLSearchParams(period)
+  assert.deepEqual((await call(indicatorPath, { cookie: auditor })).json().indicador, totalIndicator)
+  assert.equal((await call(indicatorPath, { cookie: colab })).status, 403)
+  assert.equal((await call(indicatorPath, { cookie: maria })).status, 403)
+  assert.equal((await call(indicatorPath.replace('total_confirmado_crc', 'desconocido'), { cookie: auditor })).status, 404)
+  assert.equal((await call('agentes/reportes', { method: 'POST', cookie: auditor,
+    body: { ...period, indicadores: ['tickets_recibidos', 'tickets_recibidos'] },
+  })).status, 400)
 
   await db.exec(`INSERT INTO public.facturas
     (numero_factura, id_entidad, id_expediente, fecha_emision, moneda, subtotal, impuestos, total, estado_revision)

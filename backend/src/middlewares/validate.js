@@ -1,4 +1,5 @@
 import { amount, date, fail, field, id } from '../services/agentAccess.js'
+import { reportParameters } from '../services/reportMetrics.js'
 
 export function validateBody(validator) {
   return (req, _res, next) => {
@@ -87,10 +88,7 @@ export function validateConversionBody(body) {
 }
 
 export function validateReportBody(body) {
-  const desde = date(body?.desde)
-  const hasta = date(body?.hasta)
-  if (desde > hasta) fail(400, 'La fecha inicial debe preceder a la final.')
-  return { desde, hasta }
+  return reportParameters(body)
 }
 
 export function validatePrivacyBody(body) {

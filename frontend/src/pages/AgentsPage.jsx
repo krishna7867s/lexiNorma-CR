@@ -5,6 +5,7 @@ import sampleInvoice from '../assets/factura-demo.json'
 import sampleInvoiceUrl from '../assets/factura-demo.json?url'
 import sampleXmlUrl from '../assets/factura-demo.xml?url'
 import CurrencySummary from './CurrencySummary.jsx'
+import ReportResult, { reportIndicators } from './ReportResult.jsx'
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
@@ -214,12 +215,16 @@ function AgentForm({ agent, roles }) {
   async function submit(event, path, extra = {}) {
     event.preventDefault()
     const form = event.currentTarget
-    const { confirmar, ...values } = Object.fromEntries(new FormData(form))
+    const fields = new FormData(form)
+    const indicators = fields.getAll('indicadores')
+    fields.delete('indicadores')
+    const { confirmar, ...values } = Object.fromEntries(fields)
     setStatus({ busy: true })
     setResult(undefined)
     try {
       const response = await post(path, { ...values, ...extra,
         ...(path === 'consultas/responder' && { confirmar: confirmar === 'true' }),
+        ...(path === 'reportes' && { indicadores: indicators }),
         ...(withCase && { expediente: code }),
       })
       if (['conversion', 'reportes', 'privacidad'].includes(agent) || response?.analisis_ia) setResult(response)
@@ -273,6 +278,12 @@ function AgentForm({ agent, roles }) {
       {forms[agent].map(spec => agent === 'facturas'
         ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]], spec[3]]} />
         : <Input key={spec[0]} spec={spec} />)}
+      {agent === 'reportes' && <fieldset className="work-inset grid gap-2 p-4">
+        <legend className="px-1 font-semibold">Indicadores del reporte</legend>
+        {reportIndicators.map(([id, label]) => <label key={id} className="flex items-center gap-2">
+          <input type="checkbox" name="indicadores" value={id} defaultChecked />{label}
+        </label>)}
+      </fieldset>}
       <button className={action} disabled={status.busy}>{labels[agent]}</button>
     </form>}
     {status.error && <p role="alert" className="text-focus">{status.error}</p>}
@@ -280,7 +291,7 @@ function AgentForm({ agent, roles }) {
       {status.warnings.map(warning => <li key={warning}>{warning}</li>)}
     </ul>}
     {(status.busy || status.message) && <p role="status">{status.busy ? 'Procesando…' : status.message}</p>}
-    {result && <Result data={result} />}
+    {result && (agent === 'reportes' ? <ReportResult report={result} /> : <Result data={result} />)}
     {agent === 'consultas' && items?.length === 0 && <p className="text-silver">Todavía no hay consultas en este expediente.</p>}
     {agent === 'consultas' && items?.map(item => <TicketCard key={item.id} ticket={item} canReply={canReply}
       busy={status.busy} onReply={event => submit(event, 'consultas/responder', { id: item.id })} />)}

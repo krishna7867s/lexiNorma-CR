@@ -287,6 +287,14 @@ En **Agentes → Triaje de consultas**, el Cliente selecciona su expediente y re
 
 Probá crear tres consultas como Cliente con un vencimiento inmediato, una solicitud ordinaria y una consulta sin prisa. Abrí la bandeja con el Colaborador asignado y verificá el orden. Después publicá una respuesta editada y volvé a la cuenta del Cliente para comprobar que solo aparece la versión publicada.
 
+### Reportes con indicadores verificables (RF-13, HU-13)
+
+En **Agentes → Analista de reportes**, Administración y Auditoría eligen un período y los indicadores que quieren incluir. Cada cifra del resumen enlaza al indicador, que muestra su criterio de cálculo. **Recalcular indicador** repite la misma consulta para el mismo período. Si el registro cambió desde que se generó el reporte, la pantalla muestra el nuevo valor junto al original.
+
+`POST /api/agentes/reportes` recibe `desde`, `hasta` e `indicadores` opcionales. Si se omiten, se calculan los cuatro indicadores. Cada valor proviene de PostgreSQL. Cuando se usa IA, recibe únicamente el período y los agregados seleccionados. Express inserta las cifras calculadas en las frases que cumplen el formato y usa texto local para las demás.
+
+`GET /api/agentes/reportes/indicadores/:indicator?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` vuelve a calcular un indicador autorizado. Los rangos de tickets incluyen ambos días según la zona horaria de Costa Rica. Los reportes y la comprobación omiten nombres, identificaciones y contenido de tickets.
+
 ### Preparar la demo
 
 En el proyecto de Supabase configurado ya se aplicaron las migraciones. Al preparar otra base con el esquema previo, ejecutá en orden [004_operacion_agentes.sql](backend/db/004_operacion_agentes.sql), [005_fuente_validacion.sql](backend/db/005_fuente_validacion.sql) y [006_automatizaciones.sql](backend/db/006_automatizaciones.sql) en el editor SQL. La primera agrega estados y metadatos de facturas y tickets y guarda los comunicados en una tabla con RLS. La segunda identifica la fuente tributaria. La tercera agrega marcas de aviso simulado y aísla las solicitudes ficticias. Las restricciones existentes de emisor y número de factura y de fecha del tipo de cambio garantizan unicidad.

@@ -239,37 +239,7 @@ export async function sendTicket(db, actor, body) {
   return ticket
 }
 
-export async function report(db, body, aiClient = createAiClient()) {
-  const from = date(body.desde)
-  const to = date(body.hasta)
-  if (from > to) fail(400, 'La fecha inicial debe preceder a la final.')
-  const { rows: [metrics] } = await db.query(
-    `SELECT
-      (SELECT count(*)::int FROM public.facturas WHERE fecha_emision BETWEEN $1 AND $2 AND estado_revision = 'confirmada') AS facturas_confirmadas,
-      (SELECT COALESCE(sum(total_crc_equivalente), 0)::text FROM public.facturas
-       WHERE fecha_emision BETWEEN $1 AND $2 AND estado_revision = 'confirmada') AS total_confirmado_crc,
-      (SELECT count(*)::int FROM public.tickets_consultas
-       WHERE (creado_en AT TIME ZONE 'America/Costa_Rica')::date BETWEEN $1 AND $2) AS tickets_recibidos,
-      (SELECT count(*)::int FROM public.tickets_consultas
-       WHERE (respondido_en AT TIME ZONE 'America/Costa_Rica')::date BETWEEN $1 AND $2) AS tickets_respondidos`,
-    [from, to],
-  )
-  let resumenEjecutivo = null
-  if (aiClient?.isConfigured()) {
-    const ai = await aiClient.generateText({
-      systemPrompt: 'Sos un analista de reportes institucionales. Redactá un resumen ejecutivo breve (máximo 2 oraciones) con estas métricas agregadas sin inventar cifras.',
-      userPrompt: JSON.stringify({ desde: from, hasta: to, ...metrics }),
-    })
-    if (ai?.text) resumenEjecutivo = ai.text
-  }
-  return {
-    desde: from,
-    hasta: to,
-    alcance: 'Agregados institucionales',
-    ...metrics,
-    ...(resumenEjecutivo ? { resumen_ejecutivo: resumenEjecutivo } : {}),
-  }
-}
+export { report } from './reportMetrics.js'
 
 const privacyFields = [
   [/c[eé]dula|identificaci[oó]n/i, 'Identificación', 'Comprobá si hace falta identificar a la persona para este trámite.'],

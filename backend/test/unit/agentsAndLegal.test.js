@@ -179,6 +179,12 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
         prioridad: 'alta',
         respuesta_sugerida: 'Borrador IA de respuesta.',
         hallazgos: [{ campo: 'Biometría', revision: 'Requiere consentimiento expreso.' }],
+        frases: [
+          { indicador: 'facturas_confirmadas', texto: 'Se confirmaron [[valor]] facturas.' },
+          { indicador: 'total_confirmado_crc', texto: 'El total subió 99% hasta [[valor]].' },
+          { indicador: 'tickets_recibidos', texto: 'Se recibieron [[valor]] y luego [[valor]].' },
+          { indicador: 'ingreso_inventado', texto: 'El ingreso llegó a [[valor]].' },
+        ],
       },
     }),
   }
@@ -202,8 +208,20 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
   assert.equal(ticket.respuesta_sugerida_ia, 'Borrador IA de respuesta.')
   assert.equal((await sendTicket(mockDb, staff, { expediente: 'DEMO-001', id: '8', respuesta: 'Listo', confirmar: true })).estado, 'respondido')
 
-  const rep = await report(mockDb, { desde: '2026-06-01', hasta: '2026-06-30' }, ai)
-  assert.equal(rep.resumen_ejecutivo, 'Resumen IA simulado.')
+  const reportAi = {
+    ...ai,
+    async generateJson(request) {
+      const payload = JSON.parse(request.userPrompt)
+      assert.deepEqual(Object.keys(payload).sort(), ['desde', 'hasta', 'indicadores'])
+      assert.deepEqual(payload.indicadores.map(item => item.valor), [2, '115429.50', 1, 1])
+      assert.equal(payload.indicadores.every(item => Object.keys(item).sort().join(',') === 'etiqueta,id,unidad,valor'), true)
+      return ai.generateJson()
+    },
+  }
+  const rep = await report(mockDb, { desde: '2026-06-01', hasta: '2026-06-30' }, reportAi)
+  assert.deepEqual(rep.observaciones[0], { indicador: 'facturas_confirmadas', texto: 'Se confirmaron 2 facturas.' })
+  assert.match(rep.resumen_ejecutivo, /CRC 115429\.50/)
+  assert.doesNotMatch(rep.resumen_ejecutivo, /99%|luego|ingreso/)
 
   const priv = await privacy({ formulario: 'Cédula y huella dactilar' }, ai)
   assert.ok(priv.hallazgos.some(item => item.campo === 'Identificación'))

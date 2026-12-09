@@ -15,6 +15,7 @@ import { agents, fail, review, staff } from '../services/agentAccess.js'
 import { scopedCase } from '../services/agentOperations.js'
 import { extractInvoice, invoiceTypes, invoiceUploadLimit } from '../services/invoiceImport.js'
 import { summarizeCurrencies } from '../services/multicurrencySummary.js'
+import { recalculateIndicator } from '../services/reportMetrics.js'
 
 const caseRoles = [...staff, 'Cliente']
 
@@ -46,6 +47,9 @@ export function createAgentsRouter({ pool, providers, requireSession, sameOrigin
   router.post('/consultas', requireRoles(caseRoles), sameOrigin, json({ limit: '16kb' }), controller.submitTicket)
   router.post('/consultas/responder', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.replyTicket)
   router.post('/reportes', requireRoles(review), sameOrigin, json({ limit: '16kb' }), validateBody(validateReportBody), controller.report)
+  router.get('/reportes/indicadores/:indicator', requireRoles(review), async (req, res) => {
+    res.json(await recalculateIndicator(pool, req.query, req.params.indicator))
+  })
   router.post('/privacidad', requireRoles(agents[4].roles), sameOrigin, json({ limit: '16kb' }), validateBody(validatePrivacyBody), controller.privacy)
   router.get('/comunicados', requireRoles(staff), controller.listAnnouncements)
   router.post('/comunicados', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), controller.createAnnouncement)
