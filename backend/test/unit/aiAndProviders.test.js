@@ -90,6 +90,21 @@ test('createProviders procesa Hacienda y BCCR XML real con mocks y bitácora', a
   assert.ok(queries.some(q => q.sql.includes('bitacoras_integraciones')))
 })
 
+test('BCCR conserva la fecha y las tasas de la última lectura cuando falla la consulta', async () => {
+  const stored = { fecha: '2025-01-02', compra: '502.1000', venta: '511.4000', fuente: 'BCCR' }
+  const database = {
+    async query(sql) {
+      assert.doesNotMatch(sql, /INSERT INTO public\.tipos_cambio_bccr/)
+      return { rows: sql.includes('FROM public.tipos_cambio_bccr') ? [stored] : [] }
+    },
+  }
+  const provider = createProviders(database, { BCCR_NAME: 'Prueba', BCCR_EMAIL: 'demo@example.com', BCCR_TOKEN: 'token' },
+    async () => ({ ok: false, status: 503 }))
+  const fallback = await provider.refreshExchange()
+  assert.deepEqual(fallback, { ...stored, desactualizada: true, creada: false,
+    aviso: 'No se pudo actualizar. Se muestra la última lectura disponible.' })
+})
+
 test('createMailer reporta no configurado o envía correo real vía API HTTP simulada', async () => {
   const unconfigured = createMailer({ env: {} })
   assert.equal(unconfigured.isConfigured(), false)

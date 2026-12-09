@@ -482,8 +482,32 @@ function ProviderQuery({ provider, readOnly }) {
     </form>
     {status.busy && <p role="status">Consultando…</p>}
     {status.error && <p role="alert" className="text-focus">{status.error}</p>}
-    {result && <div role="status"><Result data={result} /></div>}
+    {result && <div role="status">{bccr ? <BccrReading reading={result} /> : <Result data={result} />}</div>}
   </section>
+}
+
+const bccrRateFormat = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 })
+
+function BccrReading({ reading }) {
+  const [year, month, day] = reading.fecha.split('-')
+  const date = `${day}/${month}/${year}`
+  return <div className="grid gap-3">
+    <dl className="grid grid-cols-2 gap-3">
+      <div className="work-inset p-3">
+        <dt className="text-sm text-silver">Compra</dt>
+        <dd className="font-semibold">{bccrRateFormat.format(Number(reading.compra))} CRC por USD</dd>
+      </div>
+      <div className="work-inset p-3">
+        <dt className="text-sm text-silver">Venta</dt>
+        <dd className="font-semibold">{bccrRateFormat.format(Number(reading.venta))} CRC por USD</dd>
+      </div>
+    </dl>
+    <p className="text-sm text-silver">
+      {reading.fuente} · {reading.desactualizada || reading.aviso ? 'Dato del ' : 'Lectura del '}
+      <time dateTime={reading.fecha}>{date}</time>
+    </p>
+    {reading.desactualizada && reading.aviso && <p className="text-sm text-focus">{reading.aviso}</p>}
+  </div>
 }
 
 function Result({ data, hidden = [] }) {

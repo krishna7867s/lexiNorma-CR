@@ -291,6 +291,8 @@ Al guardar el formulario, Express consulta a Hacienda por el emisor. Si Hacienda
 
 En **Agentes → Contable multimoneda**, elegí un período y, si hace falta, indicá el código del expediente. El resumen calcula en PostgreSQL los totales de facturas confirmadas por expediente y moneda. La tabla de detalle muestra el folio y, para facturas en dólares, la tasa, la fecha y la fuente registradas al procesar cada factura. Los equivalentes se leen del registro y se conservan aunque la tabla de tasas de BCCR cambie después. Las facturas sin equivalente quedan identificadas.
 
+En esa misma pantalla, **Consultar tipo de cambio** muestra compra y venta en colones por dólar. Si el BCCR falla y hay una lectura guardada, aparece **Dato del dd/mm/aaaa** con la fecha original y un aviso. La fuente distingue las lecturas del BCCR de las simuladas.
+
 `GET /api/agentes/conversion/resumen` recibe `desde` y `hasta` en formato `AAAA-MM-DD` y acepta `expediente` y el cursor `despues` como filtros opcionales. Devuelve `grupos`, hasta 50 `facturas` y el cursor `siguiente` para continuar. Los totales cubren todo el período filtrado, independientemente de la página del detalle.
 
 Administración y Auditoría tienen visibilidad institucional de este resumen. El Colaborador ve sus expedientes asignados. La consulta es de solo lectura y no incluye nombres de emisores ni identificaciones. El resumen se calcula localmente sin enviar facturas a un modelo. La calculadora individual de USD a CRC sigue disponible en la misma pantalla.
