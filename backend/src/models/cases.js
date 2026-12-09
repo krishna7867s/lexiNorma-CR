@@ -1,4 +1,20 @@
-import { fail, field, id } from '../services/agentAccess.js'
+import { fail, field, id, transaction } from '../services/agentAccess.js'
+
+const statuses = ['Abierto', 'En trámite', 'Cerrado']
+const managementFields = `id_expediente::text AS id, codigo_caso AS code, titulo AS title,
+  descripcion AS description, estado AS status, id_cliente::text AS client,
+  id_abogado_responsable::text AS collaborator`
+
+function caseFields(body) {
+  const code = field(body.codigo, 30, 'código').toUpperCase()
+  if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(code)) fail(400, 'Usá letras, números y guiones en el código.')
+  const title = field(body.titulo, 160, 'título')
+  const description = body.descripcion == null || body.descripcion === ''
+    ? null : field(body.descripcion, 2000, 'descripción')
+  const status = body.estado ?? 'Abierto'
+  if (!statuses.includes(status)) fail(400, 'Elegí un estado válido.')
+  return [code, title, description, status]
+}
 
 const assignees = `SELECT DISTINCT u.id_usuario, u.nombre_completo, r.nombre AS rol
   FROM public.usuarios u
@@ -17,6 +33,53 @@ const documentFields = `d.id_documento::text AS id, d.titulo AS title, d.version
 
 export function createCases(pool) {
   return {
+    async listManaged(actor) {
+      const { rows } = await pool.query(
+        `SELECT ${managementFields} FROM public.expedientes
+         WHERE ($1 = 'Administrador' OR id_abogado_responsable = $2)
+         ORDER BY codigo_caso`, [actor.role, actor.userId],
+      )
+      return rows
+    },
+
+    async updateManaged(actor, caseId, body) {
+      const fields = caseFields(body)
+      try {
+        return await transaction(pool, async db => {
+          const { rows: [current] } = await db.query(
+            `SELECT ${managementFields} FROM public.expedientes WHERE id_expediente = $1
+             AND ($2 = 'Administrador' OR id_abogado_responsable = $3) FOR UPDATE`,
+            [caseId, actor.role, actor.userId],
+          )
+          if (!current) fail(404, 'El expediente no está disponible.')
+          if (current.status.toLowerCase() === 'cerrado') fail(409, 'El expediente cerrado es de solo lectura.')
+          let { client, collaborator } = current
+          if (actor.role === 'Administrador') {
+            client = body.cliente === undefined ? client : id(body.cliente)
+            collaborator = body.colaborador === undefined ? collaborator : id(body.colaborador)
+            const { rows: [valid] } = await db.query(
+              `WITH available AS (${assignees})
+               SELECT ($1::bigint = $2::bigint OR EXISTS (SELECT 1 FROM available WHERE id_usuario = $1 AND rol = 'Cliente')) AS client,
+                      ($3::bigint IS NOT DISTINCT FROM $4::bigint OR EXISTS (SELECT 1 FROM available WHERE id_usuario = $3 AND rol = 'Colaborador')) AS collaborator`,
+              [client, current.client, collaborator, current.collaborator],
+            )
+            if (!valid.client || !valid.collaborator) fail(400, 'Elegí un Cliente y un Colaborador activos.')
+          } else if (body.cliente !== undefined || body.colaborador !== undefined) {
+            fail(403, 'Solo el Administrador puede cambiar las asignaciones.')
+          }
+          const { rows: [updated] } = await db.query(
+            `UPDATE public.expedientes SET codigo_caso = $1, titulo = $2, descripcion = $3, estado = $4,
+               id_cliente = $5, id_abogado_responsable = $6 WHERE id_expediente = $7
+             RETURNING ${managementFields}`, [...fields, client, collaborator, caseId],
+          )
+          return updated
+        })
+      } catch (error) {
+        if (error.code === '23505') fail(409, 'Ya existe un expediente con ese código.')
+        throw error
+      }
+    },
+
     async listAssignees() {
       const { rows } = await pool.query(
         `SELECT id_usuario::text AS id, nombre_completo AS name, rol
@@ -26,26 +89,22 @@ export function createCases(pool) {
     },
 
     async createAssigned(body) {
-      const code = field(body.codigo, 30, 'código').toUpperCase()
-      if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(code)) fail(400, 'Usá letras, números y guiones en el código.')
-      const title = field(body.titulo, 160, 'título')
-      const description = body.descripcion == null || body.descripcion === ''
-        ? null : field(body.descripcion, 2000, 'descripción')
+      const fields = caseFields(body)
       const client = id(body.cliente)
       const collaborator = id(body.colaborador)
       const { rows: [result] } = await pool.query(
         `WITH available AS (${assignees}),
          assignment AS (
-           SELECT EXISTS (SELECT 1 FROM available WHERE id_usuario = $4 AND rol = 'Cliente') AS client_ok,
-                  EXISTS (SELECT 1 FROM available WHERE id_usuario = $5 AND rol = 'Colaborador') AS collaborator_ok
+           SELECT EXISTS (SELECT 1 FROM available WHERE id_usuario = $5 AND rol = 'Cliente') AS client_ok,
+                  EXISTS (SELECT 1 FROM available WHERE id_usuario = $6 AND rol = 'Colaborador') AS collaborator_ok
          ), inserted AS (
-           INSERT INTO public.expedientes (codigo_caso, titulo, descripcion, id_cliente, id_abogado_responsable)
-           SELECT $1, $2, $3, $4, $5 FROM assignment WHERE client_ok AND collaborator_ok
+           INSERT INTO public.expedientes (codigo_caso, titulo, descripcion, estado, id_cliente, id_abogado_responsable)
+           SELECT $1, $2, $3, $4, $5, $6 FROM assignment WHERE client_ok AND collaborator_ok
            ON CONFLICT (codigo_caso) DO NOTHING
-           RETURNING codigo_caso AS code, titulo AS title, estado AS status
+           RETURNING ${managementFields}
          )
          SELECT client_ok, collaborator_ok, (SELECT row_to_json(inserted) FROM inserted) AS record
-         FROM assignment`, [code, title, description, client, collaborator],
+         FROM assignment`, [...fields, client, collaborator],
       )
       if (!result.client_ok || !result.collaborator_ok) fail(400, 'Elegí un Cliente y un Colaborador activos.')
       if (!result.record) fail(409, 'Ya existe un expediente con ese código.')

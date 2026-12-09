@@ -240,6 +240,31 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     (SELECT count(*)::int FROM lexinorma_private.contratos_pdf) AS files`)
   assert.deepEqual(counts.rows, [{ docs: 9, files: 3 }])
 
+  const managed = async cookie => (await request(management, { cookie })).json()
+  assert.equal((await request(management, { cookie: maria })).status, 403)
+  const assigned = await managed(staff)
+  assert.deepEqual(assigned.map(item => item.code), ['DEMO-001'])
+  const [one, two] = await managed(admin)
+  const update = (record, cookie, fields = {}, options = {}) => request(`${management}/${record.id}`, {
+    cookie, method: 'PUT', body: { codigo: record.code, titulo: record.title, descripcion: record.description,
+      estado: 'En trámite', ...fields }, ...options,
+  })
+  assert.equal((await update(two, staff)).status, 404)
+  assert.equal((await update(one, staff, { cliente: '2' })).status, 403)
+  assert.equal((await update(one, admin, { codigo: two.code })).status, 409)
+  assert.equal((await update(one, staff, {}, { source: 'https://example.test' })).status, 403)
+  const changed = await update(one, staff, { titulo: 'Contrato en trámite' })
+  assert.equal(changed.status, 200)
+  assert.equal((await changed.json()).status, 'En trámite')
+  const reassigned = await update(two, admin, { codigo: 'DEMO-002-NUEVO', cliente: '1', colaborador: '3' })
+  assert.equal(reassigned.status, 200)
+  assert.equal((await request('/expedientes/DEMO-002-NUEVO', { cookie: diego })).status, 404)
+  assert.equal((await request('/expedientes/DEMO-002-NUEVO', { cookie: maria })).status, 200)
+  assert.equal((await update(one, staff, { estado: 'Cerrado' })).status, 200)
+  assert.equal((await update(one, admin)).status, 409)
+  assert.equal((await upload(uploadPath)).status, 409)
+  assert.equal((await request('/expedientes/DEMO-001', { cookie: maria })).status, 200)
+
   const portal = '/gestion/acceso/bloqueos'
   const mariaEmail = 'maria@example.test'
   for (let index = 0; index < 5; index++) {

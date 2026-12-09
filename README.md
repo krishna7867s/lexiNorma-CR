@@ -49,7 +49,7 @@ El anteproyecto define RF-01 a RF-28 y RNF-01 a RNF-08. El levantamiento amplía
 | Entrega | Avance y pendientes de aceptación |
 | --- | --- |
 | Acceso y seguridad | RF-02 usa 30 minutos de sesión por defecto. RF-03 emite enlaces de 30 minutos y limita la recuperación a tres solicitudes por correo normalizado en una ventana de una hora. Una vez configurado el proveedor, una solicitud aceptada devuelve el mismo mensaje aunque el correo no exista o el envío falle. Los límites HTTP de RNF-09 están implementados en Express. RF-38 implementa el bloqueo persistente y el desbloqueo administrativo. RF-37 implementa la selección de rol activo y el cambio de rol con rotación de sesión. |
-| Expedientes, documentos y gobierno | Ya hay alcance por rol, expedientes, versiones PDF, revisión de cláusulas y citas. Quedan por verificar cada criterio de gestión de usuarios y roles, asignaciones, auditoría general y eliminación de datos con las reglas de retención. |
+| Expedientes, documentos y gobierno | RF-05 permite gestionar cuentas y roles con auditoría. RF-06 incorpora el listado operativo, la edición y el cierre de expedientes. Ya hay versiones PDF, revisión de cláusulas y citas. Quedan pendientes las asignaciones adicionales de RF-35, la auditoría general y la verificación de la eliminación de datos con las reglas de retención. |
 | Agentes e integraciones | Hay ocho agentes y tres flujos n8n con pruebas en ambiente aislado. Queda verificar proveedores reales, el recorrido completo de correo y n8n en el entorno de despliegue y los criterios de aprobación y auditoría del levantamiento. |
 | Verificación del producto | Comparar las pantallas restantes contra Stitch y ejecutar las verificaciones de accesibilidad, desempeño, respaldo, restauración y despliegue que piden los RNF. |
 
@@ -129,7 +129,16 @@ La [guía del entorno de pruebas](docs/beta-privada.md) explica el arranque desd
 
 Entrá como Administrador y abrí **Crear expediente**. Ingresá un código único y un título, y elegí un Cliente y un Colaborador responsable activos. Después de guardar, el Cliente verá el expediente en **Mis expedientes** y el Colaborador podrá seleccionarlo en las herramientas jurídicas.
 
-`GET /api/gestion/expedientes/asignables` devuelve las cuentas activas habilitadas para esos roles. `POST /api/gestion/expedientes` recibe `codigo`, `titulo`, `descripcion` opcional y los identificadores de cuenta `cliente` y `colaborador` como cadenas. Ambas rutas requieren sesión de Administrador; la creación requiere el origen de la app. Devuelve `201` al crear, `400` para datos o asignaciones inválidas y `409` si el código ya existe. Las pruebas se ejecutan con `node --test backend/test/contracts.beta.integration.js`.
+En **Gestionar expedientes** (RF-06, HU-06), el Administrador puede crear, editar y cambiar el cliente o el responsable. El Colaborador ve únicamente los expedientes a su cargo y puede editar su código, título, descripción y estado. Un Cliente conserva el acceso de lectura a sus propios expedientes. En una base de pruebas, creá un expediente como Administrador, cambialo a **En trámite** como responsable y pasalo a **Cerrado** al final. Al cerrarlo, permanece disponible para consulta y se bloquean la edición, las cargas y publicaciones de contratos y los cambios de facturas y tickets vinculados.
+
+| Método y ruta | Contrato |
+| --- | --- |
+| `GET /api/gestion/expedientes` | Lista expedientes con su ID, código, título, descripción, estado, cliente y responsable. Requiere Administrador o Colaborador y aplica el alcance correspondiente. |
+| `GET /api/gestion/expedientes/asignables` | Lista cuentas activas habilitadas como Cliente o Colaborador. Requiere Administrador. |
+| `POST /api/gestion/expedientes` | Crea con `codigo`, `titulo`, `descripcion` opcional, `cliente` y `colaborador` como identificadores de cadena, y `estado` opcional. Requiere Administrador y devuelve 201. |
+| `PUT /api/gestion/expedientes/:id` | Guarda `codigo`, `titulo`, `descripcion` y `estado`. El Administrador también puede enviar `cliente` y `colaborador`. Devuelve 200 con el expediente actualizado. |
+
+Los estados que se pueden guardar son `Abierto`, `En trámite` y `Cerrado`. Las escrituras requieren el origen de la app. La API devuelve 400 para datos inválidos, 403 para un rol no habilitado, 404 para un expediente fuera de alcance y 409 para un código duplicado o un expediente cerrado. Cambiar el código cambia las URLs que lo contienen. Ejecutá `npm.cmd run test:beta` para verificar permisos y transiciones con PostgreSQL aislado.
 
 En una base PostgreSQL de pruebas con las tablas y la demo del contrato ya cargadas, aplicá [010_contratos_pdf.sql](backend/db/010_contratos_pdf.sql) antes de arrancar la app. En Supabase podés usar el editor SQL. La migración puede repetirse y conserva los contratos ficticios. La conexión de Express debe usar el rol que aplica la migración o un rol de servidor con los permisos correspondientes.
 

@@ -71,8 +71,8 @@ export default function PanelPage() {
           {caseRoute && canConsult && <NavLink to={`/panel/expedientes/${encodeURIComponent(caseRoute.params.code)}/juridico`}
             className={({ isActive }) => isActive ? 'work-active' : ''}>Consulta jurídica</NavLink>}
           <NavLink to="/panel/agentes" className={({ isActive }) => isActive ? 'work-active' : ''}>Agentes</NavLink>
-          {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/expedientes"
-            className={({ isActive }) => isActive ? 'work-active' : ''}>Crear expediente</NavLink>}
+          {profile.roles.some(role => ['Administrador', 'Colaborador'].includes(role)) && <NavLink to="/panel/gestion/expedientes"
+            className={({ isActive }) => isActive ? 'work-active' : ''}>Gestionar expedientes</NavLink>}
           {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/acceso"
             className={({ isActive }) => isActive ? 'work-active' : ''}>Bloqueos de acceso</NavLink>}
           {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/usuarios"

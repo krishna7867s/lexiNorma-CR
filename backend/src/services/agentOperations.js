@@ -1,14 +1,15 @@
 import { amount, date, fail, field, id } from './agentAccess.js'
 import { createAiClient } from './aiClient.js'
 
-export async function scopedCase(db, actor, code) {
+export async function scopedCase(db, actor, code, { edit = false } = {}) {
   const { rows: [record] } = await db.query(
-    `SELECT id_expediente, id_cliente FROM public.expedientes WHERE codigo_caso = $1
+    `SELECT id_expediente, id_cliente, estado FROM public.expedientes WHERE codigo_caso = $1
        AND ($2 = 'Administrador' OR ($2 = 'Cliente' AND id_cliente = $3)
-            OR ($2 = 'Colaborador' AND id_abogado_responsable = $3))`,
+            OR ($2 = 'Colaborador' AND id_abogado_responsable = $3))${edit ? ' FOR UPDATE' : ''}`,
     [field(code, 30, 'expediente'), actor.role, actor.userId],
   )
   if (!record) fail(404, 'El expediente no está disponible.')
+  if (edit && /^cerrado$/i.test(record.estado)) fail(409, 'El expediente cerrado es de solo lectura.')
   return record
 }
 
@@ -38,7 +39,7 @@ export function identification(value) {
 }
 
 export async function readInvoice(db, actor, body, providers, { retry = false, aiClient = createAiClient() } = {}) {
-  const record = await scopedCase(db, actor, body.expediente)
+  const record = await scopedCase(db, actor, body.expediente, { edit: true })
   const issuerId = identification(body.identificacion)
   const name = field(body.emisor, 160, 'emisor')
   const number = field(body.numero, 64, 'número')
@@ -110,7 +111,7 @@ export async function readInvoice(db, actor, body, providers, { retry = false, a
 }
 
 export async function confirmInvoice(db, actor, body, providers) {
-  const record = await scopedCase(db, actor, body.expediente)
+  const record = await scopedCase(db, actor, body.expediente, { edit: true })
   if (body.confirmar !== true) fail(400, 'Marcá la confirmación humana.')
   const { rows: [invoice] } = await db.query(
     `UPDATE public.facturas SET estado_revision = 'confirmada', confirmado_por = $3, confirmado_en = now()
@@ -168,7 +169,7 @@ export async function tickets(db, actor, code) {
 }
 
 export async function submitTicket(db, actor, body, aiClient = createAiClient()) {
-  const record = await scopedCase(db, actor, body.expediente)
+  const record = await scopedCase(db, actor, body.expediente, { edit: true })
   const subject = field(body.asunto, 160, 'asunto')
   const message = field(body.mensaje, 3000, 'mensaje')
   const input = `${subject} ${message}`.toLowerCase()
@@ -203,7 +204,7 @@ export async function submitTicket(db, actor, body, aiClient = createAiClient())
 }
 
 export async function sendTicket(db, actor, body) {
-  const record = await scopedCase(db, actor, body.expediente)
+  const record = await scopedCase(db, actor, body.expediente, { edit: true })
   if (body.confirmar !== true) fail(400, 'Confirmá la respuesta antes de publicarla.')
   const { rows: [ticket] } = await db.query(
     `UPDATE public.tickets_consultas SET estado = 'respondido', respuesta_enviada = $3,

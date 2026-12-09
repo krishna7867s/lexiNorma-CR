@@ -1,6 +1,7 @@
 import { Router, json } from 'express'
 import { createCasesController } from '../controllers/casesController.js'
 import { requireRoles } from '../middlewares/authMiddleware.js'
+import { id, staff } from '../services/agentAccess.js'
 
 export function createCasesRouter(cases, requireSession) {
   const router = Router()
@@ -16,12 +17,19 @@ export function createCasesRouter(cases, requireSession) {
 
 export function createCaseManagementRouter(cases, requireSession, sameOrigin) {
   const router = Router()
-  router.use(requireSession, requireRoles(['Administrador']))
-  router.get('/asignables', async (_req, res) => {
+  router.use(requireSession, requireRoles(staff))
+  const requireAdmin = requireRoles(['Administrador'])
+  router.get('/', async (_req, res) => {
+    res.json(await cases.listManaged(res.locals.actor))
+  })
+  router.get('/asignables', requireAdmin, async (_req, res) => {
     res.json(await cases.listAssignees())
   })
-  router.post('/', sameOrigin, json({ limit: '16kb' }), async (req, res) => {
+  router.post('/', requireAdmin, sameOrigin, json({ limit: '16kb' }), async (req, res) => {
     res.status(201).json(await cases.createAssigned(req.body ?? {}))
+  })
+  router.put('/:id', sameOrigin, json({ limit: '16kb' }), async (req, res) => {
+    res.json(await cases.updateManaged(res.locals.actor, id(req.params.id), req.body ?? {}))
   })
   return router
 }
