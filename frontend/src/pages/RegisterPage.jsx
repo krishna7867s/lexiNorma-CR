@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { authRequest } from '../authApi.js'
-import logo from '../assets/lexinorma-cr.png'
-import './login.css'
+import AccessMasthead from './AccessMasthead.jsx'
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false)
@@ -40,13 +39,7 @@ export default function RegisterPage() {
 
   return (
     <main className="login-page">
-      <header className="login-masthead">
-        <img src={logo} width="1200" height="495" alt="LexiNorma CR" />
-        <div className="login-masthead-copy">
-          <p className="login-kicker">Registro de clientes</p>
-          <p className="font-editorial">LexiNorma CR</p>
-        </div>
-      </header>
+      <AccessMasthead label="Registro de clientes" />
 
       <nav className="login-navigation" aria-label="Navegación de registro">
         <Link className="login-primary" to="/login">← Volver al acceso</Link>

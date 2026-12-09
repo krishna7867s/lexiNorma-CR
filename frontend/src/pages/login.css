@@ -1,6 +1,6 @@
 .login-page {
-  --login-inset: #101014;
-  --login-border: #353439;
+  --login-inset: var(--surface-inset);
+  --login-border: var(--surface-border);
   width: min(91.2%, 1320px);
   margin-inline: auto;
   padding-block: 20px 44px;
@@ -11,21 +11,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  min-height: 168px;
+  min-height: 120px;
   padding: 22px 28px;
-  border: 1px solid #25242b;
-  border-radius: 10px;
-  background: radial-gradient(ellipse at right top, #24131b, transparent 55%), var(--login-inset);
+  border: 1px solid var(--login-border);
+  border-radius: 4px;
+  background: var(--surface-header);
 }
 
+.login-brand { width: min(245px, 35%); }
+
 .login-masthead img {
-  width: min(310px, 48%);
+  width: 100%;
   height: auto;
   border-radius: 5px;
 }
 
 .login-masthead-copy {
-  text-align: right;
+  margin-right: auto;
+  text-align: left;
 }
 
 .login-masthead-copy .font-editorial {
@@ -65,6 +68,7 @@
 .login-navigation .login-primary {
   border-color: var(--color-burgundy);
   background: var(--color-burgundy);
+  color: var(--color-on-accent);
 }
 
 .login-navigation a:hover {
@@ -86,19 +90,15 @@
 .login-card {
   padding: 24px;
   border: 1px solid var(--login-border);
-  border-radius: 10px;
+  border-radius: 4px;
   background-color: var(--color-graphite);
-  box-shadow: 0 12px 24px rgb(0 0 0 / 18%);
   scroll-margin-top: 16px;
 }
 
 .login-form-card {
   position: relative;
   padding: 28px;
-  background:
-    linear-gradient(90deg, var(--color-burgundy), var(--color-focus), var(--color-burgundy))
-    top / 100% 4px no-repeat,
-    var(--color-graphite);
+  border-top: 3px solid var(--color-burgundy);
 }
 
 .login-card h1,
@@ -149,14 +149,14 @@
   min-width: 0;
   min-height: 54px;
   padding-inline: 14px;
-  border: 1px solid #605e69;
+  border: 1px solid var(--color-line);
   border-radius: 5px;
   background-color: var(--login-inset);
   font-size: 1rem;
 }
 
 .login-field input::placeholder {
-  color: #a5a3ac;
+  color: var(--color-silver);
 }
 
 .login-password {
@@ -167,7 +167,7 @@
 
 .login-password button {
   min-width: 78px;
-  border: 1px solid #605e69;
+  border: 1px solid var(--color-line);
   border-radius: 5px;
   color: var(--color-silver);
   font-weight: 650;
@@ -185,6 +185,7 @@
   padding-inline: 16px;
   border-radius: 5px;
   background: var(--color-burgundy);
+  color: var(--color-on-accent);
   font-weight: 700;
 }
 
@@ -238,8 +239,8 @@
     padding: 14px 16px 18px;
   }
 
-  .login-masthead img {
-    width: min(238px, 100%);
+  .login-brand {
+    width: min(180px, 65%);
   }
 
   .login-masthead-copy {

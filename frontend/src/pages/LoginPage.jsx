@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { authRequest } from '../authApi.js'
-import logo from '../assets/lexinorma-cr.png'
-
-import './login.css'
+import AccessMasthead from './AccessMasthead.jsx'
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
@@ -43,16 +41,9 @@ export default function LoginPage() {
 
   return (
     <main className="login-page">
-      <header className="login-masthead">
-        <img src={logo} width="1200" height="495" alt="LexiNorma CR" />
-        <div className="login-masthead-copy">
-          <p className="login-kicker">Portal privado</p>
-          <p className="font-editorial">Acceso a LexiNorma CR</p>
-        </div>
-      </header>
+      <AccessMasthead label="Portal privado" title="Acceso a LexiNorma CR" />
 
       <nav className="login-navigation" aria-label="Secciones de acceso">
-        <Link to="/">Inicio</Link>
         <a className="login-primary" href="#acceso">Iniciar sesión <span aria-hidden="true">→</span></a>
         <a href="#acceso-por-rol">Acceso por rol</a>
         <a href="#ayuda-acceso">Ayuda de acceso</a>
@@ -105,7 +96,7 @@ export default function LoginPage() {
         <aside className="login-sidebar" aria-label="Información de acceso">
           <section id="acceso-por-rol" tabIndex={-1} className="login-card login-access" aria-labelledby="login-access-title">
             <p className="login-kicker">Acceso por rol</p>
-            <h2 id="login-access-title">Tu espacio de trabajo</h2>
+            <h2 id="login-access-title">Tu cuenta define lo que podés consultar</h2>
             <p>Al ingresar, tu cuenta determina qué expedientes y herramientas podés consultar.</p>
             <dl>
               <div><dt>Cliente</dt><dd>Expedientes, documentos y consultas</dd></div>

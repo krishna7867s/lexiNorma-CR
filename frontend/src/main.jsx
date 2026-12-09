@@ -16,6 +16,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage.jsx'
 import GovernanceDocPage from './pages/GovernanceDocPage.jsx'
 import NormativaPage from './pages/NormativaPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
+import { ThemeProvider } from './theme.jsx'
 import './styles.css'
 
 function PanelIndex() {
@@ -24,6 +25,7 @@ function PanelIndex() {
 }
 
 createRoot(document.getElementById('root')).render(
+  <ThemeProvider>
   <BrowserRouter>
     <Routes>
       <Route path="/" element={<HomePage />} />
@@ -52,5 +54,6 @@ createRoot(document.getElementById('root')).render(
         <a className="mt-4 inline-block underline" href="/login">Ir al acceso</a>
       </main>} />
     </Routes>
-  </BrowserRouter>,
+  </BrowserRouter>
+  </ThemeProvider>,
 )

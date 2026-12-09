@@ -5,7 +5,7 @@ import sampleInvoice from '../assets/factura-demo.json'
 import sampleInvoiceUrl from '../assets/factura-demo.json?url'
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
-const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold hover:bg-burgundy-hover disabled:opacity-60'
+const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
 const titles = {
   id: 'Folio', numero: 'Número', estado: 'Estado', validacion: 'Validación tributaria',
   fuente_validacion: 'Fuente de validación',

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { apiRequest } from '../authApi.js'
-import logo from '../assets/lexinorma-cr.png'
-import './login.css'
+import AccessMasthead from './AccessMasthead.jsx'
 
 export default function GovernanceDocPage({ kind }) {
   const [docs, setDocs] = useState(null)
@@ -20,13 +19,7 @@ export default function GovernanceDocPage({ kind }) {
 
   return (
     <main className="login-page">
-      <header className="login-masthead">
-        <img src={logo} width="1200" height="495" alt="LexiNorma CR" />
-        <div className="login-masthead-copy">
-          <p className="login-kicker">Gobernanza · Ley N.° 8968</p>
-          <p className="font-editorial">LexiNorma CR</p>
-        </div>
-      </header>
+      <AccessMasthead label="Gobernanza · Ley N.° 8968" />
 
       <nav className="login-navigation" aria-label="Documentos legales">
         <Link className="login-primary" to="/login">← Volver al acceso</Link>

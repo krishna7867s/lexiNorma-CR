@@ -4,6 +4,8 @@ Copiloto jurídico para cooperativas y bufetes costarricenses. Express usa la ba
 
 La portada pública está en `http://127.0.0.1:5173/`. Desde ahí, **Iniciar sesión** abre `/login`. El área privada empieza en `/panel` y requiere una sesión válida.
 
+Usá **Claro** u **Oscuro** en el encabezado. La preferencia se guarda en el navegador y se comparte entre la portada, el acceso y el panel. En la portada, **Versiones** abre dos versiones ficticias que podés comparar en **Rayos X**.
+
 Este repositorio contiene la demo y el avance solicitado del proyecto LexiNorma CR.
 
 ## Configuración local en Windows

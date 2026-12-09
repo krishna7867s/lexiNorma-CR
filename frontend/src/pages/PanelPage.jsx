@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useMatch, useNavigate } from 'react-router'
 import { authRequest } from '../authApi.js'
-import logo from '../assets/lexinorma-cr.png'
+import { ThemeControl } from '../theme.jsx'
 import './workspace.css'
 
 export default function PanelPage() {
@@ -54,14 +54,17 @@ export default function PanelPage() {
   return (
     <div className="work-layout">
       <header className="work-topbar">
-        <img src={logo} alt="LexiNorma CR" width="1200" height="495" />
+        <Link className="editorial-brand work-brand" to="/" aria-label="Ir a la portada pública">LexiNorma <em>CR</em></Link>
         <div className="work-context">{legalRoute ? 'Consola jurídica' : profile?.roles.includes('Cliente') ? 'Portal del cliente' : 'Panel de trabajo'}</div>
-        {profile && <div className="work-account">
-          <div><strong>{profile.name}</strong><span>{profile.roles.join(', ')}</span></div>
-          <button type="button" disabled={pending} onClick={logout} className="work-secondary">
-            {pending ? 'Cerrando…' : 'Cerrar sesión'}
-          </button>
-        </div>}
+        <div className="work-controls">
+          <ThemeControl />
+          {profile && <div className="work-account">
+            <div><strong>{profile.name}</strong><span>{profile.roles.join(', ')}</span></div>
+            <button type="button" disabled={pending} onClick={logout} className="work-secondary">
+              {pending ? 'Cerrando…' : 'Cerrar sesión'}
+            </button>
+          </div>}
+        </div>
       </header>
       {profile && <nav className="work-navigation" aria-label="Navegación del panel">
         <div className="work-nav-group">
