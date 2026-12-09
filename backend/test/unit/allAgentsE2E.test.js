@@ -191,6 +191,16 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(imported.status, 200)
   assert.equal(imported.json().estado, 'pendiente_revision')
   assert.equal(imported.json().validacion, 'error_proveedor')
+  for (const [ext, mime] of [['jpg', 'image/jpeg'], ['png', 'image/png']]) {
+    const image = await readFile(new URL(`../fixtures/factura-ocr.${ext}`, import.meta.url))
+    const ocr = await extract(extractionPath, colab, image, mime)
+    assert.equal(ocr.status, 200)
+    assert.deepEqual(ocr.json().campos, {
+      emisor: 'Proveedor de prueba', identificacion: '0000000002', numero: 'EJEMPLO-101',
+      fecha: '2026-06-01', moneda: 'CRC', subtotal: '100.00', impuestos: '13.00', total: '113.00',
+    })
+    assert.equal((await extract(extractionPath, colab, image, mime === 'image/png' ? 'image/jpeg' : 'image/png')).status, 415)
+  }
 
   const r4 = await call('agentes/conversion', {
     method: 'POST', cookie: auditor,

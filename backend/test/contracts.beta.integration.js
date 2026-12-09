@@ -289,6 +289,32 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   await db.exec('ALTER TABLE lexinorma_private.contratos_pdf DROP CONSTRAINT simular_error')
   // Simulate a separate browser so format checks have their own HTTP rate-limit bucket.
   clientAddress = '192.0.2.2'
+  const invoicePdf = selectablePdf([
+    'Emisor: Proveedor de prueba',
+    'Identificacion: 0000000002',
+    'Numero de factura: EJEMPLO-102',
+    'Fecha de emision: 01/06/2026',
+    'Moneda: CRC',
+    'Subtotal: 1.000,00',
+    'Impuestos: 130.00',
+    'Total: 1.130,00',
+  ])
+  const extraction = await request('/agentes/facturas/DEMO-001/extraer', {
+    method: 'POST', body: invoicePdf, type: 'application/pdf', cookie: staff,
+  })
+  assert.equal(extraction.status, 200)
+  assert.deepEqual((await extraction.json()).campos, {
+    emisor: 'Proveedor de prueba', identificacion: '0000000002', numero: 'EJEMPLO-102',
+    fecha: '2026-06-01', moneda: 'CRC', subtotal: '1000.00', impuestos: '130.00', total: '1130.00',
+  })
+  const partialInvoice = await request('/agentes/facturas/DEMO-001/extraer', {
+    method: 'POST', body: selectablePdf(['Total: 113.00', 'Total: 103.00']), type: 'application/pdf', cookie: staff,
+  })
+  assert.equal(partialInvoice.status, 200)
+  const partialFields = await partialInvoice.json()
+  assert.equal(partialFields.campos.total, '')
+  assert.equal(partialFields.campos.moneda, '')
+  assert.match(partialFields.avisos[0], /total/)
   const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   const docx = await readFile(new URL('./fixtures/contrato-minimo.docx', import.meta.url))
   const txt = Buffer.from('Cláusula 4. Para terminar el contrato, se exige un preaviso de 90 días.')

@@ -13,7 +13,7 @@ import {
 import { createAgentsModel } from '../models/agentsModel.js'
 import { agents, fail, review, staff } from '../services/agentAccess.js'
 import { scopedCase } from '../services/agentOperations.js'
-import { extractInvoiceXml, invoiceXmlLimit, invoiceXmlTypes } from '../services/invoiceXml.js'
+import { extractInvoice, invoiceTypes, invoiceUploadLimit } from '../services/invoiceImport.js'
 
 const caseRoles = [...staff, 'Cliente']
 
@@ -30,10 +30,10 @@ export function createAgentsRouter({ pool, providers, requireSession, sameOrigin
   router.post('/facturas/:code/extraer', requireRoles(staff), sameOrigin, async (req, res, next) => {
     const record = await scopedCase(pool, res.locals.actor, req.params.code)
     if (record.estado.toLowerCase() === 'cerrado') fail(409, 'El expediente cerrado es de solo lectura.')
-    if (!req.is(invoiceXmlTypes)) fail(415, 'La extracción admite facturas electrónicas en XML.')
+    if (!req.is(invoiceTypes)) fail(415, 'Elegí una factura XML, PDF, JPG o PNG.')
     next()
-  }, raw({ type: invoiceXmlTypes, limit: invoiceXmlLimit, inflate: false }), (req, res) => {
-    res.json(extractInvoiceXml(req.body))
+  }, raw({ type: invoiceTypes, limit: invoiceUploadLimit, inflate: false }), async (req, res) => {
+    res.json(await extractInvoice(req.body, req.is(invoiceTypes)))
   })
   router.post('/facturas', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), controller.readInvoice)
   router.post('/facturas/confirmar', requireRoles(['Colaborador']), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.confirmInvoice)

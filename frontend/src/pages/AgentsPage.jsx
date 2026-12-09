@@ -7,6 +7,7 @@ import sampleXmlUrl from '../assets/factura-demo.xml?url'
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
+const invoiceMedia = { xml: 'application/xml', pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' }
 const titles = {
   id: 'Folio', numero: 'Número', estado: 'Estado', validacion: 'Validación tributaria',
   fuente_validacion: 'Fuente de validación',
@@ -123,7 +124,10 @@ function Input({ spec }) {
     <label className="grid gap-1 font-semibold">
       {label}
       {type === 'textarea' ? <textarea className={control} name={name} defaultValue={value} rows={3} required />
-        : Array.isArray(type) ? <select className={control} name={name} defaultValue={value}>{type.map(item => <option key={item}>{item}</option>)}</select>
+          : Array.isArray(type) ? <select className={control} name={name} defaultValue={value} required>
+            {value === '' && <option value="">Elegí una opción</option>}
+            {type.map(item => <option key={item}>{item}</option>)}
+          </select>
           : <input className={control} type={type} name={name} defaultValue={value} required />}
     </label>
   )
@@ -190,15 +194,17 @@ function AgentForm({ agent, roles }) {
         setStatus({ message: 'Campos importados del JSON. Revisalos antes de guardar la factura.' })
         return
       }
-      if (!file.name.toLowerCase().endsWith('.xml') || !file.size || file.size > 10 * 1024 * 1024) {
-        throw new Error('Elegí una factura electrónica XML de hasta 10 MiB.')
+      const extension = file.name.toLowerCase().split('.').at(-1)
+      const type = Object.hasOwn(invoiceMedia, extension) ? invoiceMedia[extension] : null
+      if (!type || !file.size || file.size > 10 * 1024 * 1024) {
+        throw new Error('Elegí una factura XML, PDF, JPG o PNG de hasta 10 MiB.')
       }
       const { campos, avisos } = await apiRequest(`agentes/facturas/${encodeURIComponent(code)}/extraer`, {
-        method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: file,
+        method: 'POST', headers: { 'Content-Type': type }, body: file,
       })
       setInvoice(previous => ({ fields: campos, revision: previous.revision + 1 }))
       setResult(undefined)
-      setStatus({ message: 'Campos extraídos del XML. Revisalos antes de guardar la factura.', warnings: avisos })
+      setStatus({ message: 'Revisá los campos extraídos contra la factura original antes de guardar.', warnings: avisos })
     } catch (error) {
       setStatus({ error: error.message })
     }
@@ -248,8 +254,8 @@ function AgentForm({ agent, roles }) {
         <a href={sampleXmlUrl} download="factura-demo.xml" className="text-focus underline">Descargar ejemplo XML</a>
         <a href={sampleInvoiceUrl} download="factura-demo.json" className="text-focus underline">Descargar ejemplo JSON</a>
       </div>
-      <label className="grid gap-1">Importar XML (hasta 10 MiB) o JSON de ejemplo
-        <input type="file" accept=".xml,application/xml,text/xml,.json,application/json" className={control} onChange={readInvoiceFile} disabled={status.busy} />
+      <label className="grid gap-1">Importar factura XML, PDF, JPG o PNG (hasta 10 MiB)
+        <input type="file" accept=".xml,.pdf,.jpg,.jpeg,.png,.json" className={control} onChange={readInvoiceFile} disabled={status.busy} />
       </label>
     </div>}
     {(!withCase || code) && <form className="grid gap-3" onSubmit={event => submit(event, agent)}>

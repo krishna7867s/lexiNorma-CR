@@ -257,13 +257,19 @@ Los permisos y la trazabilidad siguen el anteproyecto `Anteproyecto_LexiNorma_CR
 
 El centro incluye los seis agentes operativos de este bloque y el acceso del personal a la demo jurídica de DEMO-001. La clasificación, los borradores y la revisión de privacidad usan reglas y plantillas locales.
 
-### Importar una factura electrónica XML (RF-10, HU-10)
+### Importar una factura XML, PDF, JPG o PNG (RF-10, HU-10)
 
-En **Agentes → Lector de facturas**, elegí un expediente y cargá el [XML de ejemplo](frontend/src/assets/factura-demo.xml) o una factura electrónica costarricense en XML. Revisá los datos que llenó el formulario y guardá la factura. La importación acepta XML UTF-8 de hasta 10 MiB con raíz `FacturaElectronica` y los espacios de nombres admitidos de las versiones 4.3 y 4.4. La moneda debe ser CRC o USD.
+En **Agentes → Lector de facturas**, elegí un expediente y cargá una factura de hasta 10 MiB. Revisá los campos extraídos y guardá la factura. La moneda debe ser CRC o USD.
 
-`POST /api/agentes/facturas/:code/extraer` recibe el XML como cuerpo binario con `Content-Type: application/xml` o `text/xml`. Devuelve `campos` y `avisos`. Requiere el origen de la app y el rol Administrador o Colaborador asignado. La extracción rechaza XML mal formado, declaraciones DOCTYPE y campos duplicados. Tampoco conserva el archivo enviado. Al guardar el formulario, Express ejecuta el flujo existente de validación del emisor. Si Hacienda no responde, la factura queda pendiente de verificación. El ejemplo usa un emisor ficticio que reproduce ese caso con `LEXI_DEMO_PROVIDERS=true`.
+- **XML:** acepta factura electrónica costarricense UTF-8 con raíz `FacturaElectronica` y los espacios de nombres admitidos de las versiones 4.3 y 4.4. Podés usar el [XML ficticio de ejemplo](frontend/src/assets/factura-demo.xml).
+- **PDF:** extrae texto seleccionable de hasta 20 páginas. Para un PDF escaneado, cargá la página de la factura como JPG o PNG.
+- **JPG y PNG:** lee el texto con OCR local en español, sin enviar el archivo a un proveedor externo. El modelo se instala junto con las dependencias de Node. Admite imágenes de hasta 12 megapíxeles, con cada lado de hasta 8000 píxeles.
 
-Queda pendiente incorporar la extracción de PDF, JPG y PNG. La lectura de XML llena el formulario y la consulta de Hacienda verifica al emisor. El flujo actual no realiza validación de firmas ni comprueba la aceptación del comprobante por Hacienda.
+Para PDF e imágenes, los rótulos como `Emisor:`, `Número de factura:`, `Fecha de emisión:` y `Total:` orientan la extracción. Cuando un campo falta o tiene valores contradictorios, queda vacío con un aviso. Cotejá el resultado contra el original antes de guardar.
+
+`POST /api/agentes/facturas/:code/extraer` recibe el cuerpo binario con `Content-Type: application/xml`, `text/xml`, `application/pdf`, `image/jpeg` o `image/png`. Devuelve `campos` y `avisos`. Requiere el origen de la app y el rol Administrador o Colaborador asignado. Rechaza archivos con formato incompatible, XML mal formado, declaraciones DOCTYPE y campos XML duplicados. El servidor procesa el archivo en memoria y descarta el original.
+
+Al guardar el formulario, Express consulta a Hacienda por el emisor. Si Hacienda no responde, la factura queda pendiente de verificación. El ejemplo usa un emisor ficticio que reproduce ese caso con `LEXI_DEMO_PROVIDERS=true`. La verificación de emisor es independiente de la firma y la aceptación oficial del comprobante.
 
 ### Preparar la demo
 

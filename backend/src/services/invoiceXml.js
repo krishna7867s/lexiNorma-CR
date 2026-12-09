@@ -1,7 +1,6 @@
 import { SaxesParser } from 'saxes'
 import { amount, date, fail, field } from './agentAccess.js'
 
-export const invoiceXmlLimit = 10 * 1024 * 1024
 export const invoiceXmlTypes = ['application/xml', 'text/xml']
 
 const namespaces = new Set([
