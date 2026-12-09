@@ -31,6 +31,10 @@ Entrá como Colaborador o Administrador y abrí **Agentes → Generador de comun
 
 Elegí **Guardar** para seguir editando más adelante. Para **Aprobar** o **Descartar**, agregá el comentario de revisión y marcá la confirmación. La decisión cierra la edición y registra quién revisó, cuándo y por qué (RF-29). La aprobación queda registrada dentro de LexiNorma CR.
 
+## Centro de agentes (RF-16, HU-16)
+
+Abrí **Agentes** y elegí un expediente para las herramientas jurídicas. Como Cliente podés abrir el **Asistente jurídico** de tus expedientes. Como Colaborador podés usar el **Asistente jurídico** y abrir directamente el formulario del **Detector de contradicciones** para los expedientes asignados. El Administrador tiene ambas herramientas. Las demás tarjetas se muestran según el catálogo autorizado por Express.
+
 ## Biblioteca de normativa costarricense
 
 En el panel, abrí **Normativa**. Buscá por número de ley, artículo o tema y seleccioná **Abrir en Rayos X**. La selección incluye 14 artículos de la Ley 4179, el Código de Trabajo y la Ley 8968. Cada ficha identifica la edición o el pronunciamiento consultado, indica la fecha de revisión y enlaza a SINALEVI. Las fichas distinguen el resumen editorial del fragmento textual cuando hay uno.

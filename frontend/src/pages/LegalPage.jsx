@@ -14,6 +14,7 @@ export default function LegalPage() {
   const [query] = useSearchParams()
   const date = query.get('fecha') ?? costaRicaDate.format(new Date())
   const draft = query.get('borrador')
+  const initialMode = query.get('modo')
   const base = `/panel/expedientes/${encodeURIComponent(code)}/juridico`
   return <section className="work-stack">
     <header className="work-hero">
@@ -26,14 +27,15 @@ export default function LegalPage() {
     </header>
     {fragment
       ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} base={base} />
-      : <LegalForm key={JSON.stringify([code, date, draft])} code={code} date={date} base={base} draft={draft} />}
+      : <LegalForm key={JSON.stringify([code, date, draft, initialMode])} code={code} date={date} base={base}
+        draft={draft} initialMode={initialMode} />}
   </section>
 }
 
-function LegalForm({ code, date, base, draft }) {
+function LegalForm({ code, date, base, draft, initialMode }) {
   const { roles } = useOutletContext()
   const staff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
-  const [mode, setMode] = useState(draft && staff ? 'contradicciones' : 'consulta')
+  const [mode, setMode] = useState(staff && (draft || initialMode === 'contradicciones') ? 'contradicciones' : 'consulta')
   const [state, setState] = useState({})
   const detector = mode === 'contradicciones'
 

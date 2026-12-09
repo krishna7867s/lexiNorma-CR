@@ -81,48 +81,47 @@ export default function AgentsPage() {
   const { agentId } = useParams()
   const { roles } = useOutletContext()
   const isStaff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
+  const canConsult = isStaff || roles.includes('Cliente')
   const { data: agents, error } = useRead('')
-  const { data: staffCases, error: staffCasesError } = useRead(!agentId && isStaff ? 'expedientes' : null)
+  const { data: legalCases, error: legalCasesError } = useRead(!agentId && canConsult ? 'expedientes' : null)
   const [legalCase, setLegalCase] = useState('')
-  const selectedLegalCase = staffCases?.find(item => item.code === legalCase)?.code ?? staffCases?.[0]?.code
+  const selectedLegalCase = legalCases?.find(item => item.code === legalCase)?.code ?? legalCases?.[0]?.code
+  const legalPath = selectedLegalCase && `/panel/expedientes/${encodeURIComponent(selectedLegalCase)}/juridico`
   const agent = agents?.find(item => item.id === agentId)
   return (
     <section className="rounded-xl border border-line bg-graphite p-6 sm:p-8">
       <h2 className="font-editorial text-3xl">{agent?.name ?? 'Centro de agentes'}</h2>
       {error && <p role="alert" className="mt-3">{error}</p>}
       {!agents && !error && <p role="status" className="mt-3">Cargando herramientas…</p>}
-      {agents && !agentId && (
+      {agents && !agentId && <>
+        {canConsult && selectedLegalCase && (
+          <label className="mt-5 grid max-w-lg gap-1 text-sm text-silver">
+            Expediente para las herramientas jurídicas
+            <select className={control} value={selectedLegalCase} onChange={event => setLegalCase(event.target.value)}>
+              {legalCases.map(item => <option key={item.code} value={item.code}>{item.code} — {item.title}</option>)}
+            </select>
+          </label>
+        )}
+        {canConsult && !legalPath && <p className="mt-5 text-sm text-silver" role={legalCasesError ? 'alert' : 'status'}>
+          {legalCasesError || (legalCases ? 'No hay expedientes disponibles para las herramientas jurídicas.' : 'Cargando expedientes…')}
+        </p>}
         <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-          {isStaff && (
-            <li className="grid gap-2 rounded-md border border-line bg-obsidiana p-4">
-              {selectedLegalCase ? <Link className="font-semibold text-focus hover:underline"
-                to={`/panel/expedientes/${encodeURIComponent(selectedLegalCase)}/juridico`}>
-                Asistente jurídico y detector de contradicciones
-              </Link> : <>
-                <p className="font-semibold">Asistente jurídico y detector de contradicciones</p>
-                <p className="text-sm text-silver" role={staffCasesError ? 'alert' : 'status'}>
-                  {staffCasesError || (staffCases ? 'No hay expedientes disponibles para consultar.' : 'Cargando expedientes…')}
-                </p>
-              </>}
-              {staffCases?.length > 1 && (
-                <label className="grid gap-1 text-sm text-silver">
-                  Expediente a consultar
-                  <select className={control} value={selectedLegalCase} onChange={event => setLegalCase(event.target.value)}>
-                    {staffCases.map(item => <option key={item.code} value={item.code}>{item.code} — {item.title}</option>)}
-                  </select>
-                </label>
-              )}
-            </li>
-          )}
-          {agents.map(item => <li key={item.id}><Link className="block rounded-md border border-line bg-obsidiana p-4 font-semibold text-focus hover:underline" to={item.id}>{item.name}</Link></li>)}
+          {legalPath && <AgentCard to={legalPath}>Asistente jurídico</AgentCard>}
+          {legalPath && isStaff && <AgentCard to={`${legalPath}?modo=contradicciones`}>Detector de contradicciones</AgentCard>}
+          {agents.map(item => <AgentCard key={item.id} to={item.id}>{item.name}</AgentCard>)}
         </ul>
-      )}
+      </>}
       {agents && agentId && <Link className="mt-2 inline-block text-focus underline" to="/panel/agentes">Volver al centro</Link>}
       {agents && agentId && !agent && <p role="status" className="mt-3">Esta herramienta no está habilitada para tu cuenta.</p>}
       {agent && <AgentForm key={agent.id} agent={agent.id} roles={roles} />}
       {agents && !agentId && roles.some(role => ['Administrador', 'Auditor'].includes(role)) && <Audit />}
     </section>
   )
+}
+
+function AgentCard({ to, children }) {
+  return <li><Link className="block rounded-md border border-line bg-obsidiana p-4 font-semibold text-focus hover:underline"
+    to={to}>{children}</Link></li>
 }
 
 function Input({ spec }) {

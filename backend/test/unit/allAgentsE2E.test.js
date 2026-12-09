@@ -388,6 +388,9 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.deepEqual(self.json().roles, ['Cliente'])
   assert.deepEqual(self.json().availableRoles, ['Administrador', 'Cliente'])
   assert.deepEqual((await call('agentes', { cookie: clientOnly })).json().map(agent => agent.id), ['consultas'])
+  const clientAgentCases = await call('agentes/expedientes', { cookie: maria })
+  assert.equal(clientAgentCases.status, 200)
+  assert.deepEqual(clientAgentCases.json().map(item => item.code), ['DEMO-001'])
   assert.equal((await call('gestion/acceso/bloqueos', { cookie: clientOnly })).status, 403)
   assert.equal((await call('auth/session/rol', { method: 'POST', cookie: clientOnly, body: { rol: 'Auditor' } })).status, 403)
 
