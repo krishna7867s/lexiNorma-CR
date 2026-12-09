@@ -15,13 +15,15 @@ test('5B · proveedores simulados, fallback y factura pendiente', async () => {
   assert.equal(rate.desactualizada, process.env.LEXI_SIMULATE_BCCR_FAILURE === 'true')
   if (rate.desactualizada) assert.match(rate.aviso, /última lectura/)
   await query('hacienda', { identificacion: 'ABC' }, admin, 400)
-  await query('hacienda', { identificacion: '0000000000' }, staff, 403)
+  await query('hacienda', { identificacion: '0000000000' }, client, 403)
+  assert.equal((await query('hacienda', { identificacion: '0000000000', tipo_identificacion: 'juridica' }, staff)).estado, 'encontrado')
   for (const [identificacion, expected, http] of [
     ['0000000000', 'encontrado', 200], ['0000000001', 'no_encontrado', 200], ['0000000002', 'error_proveedor', 503],
   ]) {
     const result = await query('hacienda', { identificacion }, admin, http)
     assert.equal(result.estado, expected)
     assert.equal(result.fuente, 'Hacienda simulada')
+    assert.ok(result.fecha_consulta)
   }
   const bill = { ...invoice('TEST-5B-' + randomUUID()), identificacion: '0000000002' }
   const pending = await check('agentes/facturas', 200, { cookie: staff, body: bill })

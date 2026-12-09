@@ -6,10 +6,12 @@ const bccrUrl = 'https://gee.bccr.fi.cr/Indicadores/Suscripciones/WS/wsindicador
 const requestOptions = () => ({ signal: AbortSignal.timeout(5000), redirect: 'error' })
 
 async function integrationLog(db, service, action, status, result, source) {
-  await db.query(
+  const { rows } = await db.query(
     `INSERT INTO public.bitacoras_integraciones (servicio, endpoint_accion, estado_http, exito, detalle_respuesta)
-     VALUES ($1, $2, $3, $4, $5)`, [service, action, status, status === 200, `${source} · ${result}`],
+     VALUES ($1, $2, $3, $4, $5) RETURNING creado_en AS fecha_consulta`,
+    [service, action, status, status === 200, `${source} · ${result}`],
   )
+  return rows[0]?.fecha_consulta
 }
 
 function decodeXml(value) {
@@ -54,10 +56,11 @@ export function createProviders(pool, env = process.env, request = fetch) {
   return {
     simulated,
     exchangeFor,
-    async hacienda(value, db = pool) {
-      const issuer = identification(value)
+    async hacienda(value, db = pool, type) {
+      const issuer = identification(value, type)
       let status = null
       let state = 'error_proveedor'
+      let situation
       if (simulated) {
         status = issuer === '0000000000' ? 200 : issuer === '0000000001' ? 404 : 503
         state = status === 200 ? 'encontrado' : status === 404 ? 'no_encontrado' : state
@@ -70,15 +73,24 @@ export function createProviders(pool, env = process.env, request = fetch) {
           if (status === 404) state = 'no_encontrado'
           if (status === 200) {
             const payload = await response.json()
-            if (typeof payload?.nombre === 'string' && payload.nombre.trim()) state = 'encontrado'
-            else status = 502
+            if (typeof payload?.nombre === 'string' && payload.nombre.trim()) {
+              state = 'encontrado'
+              const { estado, moroso, omiso } = payload.situacion ?? {}
+              if (typeof estado === 'string' && /^[\p{L} ]{1,80}$/u.test(estado.trim())) {
+                situation = { estado: estado.trim(), moroso: ['SI', 'SÍ', 'NO'].includes(moroso) ? moroso : null,
+                  omiso: ['SI', 'SÍ', 'NO'].includes(omiso) ? omiso : null }
+              }
+            } else status = 502
           }
         } catch {
           status = null
         }
       }
-      await integrationLog(db, 'Hacienda', 'Consulta de identificación', status, state, taxSource)
-      return { estado: state, fuente: taxSource }
+      const detail = situation
+        ? `${state} · ${situation.estado} · moroso: ${situation.moroso ?? 'sin dato'} · omiso: ${situation.omiso ?? 'sin dato'}`
+        : state === 'error_proveedor' ? 'pendiente · error_proveedor' : state
+      const queriedAt = await integrationLog(db, 'Hacienda', 'Consulta de identificación', status, detail, taxSource)
+      return { estado: state, fuente: taxSource, fecha_consulta: queriedAt, situacion: situation ?? null }
     },
 
     async refreshExchange(db = pool) {

@@ -51,6 +51,7 @@ test('createProviders procesa Hacienda y BCCR XML real con mocks y bitácora', a
     async query(sql, params) {
       queries.push({ sql, params })
       if (sql.includes('INSERT INTO public.tipos_cambio_bccr')) return { rowCount: 1 }
+      if (sql.includes('INSERT INTO public.bitacoras_integraciones')) return { rows: [{ fecha_consulta: '2026-06-01T12:00:00Z' }] }
       if (sql.includes('FROM public.tipos_cambio_bccr')) {
         return { rows: [{ fecha: params[0], compra: '502.1000', venta: '511.4000', fuente: 'BCCR' }] }
       }
@@ -69,7 +70,9 @@ test('createProviders procesa Hacienda y BCCR XML real con mocks y bitácora', a
     BCCR_TOKEN: 'token',
   }, async (url, options) => {
     if (String(url).includes('hacienda.go.cr')) {
-      return { status: 200, async json() { return { nombre: 'Empresa Prueba S.A.' } } }
+      return { status: 200, async json() {
+        return { nombre: 'Empresa Prueba S.A.', situacion: { estado: 'Inscrito', moroso: 'NO', omiso: 'NO' } }
+      } }
     }
     const indicator = new URLSearchParams(options.body).get('Indicador')
     const val = indicator === '317' ? '502.10' : '511.40'
@@ -82,7 +85,14 @@ test('createProviders procesa Hacienda y BCCR XML real con mocks y bitácora', a
   })
 
   const hacienda = await providers.hacienda('3101123456')
-  assert.deepEqual(hacienda, { estado: 'encontrado', fuente: 'Hacienda' })
+  assert.deepEqual(hacienda, { estado: 'encontrado', fuente: 'Hacienda', fecha_consulta: '2026-06-01T12:00:00Z',
+    situacion: { estado: 'Inscrito', moroso: 'NO', omiso: 'NO' } })
+  const beforeInvalid = queries.length
+  await assert.rejects(providers.hacienda('000000001', undefined, 'fisica'), { status: 400 })
+  await assert.rejects(providers.hacienda('1234567890', undefined, 'dimex'), { status: 400 })
+  assert.equal(queries.length, beforeInvalid)
+  assert.equal((await providers.hacienda('1234567890', undefined, 'nite')).estado, 'encontrado')
+  assert.ok(queries.some(q => q.params?.[4]?.includes?.('Inscrito')))
 
   const bccr = await providers.refreshExchange()
   assert.equal(bccr.desactualizada, false)

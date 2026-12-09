@@ -168,6 +168,15 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     },
   })
   assert.equal(r3.status, 200)
+  const lookupTax = (cookie, identificacion, tipo_identificacion) => call('integraciones/hacienda', {
+    method: 'POST', cookie, body: { identificacion, tipo_identificacion },
+  })
+  assert.equal((await lookupTax(maria, '0000000000', 'juridica')).status, 403)
+  assert.equal((await lookupTax(colab, '0000000000', 'dimex')).status, 400)
+  const tax = await lookupTax(colab, '0000000000', 'juridica')
+  assert.equal(tax.status, 200)
+  assert.ok(tax.json().fecha_consulta)
+  assert.equal((await lookupTax(colab, '0000000002', 'nite')).status, 503)
   assert.equal((await call('agentes/facturas/confirmar', {
     method: 'POST', cookie: colab,
     body: { expediente: 'DEMO-001', id: r3.json().id, confirmar: true },

@@ -35,9 +35,18 @@ export async function invoices(db, actor, code) {
   return rows
 }
 
-export function identification(value) {
-  if (typeof value !== 'string' || !/^(?:\d{9}|\d{10}|\d{11}|\d{12})$/.test(value)) {
-    fail(400, 'Ingresá una identificación de 9 a 12 dígitos, sin separadores.')
+const identificationFormats = {
+  fisica: /^[1-9]\d{8}$/,
+  juridica: /^\d{10}$/,
+  dimex: /^[1-9]\d{10,11}$/,
+  nite: /^\d{10}$/,
+}
+
+export function identification(value, type) {
+  const formats = type === undefined ? Object.values(identificationFormats)
+    : typeof type === 'string' && Object.hasOwn(identificationFormats, type) ? [identificationFormats[type]] : []
+  if (typeof value !== 'string' || !formats.some(format => format.test(value))) {
+    fail(400, 'Ingresá una identificación numérica que coincida con el tipo seleccionado, sin separadores.')
   }
   return value
 }

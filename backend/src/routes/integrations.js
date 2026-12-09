@@ -10,7 +10,7 @@ export function createIntegrationsRouter({ providers, requireSession, sameOrigin
   router.use(requireSession)
   router.get('/bccr', requireRoles(financial), controller.getBccr)
   router.post('/bccr', requireRoles(staff), sameOrigin, controller.refreshBccr)
-  router.post('/hacienda', requireRoles(['Administrador']), sameOrigin, json({ limit: '1kb' }), controller.queryHacienda)
+  router.post('/hacienda', requireRoles(staff), sameOrigin, json({ limit: '1kb' }), controller.queryHacienda)
 
   return router
 }

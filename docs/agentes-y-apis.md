@@ -21,7 +21,7 @@ Todos los agentes validan el rol en el servidor, registran su ejecución en `pub
 
 ## 2. APIs Externas (`backend/src/services/providers.js`)
 
-- **Ministerio de Hacienda (`https://api.hacienda.go.cr/fe/ae`):** valida cédulas/identificaciones tributarias de 9 a 12 dígitos con timeout de 5 s, sin redirecciones y registro en `bitacoras_integraciones`.
+- **Ministerio de Hacienda (RF-20):** `POST /api/integraciones/hacienda` acepta `identificacion` y `tipo_identificacion` opcional (`fisica`, `juridica`, `dimex` o `nite`). Administrador y Colaborador pueden consultar. El resultado incluye fuente, fecha y situación tributaria disponible. Un formato incorrecto devuelve 400. Un fallo del proveedor devuelve 503 y queda como pendiente en la bitácora, sin guardar el número consultado en ese registro. [API oficial](https://api.hacienda.go.cr/docs).
 - **Banco Central de Costa Rica — BCCR (`ObtenerIndicadoresEconomicosXML`, indicadores 317 y 318):** sincroniza compra y venta diaria USD/CRC usando `BCCR_NAME`, `BCCR_EMAIL` y `BCCR_TOKEN`, con respaldo a la última lectura almacenada en `public.tipos_cambio_bccr` ante fallos.
 - Con `LEXI_DEMO_PROVIDERS=true`, ambos proveedores entregan lecturas simuladas etiquetadas como `Hacienda simulada` y `BCCR simulado`.
 

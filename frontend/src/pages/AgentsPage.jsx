@@ -271,7 +271,7 @@ function AgentForm({ agent, roles }) {
       <CurrencySummary />
       <ProviderQuery provider="bccr" readOnly={!canReply} />
     </>}
-    {agent === 'facturas' && roles.includes('Administrador') && <ProviderQuery provider="hacienda" />}
+    {agent === 'facturas' && canReply && <ProviderQuery provider="hacienda" />}
     {withCase && cases?.length > 0 && <label className="grid gap-1 font-semibold">
       Expediente
       <select className={control} disabled={status.busy} value={code} onChange={event => {
@@ -469,7 +469,7 @@ function ProviderQuery({ provider, readOnly }) {
       setStatus({ result })
     } catch (error) {
       setStatus({ error: error.status === 503
-        ? bccr ? 'No hay una lectura disponible.' : 'Hacienda no pudo completar la consulta.'
+        ? bccr ? 'No hay una lectura disponible.' : 'Verificación pendiente. Hacienda no pudo completar la consulta.'
         : error.message })
     }
   }
@@ -477,12 +477,28 @@ function ProviderQuery({ provider, readOnly }) {
   return <section className="grid gap-3 rounded-md border border-line bg-obsidiana p-4">
     <h3 className="font-semibold">{bccr ? 'Banco Central de Costa Rica' : 'Ministerio de Hacienda'}</h3>
     <form onSubmit={lookup} className="grid gap-2">
-      {!bccr && <Input spec={['identificacion', 'Identificación', '0000000000']} />}
+      {!bccr && <>
+        <label className="grid gap-1 font-semibold">Tipo de identificación
+          <select name="tipo_identificacion" className={control} defaultValue="juridica">
+            <option value="fisica">Cédula física</option>
+            <option value="juridica">Cédula jurídica</option>
+            <option value="dimex">DIMEX</option>
+            <option value="nite">NITE</option>
+          </select>
+        </label>
+        <label className="grid gap-1 font-semibold">Identificación
+          <input name="identificacion" className={control} inputMode="numeric" pattern="[0-9]{9,12}" maxLength={12} required />
+        </label>
+      </>}
       <button className={action} disabled={status.busy}>{bccr ? 'Consultar tipo de cambio' : 'Validar identificación'}</button>
     </form>
     {status.busy && <p role="status">Consultando…</p>}
     {status.error && <p role="alert" className="text-focus">{status.error}</p>}
-    {result && <div role="status">{bccr ? <BccrReading reading={result} /> : <Result data={result} />}</div>}
+    {result && <div role="status">{bccr ? <BccrReading reading={result} /> : <Result data={{
+      estado: result.estado, fuente: result.fuente,
+      fecha_consulta: result.fecha_consulta && ticketTime.format(new Date(result.fecha_consulta)),
+      situacion_tributaria: result.situacion?.estado, moroso: result.situacion?.moroso, omiso: result.situacion?.omiso,
+    }} />}</div>}
   </section>
 }
 
