@@ -1,21 +1,23 @@
-import { date, field, id } from './agentAccess.js'
+import { date, field, id, todayCR } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
 import { createAiClient } from './aiClient.js'
 import { findNormativeReferences } from './normativeReferences.js'
 import { assignedCollaborator } from './caseAccess.js'
 import { historicalContractStates } from './contractValidity.js'
 
-const eligible = `WITH permitted AS MATERIALIZED (
-  SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto, f.pagina_pdf,
-    d.titulo, d.version, d.fecha_vigencia_inicio, d.fecha_vigencia_fin
-  FROM public.fragmentos_rag f
-  JOIN public.documentos d USING (id_documento)
-  JOIN public.expedientes e USING (id_expediente)
-  WHERE e.codigo_caso = $1
+const authorizedDocuments = `e.codigo_caso = $1
     AND ($2 = 'Administrador' OR ($2 = 'Colaborador' AND ${assignedCollaborator('$3')})
       OR ($2 = 'Cliente' AND e.id_cliente = $3 AND d.nivel_acceso = 'cliente'))
     AND d.estado_indexacion = 'indexado'
-    AND d.estado_vigencia IN ${historicalContractStates}
+    AND d.estado_vigencia IN ${historicalContractStates}`
+
+const eligible = `WITH permitted AS MATERIALIZED (
+  SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto, f.pagina_pdf,
+    d.titulo, d.categoria, d.version, d.fecha_vigencia_inicio, d.fecha_vigencia_fin
+  FROM public.fragmentos_rag f
+  JOIN public.documentos d USING (id_documento)
+  JOIN public.expedientes e USING (id_expediente)
+  WHERE ${authorizedDocuments}
     AND d.fecha_vigencia_inicio <= $4::date
     AND (d.fecha_vigencia_fin IS NULL OR d.fecha_vigencia_fin >= $4::date)
 )`
@@ -75,10 +77,66 @@ async function retrieveGeneralFragments(db, actor, code, at, queryText) {
 export async function openCitation(db, actor, code, at, fragmentId) {
   await scopedCase(db, actor, code)
   const { rows: [citation] } = await db.query(
-    `${eligible} SELECT ${citationFields} FROM permitted WHERE id_fragmento = $5`,
+    `${eligible} SELECT ${citationFields}, categoria FROM permitted WHERE id_fragmento = $5`,
     [code, actor.role, actor.userId, date(at), id(fragmentId)],
   )
   return citation
+}
+
+export async function compareCitationValidity(db, actor, code, at, fragmentId) {
+  const referenceDate = date(at)
+  const fragment = id(fragmentId)
+  const today = todayCR()
+  await scopedCase(db, actor, code)
+  const { rows: [result] } = await db.query(
+    `WITH source AS (
+       SELECT d.id_documento, d.id_expediente, d.titulo, d.categoria, d.nivel_acceso,
+         d.estado_vigencia, d.fecha_vigencia_inicio, d.fecha_vigencia_fin, f.numero_seccion
+       FROM public.fragmentos_rag f
+       JOIN public.documentos d USING (id_documento)
+       JOIN public.expedientes e USING (id_expediente)
+       WHERE ${authorizedDocuments}
+         AND d.categoria = 'contrato' AND f.id_fragmento = $5
+         AND d.fecha_vigencia_inicio <= $4::date
+         AND (d.fecha_vigencia_fin IS NULL OR d.fecha_vigencia_fin >= $4::date)
+     ), current_docs AS (
+       SELECT d.id_documento, d.titulo, d.version, d.fecha_vigencia_inicio, d.fecha_vigencia_fin,
+         s.numero_seccion
+       FROM source s JOIN public.documentos d
+         ON d.id_expediente = s.id_expediente AND d.titulo = s.titulo
+         AND d.categoria = s.categoria AND d.nivel_acceso = s.nivel_acceso
+       JOIN public.expedientes e ON e.id_expediente = d.id_expediente
+       WHERE ${authorizedDocuments}
+         AND d.fecha_vigencia_inicio <= $6::date
+         AND (d.fecha_vigencia_fin IS NULL OR d.fecha_vigencia_fin >= $6::date)
+       LIMIT 2
+     ), current_fragments AS (
+       SELECT f.id_fragmento::text AS id, f.numero_seccion AS clausula
+       FROM current_docs d JOIN public.fragmentos_rag f
+         ON f.id_documento = d.id_documento AND f.numero_seccion = d.numero_seccion
+       LIMIT 2
+     )
+     SELECT CASE WHEN s.fecha_vigencia_inicio > $6::date THEN 'futura'
+            WHEN s.fecha_vigencia_fin IS NULL OR s.fecha_vigencia_fin >= $6::date THEN 'vigente'
+            WHEN s.estado_vigencia = 'derogada' THEN 'derogada'
+            WHEN s.estado_vigencia = 'sustituida' THEN 'sustituida'
+            ELSE 'vencida' END AS estado,
+       (SELECT count(*)::integer FROM current_docs) AS total,
+       (SELECT jsonb_build_object('documento', d.titulo, 'version', d.version,
+                   'desde', d.fecha_vigencia_inicio::text, 'hasta', d.fecha_vigencia_fin::text)
+         FROM current_docs d LIMIT 1) AS documento,
+       (SELECT CASE WHEN count(*) = 1 THEN jsonb_agg(f)->0 END FROM current_fragments f) AS cita
+     FROM source s`,
+    [code, actor.role, actor.userId, referenceDate, fragment, today],
+  )
+  if (!result) return
+  return {
+    fecha: today,
+    estado: result.estado,
+    solape: result.total > 1,
+    documentoVigente: result.total === 1 ? result.documento : null,
+    citaVigente: result.total === 1 ? result.cita : null,
+  }
 }
 
 export async function legalOperation(db, actor, code, body, detector, aiClient = createAiClient()) {

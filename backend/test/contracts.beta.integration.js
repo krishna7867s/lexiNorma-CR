@@ -9,6 +9,7 @@ import { createApp } from '../src/app.js'
 import { createAccounts } from '../src/models/accounts.js'
 import { createCases } from '../src/models/cases.js'
 import { createApiRouter } from '../src/routes/auth.js'
+import { todayCR } from '../src/services/agentAccess.js'
 
 function selectablePdf(pages) {
   const pageIds = pages.map((_, index) => 4 + index * 2)
@@ -347,6 +348,55 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal((await request(withdrawnCitation, { cookie: maria })).status, 404)
   const documentPath = `/expedientes/DEMO-001/documentos/${textVersion.id}`
   assert.deepEqual((await (await request(documentPath, { cookie: maria })).json()).sections, [])
+
+  const today = todayCR()
+  const { rows: sources } = await db.query(
+    `WITH versions AS (
+       INSERT INTO public.documentos (id_expediente, titulo, categoria, version, fecha_vigencia_inicio,
+         fecha_vigencia_fin, estado_vigencia, estado_indexacion, ruta_archivo, subido_por)
+       SELECT id_expediente, 'Contrato para consulta histórica', 'contrato', v.number,
+         $1::date - v.offset_days, CASE WHEN v.number = 1 THEN $1::date - 1 END, v.status, 'indexado',
+         'fixture/rf32/' || v.number, id_cliente
+       FROM public.expedientes CROSS JOIN (VALUES (1, 30, 'derogada'), (2, 0, 'vigente')) v(number, offset_days, status)
+       WHERE codigo_caso = 'DEMO-001' RETURNING id_documento, version, fecha_vigencia_inicio
+     ), fragments AS (
+       INSERT INTO public.fragmentos_rag (id_documento, numero_seccion, contenido_texto)
+       SELECT id_documento, '4', 'Cláusula 4. Texto de la versión ' || version FROM versions
+       RETURNING id_documento, id_fragmento
+     )
+     SELECT v.id_documento, v.fecha_vigencia_inicio::text AS fecha, f.id_fragmento::text AS id
+     FROM versions v JOIN fragments f USING (id_documento) ORDER BY v.version`,
+    [today],
+  )
+  const [oldSource, currentSource] = sources
+  const compare = (source, cookie = maria) =>
+    request(`/juridico/DEMO-001/citas/${source.id}/vigencia-actual?fecha=${source.fecha}`, { cookie })
+  const comparison = await compare(oldSource)
+  assert.equal(comparison.status, 200)
+  const current = await comparison.json()
+  assert.equal(current.fecha, today)
+  assert.equal(current.estado, 'derogada')
+  assert.equal(current.documentoVigente.version, 2)
+  assert.deepEqual(current.citaVigente, { id: currentSource.id, clausula: '4' })
+  assert.equal((await (await compare(currentSource, staff)).json()).estado, 'vigente')
+  assert.equal((await compare(oldSource, diego)).status, 404)
+  assert.equal((await compare(oldSource, extra)).status, 404)
+  assert.equal((await compare({ ...oldSource, fecha: today })).status, 404)
+  await db.query(
+    `UPDATE public.documentos SET fecha_vigencia_fin = $2 WHERE id_documento = $1`, [oldSource.id_documento, today],
+  )
+  assert.equal((await (await compare(oldSource)).json()).solape, true)
+  await db.query(
+    `UPDATE public.documentos SET fecha_vigencia_fin = $2::date - 1 WHERE id_documento = $1`, [oldSource.id_documento, today],
+  )
+  await db.query(
+    `UPDATE public.documentos SET estado_vigencia = 'retirada', estado_indexacion = 'retirado' WHERE id_documento = $1`,
+    [currentSource.id_documento],
+  )
+  const withoutReplacement = await (await compare(oldSource)).json()
+  assert.equal(withoutReplacement.estado, 'derogada')
+  assert.equal(withoutReplacement.documentoVigente, null)
+  assert.equal(withoutReplacement.citaVigente, null)
   clientAddress = '192.0.2.1'
 
   const managed = async cookie => (await request(management, { cookie })).json()

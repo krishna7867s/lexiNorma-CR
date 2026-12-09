@@ -1,5 +1,5 @@
 import { fail } from '../services/agentAccess.js'
-import { legalOperation, openCitation } from '../services/legalEvidence.js'
+import { compareCitationValidity, legalOperation, openCitation } from '../services/legalEvidence.js'
 
 export function createLegalController(pool, aiClient) {
   return {
@@ -15,6 +15,12 @@ export function createLegalController(pool, aiClient) {
       const citation = await openCitation(pool, res.locals.actor, req.params.code, req.query.fecha, req.params.fragment)
       if (!citation) fail(404, 'La cita no está disponible para esa fecha.')
       res.json(citation)
+    },
+
+    async currentValidity(req, res) {
+      const comparison = await compareCitationValidity(pool, res.locals.actor, req.params.code, req.query.fecha, req.params.fragment)
+      if (!comparison) fail(404, 'La cita contractual no está disponible para esa fecha.')
+      res.json(comparison)
     },
   }
 }

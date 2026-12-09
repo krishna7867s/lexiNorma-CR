@@ -5,11 +5,14 @@ import ContractUpload from './ContractUpload.jsx'
 
 const control = 'rounded-md border border-line bg-obsidiana px-3 py-2'
 const mainButton = 'work-primary disabled:opacity-60'
+const costaRicaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit',
+})
 
 export default function LegalPage() {
   const { code, fragment } = useParams()
   const [query] = useSearchParams()
-  const date = query.get('fecha') ?? '2026-07-01'
+  const date = query.get('fecha') ?? costaRicaDate.format(new Date())
   const base = `/panel/expedientes/${encodeURIComponent(code)}/juridico`
   return <section className="work-stack">
     <header className="work-hero">
@@ -20,8 +23,8 @@ export default function LegalPage() {
       {fragment && <Link className="work-secondary" to={`${base}?fecha=${encodeURIComponent(date)}`}>← Volver a la consulta</Link>}
     </header>
     {fragment
-      ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} />
-      : <LegalForm key={code} code={code} date={date} base={base} />}
+      ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} base={base} />
+      : <LegalForm key={JSON.stringify([code, date])} code={code} date={date} base={base} />}
   </section>
 }
 
@@ -167,7 +170,7 @@ function Quote({ title, text }) {
   </section>
 }
 
-function Citation({ code, fragment, date }) {
+function Citation({ code, fragment, date, base }) {
   const [state, setState] = useState({})
   useEffect(() => {
     const controller = new AbortController()
@@ -197,7 +200,51 @@ function Citation({ code, fragment, date }) {
           <div><dt className="text-silver">Vigente desde</dt><dd>{citation.desde}</dd></div>
           <div><dt className="text-silver">Vigente hasta</dt><dd>{citation.hasta ?? 'Sin fecha de fin'}</dd></div>
         </dl>
+        {citation.categoria === 'contrato' && <CurrentValidity code={code} fragment={fragment} date={date} base={base} />}
       </aside>
     </>}
+  </div>
+}
+
+const validityMessages = {
+  vigente: 'La versión citada abarca la fecha de hoy.',
+  derogada: 'La versión citada está derogada para la fecha de hoy.',
+  sustituida: 'La versión citada fue sustituida para la fecha de hoy.',
+  vencida: 'La vigencia de la versión citada ya terminó.',
+  futura: 'La versión citada todavía no está vigente.',
+}
+
+function CurrentValidity({ code, fragment, date, base }) {
+  const [state, setState] = useState({})
+
+  async function compare() {
+    setState({ pending: true })
+    try {
+      const result = await apiRequest(
+        `juridico/${encodeURIComponent(code)}/citas/${encodeURIComponent(fragment)}/vigencia-actual?fecha=${encodeURIComponent(date)}`,
+      )
+      setState({ result })
+    } catch (error) {
+      setState({ error: error.message })
+    }
+  }
+
+  const { result } = state
+  return <div className="grid gap-3">
+    <button type="button" className="work-secondary" disabled={state.pending} onClick={compare}>
+      {state.pending ? 'Verificando vigencia…' : 'Verificar vigencia hoy'}
+    </button>
+    {state.error && <p role="alert" className="text-focus">{state.error}</p>}
+    {result && <div className="work-source grid gap-2" role="status">
+      <p>{validityMessages[result.estado]} <time dateTime={result.fecha}>{result.fecha}</time></p>
+      {result.solape && <p className="text-focus">Hay versiones solapadas. Revisá el historial antes de aplicar una cláusula.</p>}
+      {result.documentoVigente && <p className="text-silver">Versión vigente {result.documentoVigente.version} · {result.documentoVigente.documento}</p>}
+      {!result.documentoVigente && !result.solape && <p>No hay una versión vigente disponible para esta fecha.</p>}
+      {result.documentoVigente && !result.citaVigente && <p>No hay una cláusula equivalente inequívoca en la versión vigente.</p>}
+      {result.citaVigente && (result.citaVigente.id !== fragment || result.fecha !== date) &&
+        <Link className="work-primary w-fit" to={`${base}/citas/${encodeURIComponent(result.citaVigente.id)}?fecha=${encodeURIComponent(result.fecha)}`}>
+          Abrir cláusula vigente
+        </Link>}
+    </div>}
   </div>
 }

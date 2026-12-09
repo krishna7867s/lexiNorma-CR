@@ -194,6 +194,12 @@ Aplicá [016_ciclo_vigencia_contratos.sql](backend/db/016_ciclo_vigencia_contrat
 
 Para probarlo, publicá dos versiones consecutivas en una base de pruebas, adelantá la derogación de la primera y verificá el hueco. Abrí una cita anterior a la derogación y comprobá que sigue disponible. Retirá la segunda y repetí con su cita archivada. La suite `npm.cmd run test:beta` cubre ese recorrido y un solape en datos ya existentes.
 
+### Comparar una cita histórica con la vigencia actual (RF-32, HU-08)
+
+La consulta abre con la fecha actual de Costa Rica. Cambiá **Fecha de referencia** para consultar una versión histórica o futura. En **Modo Rayos X**, usá **Verificar vigencia hoy** para comprobar el estado de la versión citada. Si hay una única versión vigente autorizada del mismo contrato, se muestra su número y se ofrece abrir la cláusula equivalente cuando es inequívoca. Cuando hay solapes, el panel pide revisar el historial.
+
+`GET /api/juridico/:code/citas/:fragment/vigencia-actual?fecha=AAAA-MM-DD` valida el acceso a la cita en la fecha suministrada y vuelve a filtrar la versión actual por expediente, rol y nivel de acceso. Devuelve la fecha de Costa Rica, `estado`, `solape`, `documentoVigente` y `citaVigente`. Una cita fuera del alcance o de la fecha solicitada devuelve `404`. El Administrador, el Colaborador asignado y el Cliente propietario conservan su alcance actual. Queda pendiente definir cómo se autoriza al Auditor a consultar expedientes específicos.
+
 ## Arrancar y probar
 
 En terminales separadas, desde la raíz:

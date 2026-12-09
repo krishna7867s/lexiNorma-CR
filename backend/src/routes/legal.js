@@ -16,6 +16,7 @@ export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   router.post('/:code/consulta', requireRoles(readers), sameOrigin, parse, controller.query)
   router.post('/:code/contradicciones', requireRoles(staff), sameOrigin, parse, controller.contradictions)
   router.get('/:code/citas/:fragment', requireRoles(readers), controller.citation)
+  router.get('/:code/citas/:fragment/vigencia-actual', requireRoles(readers), controller.currentValidity)
 
   const contractStaff = requireRoles(staff)
   const mediaTypes = Object.keys(contractMedia)
