@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../authApi.js'
+import ContractValidity from './ContractValidity.jsx'
 
 const mediaTypes = {
   pdf: 'application/pdf',
@@ -10,13 +11,15 @@ const mediaTypes = {
 export default function ContractUpload({ code }) {
   const path = `juridico/${encodeURIComponent(code)}/contratos`
   const [series, setSeries] = useState(null)
+  const [history, setHistory] = useState(null)
   const [state, setState] = useState({})
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    apiRequest(path, { signal: controller.signal })
-      .then(setSeries)
+    const options = { signal: controller.signal }
+    Promise.all([apiRequest(path, options), apiRequest(`${path}/historial`, options)])
+      .then(([series, history]) => { setSeries(series); setHistory(history) })
       .catch(error => {
         if (!controller.signal.aborted) setState(current => ({ ...current, error: error.message }))
       })
@@ -133,5 +136,6 @@ export default function ContractUpload({ code }) {
       : state.result.reviewReason === 'extraccion_fallida'
         ? 'Pendiente de revisión por error de extracción.'
         : 'Pendiente de revisión porque no se identificó la cláusula 4.'}</p>}
+    <ContractValidity history={history} path={path} disabled={state.pending} onChange={() => setRefresh(value => value + 1)} />
   </section>
 }

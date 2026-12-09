@@ -114,13 +114,16 @@ function CaseInvoices({ code }) {
 }
 
 function DocumentValidity({ document }) {
+  if (document.status === 'retirada') return <p className="mt-1 text-silver">Versión retirada de las consultas.</p>
+  const label = { sustituida: 'Versión sustituida. ', derogada: 'Versión derogada. ' }[document.status]
   return <p className="mt-1 text-silver">Vigencia desde {document.validFrom}
     {document.validUntil ? ` hasta ${document.validUntil}` : ' · Sin fecha de fin'}
+    {label && ` · ${label.trim()}`}
   </p>
 }
 
 function DocumentReview({ document }) {
-  if (!document.reviewReason) return null
+  if (!document.reviewReason || document.status === 'retirada') return null
   return <p className="mt-1 text-focus">Pendiente de revisión. {document.reviewReason === 'extraccion_fallida'
     ? 'No se pudo extraer el texto del archivo.'
     : 'No se identificó una cláusula 4 inequívoca.'}</p>

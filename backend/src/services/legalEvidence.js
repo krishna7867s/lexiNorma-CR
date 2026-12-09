@@ -3,6 +3,7 @@ import { scopedCase } from './agentOperations.js'
 import { createAiClient } from './aiClient.js'
 import { findNormativeReferences } from './normativeReferences.js'
 import { assignedCollaborator } from './caseAccess.js'
+import { historicalContractStates } from './contractValidity.js'
 
 const eligible = `WITH permitted AS MATERIALIZED (
   SELECT f.id_fragmento, f.numero_seccion, f.contenido_texto, f.pagina_pdf,
@@ -14,7 +15,7 @@ const eligible = `WITH permitted AS MATERIALIZED (
     AND ($2 = 'Administrador' OR ($2 = 'Colaborador' AND ${assignedCollaborator('$3')})
       OR ($2 = 'Cliente' AND e.id_cliente = $3 AND d.nivel_acceso = 'cliente'))
     AND d.estado_indexacion = 'indexado'
-    AND d.estado_vigencia IN ('vigente', 'historico')
+    AND d.estado_vigencia IN ${historicalContractStates}
     AND d.fecha_vigencia_inicio <= $4::date
     AND (d.fecha_vigencia_fin IS NULL OR d.fecha_vigencia_fin >= $4::date)
 )`

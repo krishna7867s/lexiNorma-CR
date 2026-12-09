@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { date, fail, field, id, transaction } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
-import { assignedCollaborator } from './caseAccess.js'
+import { lockEditableContractCase } from './caseAccess.js'
+import { historicalContractStates } from './contractValidity.js'
 import { readDocxText } from './contractDocx.js'
 import { splitContractSections } from './contractSections.js'
 
@@ -58,7 +59,8 @@ export async function listContractSeries(db, actor, code) {
   const { rows } = await db.query(
     `SELECT DISTINCT ON (d.titulo) d.id_documento::text AS id, d.titulo AS title,
        d.version, d.fecha_vigencia_inicio::text AS "validFrom",
-       d.estado_indexacion AS "indexStatus", d.motivo_revision AS "reviewReason", p.formato AS format
+       d.estado_indexacion AS "indexStatus",
+       CASE WHEN d.estado_vigencia <> 'retirada' THEN d.motivo_revision END AS "reviewReason", p.formato AS format
      FROM public.documentos d LEFT JOIN lexinorma_private.contratos_pdf p USING (id_documento)
      WHERE d.id_expediente = $1 AND d.categoria = 'contrato' AND d.nivel_acceso = 'cliente'
      ORDER BY d.titulo, d.version DESC`, [record.id_expediente],
@@ -66,24 +68,17 @@ export async function listContractSeries(db, actor, code) {
   return rows
 }
 
-async function lockAssignedCase(db, actor, code) {
-  const { rows: [record] } = await db.query(
-    `SELECT id_expediente, estado FROM public.expedientes e
-     WHERE codigo_caso = $1 AND ($3 = 'Administrador' OR ${assignedCollaborator('$2')}) FOR UPDATE`,
-    [code, actor.userId, actor.role],
-  )
-  if (!record) fail(404, 'El expediente no está disponible.')
-  if (record.estado.toLowerCase() === 'cerrado') fail(409, 'El expediente cerrado es de solo lectura.')
-  return record.id_expediente
-}
-
 async function indexVersion(db, caseId, title, validity, documentId, sections) {
   await db.query(
-    `UPDATE public.documentos SET fecha_vigencia_fin = $3::date - 1
-     WHERE id_expediente = $1 AND titulo = $2 AND categoria = 'contrato'
-       AND nivel_acceso = 'cliente' AND estado_vigencia IN ('vigente', 'historico')
-       AND estado_indexacion = 'indexado' AND fecha_vigencia_inicio < $3::date
-       AND (fecha_vigencia_fin IS NULL OR fecha_vigencia_fin >= $3::date)`,
+    `UPDATE public.documentos SET fecha_vigencia_fin = $3::date - 1, estado_vigencia = 'sustituida'
+     WHERE id_documento = (
+       SELECT id_documento FROM public.documentos
+       WHERE id_expediente = $1 AND titulo = $2 AND categoria = 'contrato' AND nivel_acceso = 'cliente'
+         AND estado_vigencia IN ${historicalContractStates} AND estado_indexacion = 'indexado'
+         AND fecha_vigencia_inicio < $3::date
+       ORDER BY fecha_vigencia_inicio DESC LIMIT 1
+     ) AND estado_vigencia <> 'derogada'
+       AND (fecha_vigencia_fin IS NULL OR fecha_vigencia_fin >= $3::date - 1)`,
     [caseId, title, validity],
   )
   await db.query(
@@ -100,7 +95,7 @@ export async function publishContract(pool, actor, code, versionId, body) {
     fail(400, 'Ingresá el texto con el encabezado Cláusula 4 y confirmá la revisión.')
   }
   return transaction(pool, async db => {
-    const caseId = await lockAssignedCase(db, actor, code)
+    const caseId = await lockEditableContractCase(db, actor, code)
     const { rows: [version] } = await db.query(
       `SELECT d.titulo, d.version, d.fecha_vigencia_inicio::text AS inicio,
          d.estado_vigencia, d.estado_indexacion, d.motivo_revision, p.formato,
@@ -109,7 +104,7 @@ export async function publishContract(pool, actor, code, versionId, body) {
            WHERE newer.id_expediente = d.id_expediente AND newer.titulo = d.titulo
              AND newer.categoria = d.categoria AND newer.version > d.version
              AND newer.estado_indexacion = 'indexado'
-             AND newer.estado_vigencia IN ('vigente', 'historico')
+             AND newer.estado_vigencia IN ${historicalContractStates}
          ) AS superseded
        FROM public.documentos d JOIN lexinorma_private.contratos_pdf p USING (id_documento)
        WHERE d.id_documento = $1 AND d.id_expediente = $2
@@ -150,12 +145,12 @@ export async function retryContractIndex(pool, actor, code, versionId) {
   const extraction = await extractSections(source.bytes, source.formato)
 
   return transaction(pool, async db => {
-    const caseId = await lockAssignedCase(db, actor, code)
+    const caseId = await lockEditableContractCase(db, actor, code)
     const { rows: [version] } = await db.query(
       `SELECT d.titulo, d.version, d.fecha_vigencia_inicio::text AS inicio, d.estado_vigencia, d.estado_indexacion,
          EXISTS (SELECT 1 FROM public.documentos newer WHERE newer.id_expediente = d.id_expediente
            AND newer.titulo = d.titulo AND newer.categoria = d.categoria AND newer.version > d.version
-           AND newer.estado_indexacion = 'indexado' AND newer.estado_vigencia IN ('vigente', 'historico')) AS superseded
+           AND newer.estado_indexacion = 'indexado' AND newer.estado_vigencia IN ${historicalContractStates}) AS superseded
        FROM public.documentos d WHERE d.id_documento = $1 AND d.id_expediente = $2`, [documentId, caseId],
     )
     if (!version) fail(404, 'La versión no está disponible.')
@@ -186,7 +181,7 @@ export async function uploadContract(pool, actor, code, query, bytes, format) {
 
   return transaction(pool, async db => {
     // Serialize writers and verify the assignment again before modifying the case.
-    const caseId = await lockAssignedCase(db, actor, code)
+    const caseId = await lockEditableContractCase(db, actor, code)
 
     const { rows: [latest] } = await db.query(
       `SELECT d.id_documento::text AS id, d.titulo, d.version, d.nivel_acceso,

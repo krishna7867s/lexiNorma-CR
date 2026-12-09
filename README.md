@@ -19,7 +19,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `015_formatos_contrato.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `016_ciclo_vigencia_contratos.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Biblioteca de normativa costarricense
 
@@ -181,6 +181,18 @@ node --test backend/test/contracts.beta.integration.js
 ```
 
 La prueba crea las cuentas y los contratos ficticios en memoria y verifica permisos, rechazo de duplicados, fechas antes y después de una versión futura, Rayos X, revisión pendiente, privacidad del PDF y reversión completa ante una falla de almacenamiento.
+
+### Ciclo de vida de versiones (RF-31, HU-07)
+
+Aplicá [016_ciclo_vigencia_contratos.sql](backend/db/016_ciclo_vigencia_contratos.sql) después de la migración 015. Desde **Consulta jurídica → Historial de vigencia**, el Administrador o Colaborador asignado puede consultar las versiones, derogar una a partir de una fecha o retirarla de las consultas.
+
+- Al publicar una nueva versión, Express marca como sustituida la anterior que cubría el cambio y fija su último día de vigencia en el día previo al inicio de la nueva. Si la anterior ya tenía una fecha de fin más temprana, el historial señala el hueco.
+- Una derogación fija el primer día sin vigencia. Rayos X conserva la cita para las fechas anteriores incluidas en su intervalo.
+- El retiro excluye la versión de todas las consultas, incluidas las históricas, y conserva el archivo original en almacenamiento privado. El historial señala los huecos y solapes entre intervalos de versiones indexadas. Los expedientes cerrados siguen siendo de solo lectura.
+
+`GET /api/juridico/:code/contratos/historial` devuelve intervalos y `validityAlert` con `hueco`, `solape` o `null`. `POST /api/juridico/:code/contratos/:version/vigencia` recibe `accion` (`derogar` o `retirar`), `confirmar: true` y, para derogación, `fecha` como primer día sin vigencia. La escritura exige el origen configurado y rechaza con `409` los cambios incompatibles con el estado o la vigencia registrada.
+
+Para probarlo, publicá dos versiones consecutivas en una base de pruebas, adelantá la derogación de la primera y verificá el hueco. Abrí una cita anterior a la derogación y comprobá que sigue disponible. Retirá la segunda y repetí con su cita archivada. La suite `npm.cmd run test:beta` cubre ese recorrido y un solape en datos ya existentes.
 
 ## Arrancar y probar
 

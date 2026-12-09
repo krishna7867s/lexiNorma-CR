@@ -18,6 +18,7 @@ El esquema está normalizado en tercera forma normal (3FN) y se ejecuta íntegra
 14. `013_gestion_usuarios.sql`
 15. `014_colaboradores_expediente.sql`
 16. `015_formatos_contrato.sql`
+17. `016_ciclo_vigencia_contratos.sql`
 
 ## Diagrama Entidad-Relación
 

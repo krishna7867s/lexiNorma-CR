@@ -4,6 +4,7 @@ import { requireRoles } from '../middlewares/authMiddleware.js'
 import { contractLimit, contractMedia, listContractSeries, publishContract, retryContractIndex, uploadContract } from '../services/contractUploads.js'
 import { scopedCase } from '../services/agentOperations.js'
 import { fail, staff } from '../services/agentAccess.js'
+import { changeContractValidity, listContractHistory } from '../services/contractValidity.js'
 
 export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   const router = Router()
@@ -20,6 +21,13 @@ export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   const mediaTypes = Object.keys(contractMedia)
   router.get('/:code/contratos', contractStaff, async (req, res) => {
     res.json(await listContractSeries(pool, res.locals.actor, req.params.code))
+  })
+  router.get('/:code/contratos/historial', contractStaff, async (req, res) => {
+    const record = await scopedCase(pool, res.locals.actor, req.params.code)
+    res.json(await listContractHistory(pool, record.id_expediente))
+  })
+  router.post('/:code/contratos/:version/vigencia', contractStaff, sameOrigin, json({ limit: '4kb' }), async (req, res) => {
+    res.json(await changeContractValidity(pool, res.locals.actor, req.params.code, req.params.version, req.body ?? {}))
   })
   router.post('/:code/contratos/:version/publicar', contractStaff, sameOrigin, json({ limit: '128kb' }), async (req, res) => {
     res.json(await publishContract(pool, res.locals.actor, req.params.code, req.params.version, req.body ?? {}))

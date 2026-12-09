@@ -1,5 +1,6 @@
 import { fail, field, id, transaction } from '../services/agentAccess.js'
 import { assignedCollaborator } from '../services/caseAccess.js'
+import { historicalContractStates } from '../services/contractValidity.js'
 
 const statuses = ['Abierto', 'En trámite', 'Cerrado']
 const managementFields = `id_expediente::text AS id, codigo_caso AS code, titulo AS title,
@@ -189,18 +190,18 @@ export function createCases(pool) {
              jsonb_build_object('id', f.id_fragmento::text, 'number', f.numero_seccion,
                                 'text', f.contenido_texto, 'page', f.pagina_pdf)
              ORDER BY f.id_fragmento
-           ) FROM public.fragmentos_rag f WHERE f.id_documento = d.id_documento
+           ) FROM public.fragmentos_rag f WHERE f.id_documento = d.id_documento AND d.estado_vigencia <> 'retirada'
          ), '[]'::jsonb) AS sections,
          CASE WHEN d.categoria = 'contrato' THEN (
            SELECT jsonb_agg(jsonb_build_object(
              'id', v.id_documento::text, 'version', v.version,
-             'indexStatus', v.estado_indexacion, 'reviewReason', v.motivo_revision,
+             'indexStatus', v.estado_indexacion, 'reviewReason', v.motivo_revision, 'status', v.estado_vigencia,
              'validFrom', v.fecha_vigencia_inicio::text, 'validUntil', v.fecha_vigencia_fin::text,
              'clauseId', (
                SELECT f.id_fragmento::text FROM public.fragmentos_rag f
                WHERE f.id_documento = v.id_documento AND f.numero_seccion = '4'
                  AND v.estado_indexacion = 'indexado'
-                 AND v.estado_vigencia IN ('vigente', 'historico')
+                 AND v.estado_vigencia IN ${historicalContractStates}
                ORDER BY f.id_fragmento LIMIT 1
              )
            ) ORDER BY v.version DESC, v.id_documento DESC)

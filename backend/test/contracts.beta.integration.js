@@ -311,6 +311,42 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     [wordVersion.id, textVersion.id],
   )
   assert.deepEqual(formats.rows, [{ formato: 'docx' }, { formato: 'txt' }])
+
+  const historyPath = `${route}/historial`
+  const history = async () => {
+    const result = await request(historyPath, { cookie: staff })
+    assert.equal(result.status, 200)
+    return result.json()
+  }
+  const changeValidity = (id, body, cookie = staff) => request(`${route}/${id}/vigencia`, { method: 'POST', cookie, body })
+  const updatedDocs = await history()
+  assert.equal(updatedDocs.find(item => item.id === wordVersion.id).status, 'sustituida')
+  assert.equal(updatedDocs.find(item => item.id === wordVersion.id).validUntil, `${future}-04-30`)
+  assert.equal((await request(historyPath, { cookie: maria })).status, 403)
+  const effective = `${future}-04-15`
+  const repeal = { accion: 'derogar', fecha: effective, confirmar: true }
+  assert.equal((await changeValidity(wordVersion.id, repeal, maria)).status, 403)
+  assert.equal((await changeValidity(wordVersion.id, { ...repeal, fecha: `${future}-05-10` })).status, 409)
+  const repealed = await changeValidity(wordVersion.id, repeal)
+  assert.equal(repealed.status, 200)
+  assert.deepEqual(await repealed.json(), { id: wordVersion.id, status: 'derogada', validUntil: `${future}-04-14` })
+  assert.equal((await history()).find(item => item.id === textVersion.id).validityAlert, 'hueco')
+  const wordCitation = date => `/juridico/DEMO-001/citas/${wordAnswer.cita.id}?fecha=${date}`
+  assert.equal((await request(wordCitation(`${future}-04-14`), { cookie: maria })).status, 200)
+  assert.equal((await request(wordCitation(effective), { cookie: maria })).status, 404)
+  await db.query('UPDATE public.documentos SET fecha_vigencia_fin = $2 WHERE id_documento = $1',
+    [wordVersion.id, `${future}-05-02`])
+  assert.equal((await history()).find(item => item.id === textVersion.id).validityAlert, 'solape')
+  await db.query('UPDATE public.documentos SET fecha_vigencia_fin = $2 WHERE id_documento = $1',
+    [wordVersion.id, `${future}-04-14`])
+  const withdrawn = await changeValidity(textVersion.id, { accion: 'retirar', confirmar: true }, admin)
+  assert.equal(withdrawn.status, 200)
+  assert.equal((await withdrawn.json()).status, 'retirada')
+  assert.equal((await history()).find(item => item.id === textVersion.id).indexStatus, 'retirado')
+  const withdrawnCitation = `/juridico/DEMO-001/citas/${textAnswer.cita.id}?fecha=${future}-05-01`
+  assert.equal((await request(withdrawnCitation, { cookie: maria })).status, 404)
+  const documentPath = `/expedientes/DEMO-001/documentos/${textVersion.id}`
+  assert.deepEqual((await (await request(documentPath, { cookie: maria })).json()).sections, [])
   clientAddress = '192.0.2.1'
 
   const managed = async cookie => (await request(management, { cookie })).json()
