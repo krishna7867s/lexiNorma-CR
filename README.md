@@ -271,6 +271,14 @@ Para PDF e imágenes, los rótulos como `Emisor:`, `Número de factura:`, `Fecha
 
 Al guardar el formulario, Express consulta a Hacienda por el emisor. Si Hacienda no responde, la factura queda pendiente de verificación. El ejemplo usa un emisor ficticio que reproduce ese caso con `LEXI_DEMO_PROVIDERS=true`. La verificación de emisor es independiente de la firma y la aceptación oficial del comprobante.
 
+### Totales y tasas registradas por factura (RF-11, HU-11)
+
+En **Agentes → Contable multimoneda**, elegí un período y, si hace falta, indicá el código del expediente. El resumen calcula en PostgreSQL los totales de facturas confirmadas por expediente y moneda. La tabla de detalle muestra el folio y, para facturas en dólares, la tasa, la fecha y la fuente registradas al procesar cada factura. Los equivalentes se leen del registro y se conservan aunque la tabla de tasas de BCCR cambie después. Las facturas sin equivalente quedan identificadas.
+
+`GET /api/agentes/conversion/resumen` recibe `desde` y `hasta` en formato `AAAA-MM-DD` y acepta `expediente` y el cursor `despues` como filtros opcionales. Devuelve `grupos`, hasta 50 `facturas` y el cursor `siguiente` para continuar. Los totales cubren todo el período filtrado, independientemente de la página del detalle.
+
+Administración y Auditoría tienen visibilidad institucional de este resumen. El Colaborador ve sus expedientes asignados. La consulta es de solo lectura y no incluye nombres de emisores ni identificaciones. El resumen se calcula localmente sin enviar facturas a un modelo. La calculadora individual de USD a CRC sigue disponible en la misma pantalla.
+
 ### Preparar la demo
 
 En el proyecto de Supabase configurado ya se aplicaron las migraciones. Al preparar otra base con el esquema previo, ejecutá en orden [004_operacion_agentes.sql](backend/db/004_operacion_agentes.sql), [005_fuente_validacion.sql](backend/db/005_fuente_validacion.sql) y [006_automatizaciones.sql](backend/db/006_automatizaciones.sql) en el editor SQL. La primera agrega estados y metadatos de facturas y tickets y guarda los comunicados en una tabla con RLS. La segunda identifica la fuente tributaria. La tercera agrega marcas de aviso simulado y aísla las solicitudes ficticias. Las restricciones existentes de emisor y número de factura y de fecha del tipo de cambio garantizan unicidad.

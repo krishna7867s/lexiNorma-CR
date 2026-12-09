@@ -223,6 +223,35 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   })
   assert.equal(r6.json().facturas_confirmadas, 1)
 
+  await db.exec(`INSERT INTO public.facturas
+    (numero_factura, id_entidad, id_expediente, fecha_emision, moneda, subtotal, impuestos, total, estado_revision)
+    SELECT 'RF11-' || e.codigo_caso, f.id_entidad, e.id_expediente, '2026-06-01', 'CRC', 200, 26, 226, 'confirmada'
+    FROM public.facturas f CROSS JOIN public.expedientes e
+    WHERE f.numero_factura = 'E2E-001' AND e.codigo_caso IN ('DEMO-001', 'DEMO-002');
+    UPDATE public.tipos_cambio_bccr SET venta = 520 WHERE fecha = '2026-06-01'`)
+  const summaryPath = 'agentes/conversion/resumen?desde=2026-06-01&hasta=2026-06-01'
+  const byCase = await call(summaryPath, { cookie: colab })
+  assert.equal(byCase.status, 200)
+  const scopedSummary = byCase.json()
+  assert.deepEqual(scopedSummary.grupos, [
+    { expediente: 'DEMO-001', moneda: 'CRC', cantidad: 1, total: '226.00', total_crc: '226.00', sin_equivalente: 0 },
+    { expediente: 'DEMO-001', moneda: 'USD', cantidad: 1, total: '113.00', total_crc: '57714.75', sin_equivalente: 0 },
+  ])
+  assert.equal(scopedSummary.facturas.length, 2)
+  assert.equal(scopedSummary.facturas[0].tasa_bccr, '510.7500')
+  assert.equal(scopedSummary.facturas[0].fecha_bccr, '2026-06-01')
+  assert.equal(scopedSummary.facturas[0].fuente_bccr, 'BCCR simulado')
+  assert.equal('emisor' in scopedSummary.facturas[0], false)
+  const allCurrencies = (await call(summaryPath, { cookie: auditor })).json()
+  assert.deepEqual(allCurrencies.grupos.map(group => group.expediente), ['DEMO-001', 'DEMO-001', 'DEMO-002'])
+  assert.equal((await call(summaryPath, { cookie: maria })).status, 403)
+  assert.equal((await call(summaryPath + '&expediente=demo-002', { cookie: admin })).json().grupos.length, 1)
+  assert.deepEqual((await call(summaryPath + '&expediente=DEMO-002', { cookie: colab })).json().grupos, [])
+  const afterFirst = (await call(summaryPath + '&despues=' + scopedSummary.facturas[0].id, { cookie: colab })).json()
+  assert.equal(afterFirst.facturas.length, 1)
+  assert.deepEqual(afterFirst.grupos, scopedSummary.grupos)
+  assert.equal((await call('agentes/conversion/resumen?desde=2026-06-02&hasta=2026-06-01', { cookie: auditor })).status, 400)
+
   const r7 = await call('agentes/privacidad', {
     method: 'POST', cookie: admin,
     body: { formulario: 'Nombre, cédula, salario y diagnóstico médico.' },

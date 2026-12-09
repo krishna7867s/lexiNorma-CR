@@ -4,6 +4,7 @@ import { apiRequest } from '../authApi.js'
 import sampleInvoice from '../assets/factura-demo.json'
 import sampleInvoiceUrl from '../assets/factura-demo.json?url'
 import sampleXmlUrl from '../assets/factura-demo.xml?url'
+import CurrencySummary from './CurrencySummary.jsx'
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
@@ -235,7 +236,10 @@ function AgentForm({ agent, roles }) {
   }
 
   return <div className="mt-5 grid gap-5">
-    {agent === 'conversion' && <ProviderQuery provider="bccr" readOnly={!canReply} />}
+    {agent === 'conversion' && <>
+      <CurrencySummary />
+      <ProviderQuery provider="bccr" readOnly={!canReply} />
+    </>}
     {agent === 'facturas' && roles.includes('Administrador') && <ProviderQuery provider="hacienda" />}
     {withCase && cases?.length > 0 && <label className="grid gap-1 font-semibold">
       Expediente

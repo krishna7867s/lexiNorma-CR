@@ -109,6 +109,10 @@
 .work-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 22%) auto; align-items: end; gap: 12px; }
 .work-form textarea, .work-form input { width: 100%; min-width: 0; }
 .work-source { padding: 16px; background: var(--work-rail); border-radius: 5px; }
+.currency-table { width: 100%; min-width: 34rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.currency-table caption { text-align: start; font-weight: 700; padding-block: 8px; }
+.currency-table :is(th, td) { border-bottom: 1px solid var(--work-border); padding: 8px 10px; text-align: start; }
+.currency-table thead { background: var(--surface-tint); }
 .detector-summary, .detector-source {
   display: flex;
   align-items: center;
