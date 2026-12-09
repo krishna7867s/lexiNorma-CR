@@ -19,7 +19,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts de [`backend/db/`](backend/db/) (`001_cuentas.sql`, `002_expedientes.sql`, `002b_tablas_sistema.sql`, `003_documentos_demo.sql`, `004_operacion_agentes.sql`, `005_fuente_validacion.sql`, `006_automatizaciones.sql`, `007_contrato_demo.sql`, `008_gobernanza_usuario.sql`, `009_indices_y_constraints.sql`, `010_contratos_pdf.sql`, `011_bloqueo_acceso.sql` y `012_rol_activo.sql`). El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `013_gestion_usuarios.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Biblioteca de normativa costarricense
 
@@ -71,6 +71,20 @@ Aplicá [012_rol_activo.sql](backend/db/012_rol_activo.sql) después de la migra
 `POST /api/auth/login` devuelve `200` con `{ roles: [...] }` cuando falta elegir entre varios roles. Repetí el login con el campo `rol` para obtener el `204` y la cookie. `GET /api/auth/session` muestra el rol activo en `roles` y, cuando hay varios, los roles asignados en `availableRoles`. `POST /api/auth/session/rol` acepta `{ rol }`, rota la cookie y registra los dos roles en la bitácora. El vencimiento original se conserva y la cookie anterior queda revocada. Pasar a un rol que la cuenta no tiene asignado devuelve `403`.
 
 La prueba con PostgreSQL aislado se ejecuta con `node --test backend/test/unit/allAgentsE2E.test.js`. Las sesiones anteriores a RF-37 conservan el acceso si la cuenta tiene un único rol. En cuentas con varios roles deben iniciar sesión de nuevo.
+
+### Usuarios y roles (RF-05, HU-05)
+
+Aplicá [013_gestion_usuarios.sql](backend/db/013_gestion_usuarios.sql) después de la migración 012. Con el rol activo **Administrador**, abrí **Usuarios y roles** en el menú del panel. En una base de pruebas, buscá una cuenta por nombre o correo, filtrá por estado, asignale un rol y retiralo. Probá la desactivación con una cuenta descartable. Cada cambio guarda el actor y el estado y roles anteriores y posteriores en `lexinorma_private.bitacora_seguridad`.
+
+Asignar un rol actualiza las opciones en la siguiente solicitud. Quitar un rol revoca las sesiones de esa cuenta y requiere iniciar sesión de nuevo. La desactivación bloquea el acceso y revoca los enlaces de recuperación pendientes. Para conservar el acceso administrativo, la pantalla impide que el Administrador se desactive o se quite su propio rol.
+
+| Método y ruta | Solicitud y respuesta |
+| --- | --- |
+| `GET /api/gestion/usuarios` | Filtros opcionales `buscar` y `estado` (`activo`, `inactivo` o `suspendido`). Devuelve `usuarios`, `cuentaActual` y el cursor `siguiente`. Para continuar, enviá el cursor como `desde` con los mismos filtros. |
+| `POST /api/gestion/usuarios/:id/asignar` y `POST /api/gestion/usuarios/:id/retirar` | JSON con `rol` (Administrador, Auditor, Cliente o Colaborador). Devuelve `estado` y `roles` actualizados. |
+| `POST /api/gestion/usuarios/:id/desactivar` | Devuelve el estado `inactivo` y los roles de la cuenta. |
+
+Las rutas requieren la cookie de sesión y el rol activo Administrador. Las solicitudes POST exigen el origen configurado. Una sesión ausente o revocada recibe 401, un rol activo distinto recibe 403 y una cuenta inexistente recibe 404 al intentar modificarla. Ejecutá `npm.cmd test` para verificar permisos, revocación y auditoría en PostgreSQL aislado.
 
 ## Pruebas unitarias
 

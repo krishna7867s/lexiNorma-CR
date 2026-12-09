@@ -1,5 +1,6 @@
 import { fail, transaction } from '../services/agentAccess.js'
 import { createAccessLock } from './accessLock.js'
+import { createUserManagement } from './userManagement.js'
 
 export function createAccounts(pool) {
   async function assignedRoles(userId) {
@@ -12,6 +13,7 @@ export function createAccounts(pool) {
 
   return {
     ...createAccessLock(pool),
+    ...createUserManagement(pool),
     assignedRoles,
     async findByEmail(email) {
       const { rows } = await pool.query(

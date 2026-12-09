@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios']) {
     await loadSql(name)
   }
 
@@ -240,6 +240,46 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal((await call('expedientes', { cookie: adminOnly })).status, 403)
   const roleAudit = await db.query("SELECT rol_anterior, rol_nuevo FROM lexinorma_private.bitacora_seguridad WHERE accion = 'cambio_rol_activo'")
   assert.deepEqual(roleAudit.rows, [{ rol_anterior: 'Cliente', rol_nuevo: 'Administrador' }])
+
+  const usersPath = 'gestion/usuarios'
+  assert.equal((await call(usersPath)).status, 401)
+  assert.equal((await call(usersPath, { cookie: clientOnly })).status, 401)
+  assert.equal((await call(usersPath, { cookie: maria })).status, 403)
+  const found = await call(`${usersPath}?buscar=DIEGO%20DEMO&estado=activo`, { cookie: adminOnly })
+  assert.equal(found.status, 200)
+  const { usuarios, cuentaActual } = found.json()
+  assert.equal(usuarios.length, 1)
+  const [target] = usuarios
+  assert.equal(target.correo, 'diego@lexinorma.example')
+  assert.deepEqual(target.roles, ['Cliente'])
+  const change = (userId, action, role) => call(`${usersPath}/${userId}/${action}`, {
+    method: 'POST', cookie: adminOnly, body: { rol: role },
+  })
+  assert.equal((await change(cuentaActual, 'retirar', 'Administrador')).status, 409)
+  assert.equal((await change(cuentaActual, 'desactivar')).status, 409)
+  const assigned = await change(target.id, 'asignar', 'Auditor')
+  assert.equal(assigned.status, 200)
+  assert.deepEqual(assigned.json().roles, ['Auditor', 'Cliente'])
+  assert.equal((await change(target.id, 'asignar', 'Auditor')).status, 200)
+  assert.deepEqual((await call('auth/session', { cookie: diego })).json().availableRoles, ['Auditor', 'Cliente'])
+  assert.equal((await change(target.id, 'retirar', 'Auditor')).status, 200)
+  assert.equal((await call('auth/session', { cookie: diego })).status, 401)
+  const nextDiego = await login(target.correo)
+  assert.equal((await change(target.id, 'desactivar')).status, 200)
+  assert.equal((await call('auth/session', { cookie: nextDiego })).status, 401)
+  const inactive = await call(`${usersPath}?buscar=${target.correo}&estado=inactivo`, { cookie: adminOnly })
+  assert.equal(inactive.json().usuarios[0].estado, 'inactivo')
+  const userAudit = await db.query(
+    `SELECT id_actor::text, accion, antes, despues FROM lexinorma_private.bitacora_seguridad
+     WHERE id_usuario = $1 AND antes IS NOT NULL ORDER BY id_evento`, [target.id],
+  )
+  const original = { estado: 'activo', roles: ['Cliente'] }
+  const withAuditor = { estado: 'activo', roles: ['Auditor', 'Cliente'] }
+  assert.deepEqual(userAudit.rows, [
+    { id_actor: cuentaActual, accion: 'asignacion_rol', antes: original, despues: withAuditor },
+    { id_actor: cuentaActual, accion: 'retiro_rol', antes: withAuditor, despues: original },
+    { id_actor: cuentaActual, accion: 'desactivacion_usuario', antes: original, despues: { ...original, estado: 'inactivo' } },
+  ])
   await db.exec(`DELETE FROM public.usuario_roles ur USING public.usuarios u, public.roles r
     WHERE ur.id_usuario = u.id_usuario AND ur.id_rol = r.id_rol
       AND u.correo = 'admin5@lexinorma.example' AND r.nombre = 'Administrador'`)

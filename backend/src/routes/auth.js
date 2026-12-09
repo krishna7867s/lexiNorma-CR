@@ -6,6 +6,7 @@ import { createAgentsRouter } from './agents.js'
 import { createIntegrationsRouter } from './integrations.js'
 import { createAutomationRouter } from './automation.js'
 import { createGovernanceRouter } from './governance.js'
+import { createUserManagementRouter } from './userManagement.js'
 import { createAuthController } from '../controllers/authController.js'
 import { createRequireSession, createSameOrigin, digestToken, requireRoles } from '../middlewares/authMiddleware.js'
 import { createRateLimiter } from '../middlewares/rateLimit.js'
@@ -61,6 +62,7 @@ export function createApiRouter({
   router.post('/auth/reset-password', sameOrigin, json({ limit: '4kb' }), authRateLimit, validateBody(validateResetPasswordBody), controller.resetPassword)
 
   const requireAdmin = requireRoles(['Administrador'])
+  router.use('/gestion/usuarios', createUserManagementRouter(accounts, requireSession, requireAdmin, sameOrigin))
   router.get('/gestion/acceso/bloqueos', requireSession, requireAdmin, async (_req, res) => {
     res.json(await accounts.listLockedAccounts())
   })

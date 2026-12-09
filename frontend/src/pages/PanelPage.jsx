@@ -75,6 +75,8 @@ export default function PanelPage() {
             className={({ isActive }) => isActive ? 'work-active' : ''}>Crear expediente</NavLink>}
           {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/acceso"
             className={({ isActive }) => isActive ? 'work-active' : ''}>Bloqueos de acceso</NavLink>}
+          {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/usuarios"
+            className={({ isActive }) => isActive ? 'work-active' : ''}>Usuarios y roles</NavLink>}
           <NavLink to="/panel/normativa" className={({ isActive }) => isActive ? 'work-active' : ''}>Normativa</NavLink>
         </div>
         <div className="work-nav-group">
