@@ -53,6 +53,8 @@ Los registros editoriales están en `shared/normativa-cr.js`. Para incorporar ot
 
 En Rayos X, el resultado muestra el rol, la fecha, el folio y las fuentes autorizadas recuperadas. Distingue cuáles respaldaron una afirmación y explica el método empleado. Para recuperar texto sin un modelo externo, preguntá «¿Qué dice la cláusula 4?». Si el número coincide con varias fuentes vigentes para esa fecha, se muestran para revisión. El resumen del prompt describe los componentes usados en la consulta con modelo, y la bitácora conserva los IDs recuperados.
 
+En preguntas abiertas con un modelo configurado, PostgreSQL intenta primero una coincidencia con todos los términos de búsqueda. Si queda vacía, ordena las coincidencias por términos parciales dentro del conjunto autorizado para la fecha y recupera hasta cuatro fragmentos. El asistente puede responder parcialmente e indicar qué parte de la pregunta quedó sin respaldo.
+
 Si una respuesta al Cliente tiene respaldo parcial o insuficiente, elegí **Preparar consulta**. Se abre el Triaje con la pregunta, la fecha y el folio en un borrador editable del mismo expediente. El ticket se registra al pulsar **Registrar consulta**.
 
 En la consola de DEMO-001, probá con la fecha `2026-07-01` y la pregunta «¿Cuántos días de preaviso exige el contrato vigente? ¿Qué dice el artículo 28 del Código de Trabajo?». La respuesta contractual abre la cláusula de preaviso en Rayos X y la referencia normativa abre la ficha de la Ley 2, artículo 28. Probá «¿Qué dice la Ley 8968, artículo 5?» para consultar solo la biblioteca.

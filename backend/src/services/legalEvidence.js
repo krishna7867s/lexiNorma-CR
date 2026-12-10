@@ -32,6 +32,10 @@ const sourcePattern = /^clausula 4\. para terminar el contrato, se exige un prea
 const missing = 'Falta comprobar una cláusula autorizada y vigente que establezca un plazo de preaviso inequívoco.'
 const insufficient = 'Evidencia documental insuficiente.'
 const compact = value => value.trim().replace(/\s+/gu, ' ')
+const broadQueryWords = new Set([
+  'ayuda', 'como', 'cual', 'cuales', 'cuando', 'cuanto', 'cuantos', 'deberia', 'dice', 'donde',
+  'explica', 'podria', 'puede', 'puedo', 'quiero', 'sobre', 'tiene', 'vigente',
+])
 const obligationRules = [
   {
     type: 'pago', topic: /\b(?:pago|factura)\b/u, terms: 'pago factura',
@@ -176,19 +180,20 @@ async function retrieveGeneralFragments(db, actor, code, at, queryText) {
   )
   if (rows.length) return rows
 
-  const tokens = normalize(queryText)
-    .split(/[^a-z0-9]+/)
-    .filter(token => token.length >= 4)
-    .slice(0, 4)
+  const tokens = [...new Set((queryText.toLowerCase().match(/\p{L}{4,}/gu) ?? [])
+    .filter(token => !broadQueryWords.has(normalize(token))))].slice(0, 12)
   if (!tokens.length) return []
 
-  const all = await db.query(
-    `${eligible} SELECT ${citationFields} FROM permitted ORDER BY id_fragmento LIMIT 20`,
-    [code, actor.role, actor.userId, at],
+  const fallback = await db.query(
+    `${eligible}, search AS (SELECT websearch_to_tsquery('spanish', $5) AS terms)
+     SELECT ${citationFields}
+     FROM permitted CROSS JOIN search
+     WHERE to_tsvector('spanish', contenido_texto) @@ search.terms
+     ORDER BY ts_rank(to_tsvector('spanish', contenido_texto), search.terms) DESC, id_fragmento
+     LIMIT 4`,
+    [code, actor.role, actor.userId, at, tokens.join(' OR ')],
   )
-  return all.rows
-    .filter(row => tokens.some(token => normalize(`${row.documento} ${row.texto}`).includes(token)))
-    .slice(0, 4)
+  return fallback.rows
 }
 
 export async function openCitation(db, actor, code, at, fragmentId) {

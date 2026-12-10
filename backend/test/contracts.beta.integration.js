@@ -77,9 +77,25 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     if (previousLoginLimit === undefined) delete process.env.LOGIN_RATE_LIMIT_MAX
     else process.env.LOGIN_RATE_LIMIT_MAX = previousLoginLimit
   })
+  const ragInputs = []
+  const aiClient = {
+    isConfigured: () => true,
+    async generateJson({ userPrompt }) {
+      const data = JSON.parse(userPrompt)
+      if (!data.pregunta?.includes('indemnización especial')) return null
+      ragInputs.push(data.fragmentos)
+      const source = data.fragmentos.find(fragment => fragment.etiqueta.includes('Cláusula 5'))
+      if (!source) return null
+      return { provider: 'prueba', model: 'citas', data: {
+        afirmaciones: [{ texto: 'Las comunicaciones se envían por escrito.', citaId: source.id,
+          extracto: 'Las comunicaciones se envían por escrito.' }],
+        sin_respaldo: ['Indemnización especial.'],
+      } }
+    },
+  }
   const app = createApp(createApiRouter({
     pool, accounts: createAccounts(pool), cases: createCases(pool), origin,
-    secret: randomBytes(32).toString('hex'), ttl: 600, secure: false,
+    secret: randomBytes(32).toString('hex'), ttl: 600, secure: false, aiClient,
   }))
   app.set('trust proxy', 'loopback')
   const server = app.listen(0, '127.0.0.1')
@@ -216,6 +232,19 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal(mixed.afirmaciones[0].cita.id, mixed.cita.id)
   assert.deepEqual(mixed.referencias_normativas.map(reference => reference.id), ['2-28'])
   assert.equal((await request('/juridico/DEMO-001/consulta', { ...mixedRequest, cookie: diego })).status, 404)
+
+  const openQuestion = {
+    ...mixedRequest, address: '192.0.2.21',
+    body: { ...mixedRequest.body, pregunta: '¿Qué dice sobre comunicaciones e indemnización especial?' },
+  }
+  const partial = await (await request('/juridico/DEMO-001/consulta', openQuestion)).json()
+  assert.equal(partial.estado, 'respuesta_parcial')
+  assert.equal(partial.cita.clausula, '5')
+  assert.equal(partial.cita.version, 3)
+  assert.deepEqual(partial.sin_respaldo, ['Indemnización especial.'])
+  assert.equal(ragInputs[0].length, 1)
+  assert.equal((await request('/juridico/DEMO-001/consulta', { ...openQuestion, cookie: diego })).status, 404)
+  assert.equal(ragInputs.length, 1)
 
   const normativeResponse = await request('/juridico/DEMO-001/consulta', {
     ...mixedRequest, body: { ...mixedRequest.body, pregunta: '¿Qué dice la Ley 8968, artículo 5?' },
