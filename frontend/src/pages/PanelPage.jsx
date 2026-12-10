@@ -32,12 +32,18 @@ function ExchangeRateStatus() {
   </aside>
 }
 
+// La API devuelve la fecha como AAAA-MM-DD; se muestra como DD/MM/AAAA.
+function formatReadingDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '')
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : value
+}
+
 function ExchangeRateValues({ rate }) {
   const simulated = rate.fuente === 'BCCR simulado'
   return <dl className="work-exchange-values">
     <div><dt>Compra</dt><dd>₡{rateFormat.format(Number(rate.compra))}</dd></div>
     <div><dt>Venta</dt><dd>₡{rateFormat.format(Number(rate.venta))}</dd></div>
-    <div><dt>Fecha de la lectura</dt><dd>{rate.fecha}</dd></div>
+    <div><dt>Fecha de la lectura</dt><dd>{formatReadingDate(rate.fecha)}</dd></div>
     <div><dt>Fuente</dt><dd>{simulated
       ? <span className="work-exchange-badge">BCCR simulado</span>
       : rate.fuente}</dd></div>
