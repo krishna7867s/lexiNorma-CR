@@ -216,12 +216,13 @@ function ClientPortal({ cases, message }) {
   const [selection, setSelection] = useState('')
   const featured = cases?.find(item => item.code === selection) ?? cases?.[0]
   const { record, failed } = useCaseRecord(featured?.code)
-  const counts = cases && [
-    ['Expedientes', cases.length],
-    ['En trámite', cases.filter(item => /^(en tr[aá]mite|en revisi[oó]n)$/i.test(item.status)).length],
-    ['Cerrados', cases.filter(item => /^cerrado$/i.test(item.status)).length],
-    ['Firmas pendientes', record?.firmas?.length ?? 0],
-  ]
+  const inProgress = cases?.filter(item => /^(en tr[aá]mite|en revisi[oó]n)$/i.test(item.status)).length ?? 0
+  const closed = cases?.filter(item => /^cerrado$/i.test(item.status)).length ?? 0
+  const documents = record?.documents ?? []
+  const audited = documents.filter(doc => doc.indexStatus === 'indexado').length
+  const auditPercent = documents.length ? Math.round((audited / documents.length) * 100) : null
+  const invoices = record?.facturas ?? []
+  const mainInvoice = invoices.find(item => item.currency === 'CRC') ?? invoices[0]
   const available = [...new Set(cases?.map(item => item.status).filter(Boolean))]
   const visible = status ? cases?.filter(item => item.status === status) : cases
 
@@ -251,11 +252,27 @@ function ClientPortal({ cases, message }) {
     </div>
 
     {message && <p className="work-card text-silver" role="status">{message}</p>}
-    {counts && <dl className="client-portal-metrics" aria-label="Resumen de expedientes" style={{ '--i': 2 }}>
-      {counts.map(([label, count], index) => <div className="work-card client-portal-metric" key={label}>
-        <dt>{label}<span className="client-portal-metric-icon" aria-hidden="true">{['▤', '◷', '✓', '✎'][index]}</span></dt>
-        <dd><CountUp value={count} /></dd>
-      </div>)}
+    {cases && <dl className="client-portal-metrics" aria-label="Resumen de expedientes" style={{ '--i': 2 }}>
+      <div className="work-card client-portal-metric">
+        <dt>Expedientes<span className="client-portal-metric-icon" aria-hidden="true">▤</span></dt>
+        <dd><CountUp value={cases.length} /></dd>
+        <small>{inProgress} en trámite · {closed} cerrados</small>
+      </div>
+      <div className="work-card client-portal-metric">
+        <dt>Firmas pendientes<span className="client-portal-metric-icon" aria-hidden="true">✎</span></dt>
+        <dd>{record ? <CountUp value={record.firmas?.length ?? 0} /> : '—'}</dd>
+        <small>{record ? (record.firmas?.length ? 'Requieren tu firma' : 'Sin firmas requeridas') : 'Cargando…'}</small>
+      </div>
+      <div className="work-card client-portal-metric">
+        <dt>Blindaje RAG<span className="client-portal-metric-icon" aria-hidden="true">◎</span></dt>
+        <dd>{auditPercent == null ? '—' : <><CountUp value={auditPercent} />%</>}</dd>
+        <small>{record ? (documents.length ? `${audited} de ${documents.length} documentos auditados` : 'Sin documentos para auditar') : 'Cargando…'}</small>
+      </div>
+      <div className="work-card client-portal-metric">
+        <dt>Facturado<span className="client-portal-metric-icon" aria-hidden="true">$</span></dt>
+        <dd className="client-portal-metric-money">{mainInvoice ? formatMoney(mainInvoice.total, mainInvoice.currency) : '—'}</dd>
+        <small>{record ? (invoices.length ? 'Facturas confirmadas de este expediente' : 'Sin facturas confirmadas') : 'Cargando…'}</small>
+      </div>
     </dl>}
 
     {featured && <div className="client-portal-columns" style={{ '--i': 3 }}>
@@ -382,7 +399,9 @@ function ClientCaseOverview({ featured, cases, setSelection, record, failed }) {
 
     <section className="work-card client-portal-library" aria-labelledby="portal-library-title">
       <h2 className="work-heading" id="portal-library-title">Documentos del expediente</h2>
-      {record?.documents?.length > 0 && <p className="client-portal-audit">Auditados en RAG: {audited} de {documents.length}</p>}
+      {documents.length > 0 && <p className="client-portal-audit">
+        Auditados en RAG: {audited} de {documents.length} · Vigentes: {documents.filter(doc => doc.status === 'vigente').length} de {documents.length}
+      </p>}
       {!record && <p className="text-silver" role="status">{failed ? 'No se pudieron cargar los documentos.' : 'Cargando documentos…'}</p>}
       {record?.documents.length === 0 && <p className="text-silver">Este expediente todavía no tiene documentos disponibles.</p>}
       {documents.length > 0 && <ul>

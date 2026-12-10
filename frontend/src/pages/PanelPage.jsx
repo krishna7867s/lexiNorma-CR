@@ -1,8 +1,49 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useMatch, useNavigate } from 'react-router'
-import { authRequest } from '../authApi.js'
+import { apiRequest, authRequest } from '../authApi.js'
 import { ThemeControl } from '../theme.jsx'
 import './workspace.css'
+
+const rateFormat = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+
+// Lee la última lectura guardada del BCCR con la API existente. La fuente indica si la lectura es simulada.
+function ExchangeRateStatus() {
+  const [state, setState] = useState({ status: 'loading' })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest('integraciones/bccr', { signal: controller.signal })
+      .then(rate => { if (!controller.signal.aborted) setState({ status: 'ok', rate }) })
+      .catch(error => {
+        if (controller.signal.aborted) return
+        const status = error.status === 403 ? 'forbidden' : error.status === 503 ? 'empty' : 'error'
+        setState({ status })
+      })
+    return () => controller.abort()
+  }, [])
+
+  return <aside className="work-exchange" aria-labelledby="exchange-title">
+    <p id="exchange-title" className="work-exchange-title">Tipo de cambio BCCR</p>
+    {state.status === 'loading' && <p role="status">Cargando…</p>}
+    {state.status === 'forbidden' && <p role="status">No disponible para tu cuenta.</p>}
+    {state.status === 'empty' && <p role="status">No hay una lectura registrada.</p>}
+    {state.status === 'error' && <p role="status">No se pudo cargar el tipo de cambio.</p>}
+    {state.status === 'ok' && <ExchangeRateValues rate={state.rate} />}
+  </aside>
+}
+
+function ExchangeRateValues({ rate }) {
+  const simulated = /simulad/i.test(rate.fuente ?? '')
+  return <>
+    <dl className="work-exchange-values">
+      <div><dt>Compra</dt><dd>₡{rateFormat.format(Number(rate.compra))}</dd></div>
+      <div><dt>Venta</dt><dd>₡{rateFormat.format(Number(rate.venta))}</dd></div>
+      <div><dt>Fecha</dt><dd>{rate.fecha}</dd></div>
+      <div><dt>Fuente</dt><dd>{rate.fuente}</dd></div>
+    </dl>
+    {simulated && <p className="work-exchange-badge" role="note">Lectura simulada: no es un dato oficial del BCCR.</p>}
+  </>
+}
 
 export default function PanelPage() {
   const navigate = useNavigate()
@@ -90,6 +131,7 @@ export default function PanelPage() {
           <p className="work-nav-heading">Cuenta</p>
           <NavLink to="/panel/perfil" className={({ isActive }) => isActive ? 'work-active' : ''}>{isClient && <span className="client-nav-icon" aria-hidden="true">◉</span>}Mi perfil</NavLink>
         </div>
+        {isClient && <ExchangeRateStatus />}
       </nav>}
       <main className="work-main">
         {message && <p role="status" className="work-card">{message}</p>}

@@ -370,6 +370,14 @@
 .work-layout-client .work-topbar { min-height: 70px; }
 .work-layout-client .work-brand { font-size: 1.45rem; }
 .work-layout-client .work-navigation { padding: 22px 14px; }
+@media (width >= 52rem) {
+  .work-layout-client .work-navigation {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: calc(100dvh - 70px);
+  }
+}
 .work-layout-client .work-nav-heading { letter-spacing: .12em; }
 .work-layout-client .work-navigation a {
   min-height: 46px;
@@ -561,4 +569,42 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .client-portal-bar > div { transform: none; }
+}
+
+/* Métricas con indicador verificable y tipo de cambio en la barra lateral (panel inferior de la maqueta). */
+.client-portal-metric small { color: var(--color-silver); font-size: .8rem; line-height: 1.35; }
+.client-portal-metric:nth-child(2) small { color: var(--color-on-accent); opacity: .9; }
+.client-portal-metric-money { font-size: clamp(1.2rem, 2vw, 1.6rem) !important; }
+.work-exchange {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--work-border);
+  border-radius: 8px;
+  background: var(--surface-inset);
+  font-size: .85rem;
+}
+.work-exchange-title {
+  color: var(--color-silver);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.work-exchange-values { display: grid; gap: 6px; }
+.work-exchange-values div { display: flex; justify-content: space-between; gap: 8px; }
+.work-exchange-values dt { color: var(--color-silver); }
+.work-exchange-values dd { font-variant-numeric: tabular-nums; font-weight: 700; text-align: end; }
+.work-exchange-badge {
+  padding: 4px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: 4px;
+  background: var(--surface-tint);
+  color: var(--color-focus);
+  font-size: .78rem;
+  font-weight: 600;
+}
+@media (width < 52rem) {
+  .work-exchange { display: none; }
 }
