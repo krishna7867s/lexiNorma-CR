@@ -33,6 +33,17 @@ const documentFields = `d.id_documento::text AS id, d.titulo AS title, d.version
   d.estado_vigencia AS status, d.estado_indexacion AS "indexStatus",
   d.motivo_revision AS "reviewReason"`
 
+// Las tablas de hitos y firmas se crean con su migración en Supabase. Mientras no existan,
+// el portal muestra estados vacíos en vez de fallar toda la ficha del expediente.
+async function optionalRows(pool, sql, params) {
+  try {
+    return (await pool.query(sql, params)).rows
+  } catch (error) {
+    if (error.code === '42P01') return []
+    throw error
+  }
+}
+
 export function createCases(pool) {
   return {
     async listManaged(actor) {
@@ -168,19 +179,52 @@ export function createCases(pool) {
 
     async findForClient(userId, code) {
       const { rows } = await pool.query(
-        `SELECT codigo_caso AS code, titulo AS title, estado AS status, descripcion AS description
-         FROM public.expedientes WHERE id_cliente = $1 AND codigo_caso = $2`,
+        `SELECT e.id_expediente, codigo_caso AS code, titulo AS title, estado AS status, descripcion AS description,
+           (SELECT u.nombre_completo FROM public.usuarios u WHERE u.id_usuario = e.id_abogado_responsable) AS responsable
+         FROM public.expedientes e WHERE e.id_cliente = $1 AND e.codigo_caso = $2`,
         [userId, code],
       )
-      const record = rows[0]
-      if (!record) return
+      const { id_expediente: caseId, ...record } = rows[0] ?? {}
+      if (!caseId) return
 
       const documents = await pool.query(
         `SELECT ${documentFields} ${clientDocuments}
          ORDER BY d.titulo, d.version DESC, d.id_documento`,
         [userId, code],
       )
-      return { ...record, documents: documents.rows }
+      const [consultas, facturas, hitos, firmas] = await Promise.all([
+        pool.query(
+          `SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE estado IN ('nuevo', 'en_atencion'))::int AS abiertas,
+             count(*) FILTER (WHERE estado IN ('respondido', 'cerrado'))::int AS respondidas,
+             ROUND((AVG(EXTRACT(EPOCH FROM (respondido_en - creado_en)) / 3600)
+               FILTER (WHERE respondido_en IS NOT NULL))::numeric, 1)::float AS "horasRespuesta"
+           FROM public.tickets_consultas WHERE id_expediente = $1 AND id_usuario_cliente = $2`,
+          [caseId, userId],
+        ),
+        pool.query(
+          `SELECT moneda AS currency, count(*)::int AS count, COALESCE(SUM(total), 0)::float AS total
+           FROM public.facturas WHERE id_expediente = $1 AND estado_revision = 'confirmada'
+           GROUP BY moneda ORDER BY moneda`,
+          [caseId],
+        ),
+        optionalRows(pool,
+          `SELECT orden AS position, nombre AS name, descripcion AS description, estado AS status,
+             fecha::text AS date
+           FROM public.expediente_hitos WHERE id_expediente = $1 ORDER BY orden`, [caseId]),
+        optionalRows(pool,
+          `SELECT id_firma::text AS id, documento AS title, fecha_limite::text AS "dueDate"
+           FROM public.firmas_pendientes WHERE id_expediente = $1 AND estado = 'pendiente'
+           ORDER BY fecha_limite NULLS LAST, id_firma`, [caseId]),
+      ])
+      return {
+        ...record,
+        documents: documents.rows,
+        consultas: consultas.rows[0],
+        facturas: facturas.rows,
+        hitos,
+        firmas,
+      }
     },
 
     async findDocumentForClient(userId, code, documentId) {
