@@ -12,11 +12,32 @@ const colones = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'C
 const numbers = new Intl.NumberFormat('es-CR')
 const display = indicator => (indicator.unidad === 'CRC' ? colones : numbers).format(indicator.valor)
 
+function downloadIndicators(report) {
+  const rows = [
+    ['Desde', 'Hasta', 'Alcance', 'Indicador', 'Valor', 'Unidad', 'Criterio'],
+    ...report.indicadores.map(indicator => [
+      report.desde, report.hasta, report.alcance, indicator.etiqueta, indicator.valor, indicator.unidad, indicator.criterio,
+    ]),
+  ]
+  const csv = rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `lexinorma-indicadores-${report.desde}-a-${report.hasta}.csv`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export default function ReportResult({ report }) {
   return <section className="work-card work-stack" aria-labelledby="report-result-title">
-    <header>
-      <h3 className="work-heading" id="report-result-title">Reporte del período</h3>
-      <p className="text-silver">{report.desde} al {report.hasta} · {report.alcance}</p>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 className="work-heading" id="report-result-title">Reporte del período</h3>
+        <p className="text-silver">{report.desde} al {report.hasta} · {report.alcance}</p>
+      </div>
+      <button type="button" className="work-secondary" onClick={() => downloadIndicators(report)}>Descargar indicadores CSV</button>
     </header>
     <ul className="grid gap-2">
       {report.observaciones.map(item => <li key={item.indicador}>
