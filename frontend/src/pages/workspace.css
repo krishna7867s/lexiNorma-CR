@@ -2,13 +2,13 @@
   --work-rail: var(--surface-inset);
   --work-border: var(--surface-border);
   display: grid;
-  grid-template: auto 1fr / 224px minmax(0, 1fr);
+  grid-template: auto 1fr / var(--work-rail-width, 224px) minmax(0, 1fr);
   min-height: 100dvh;
 }
 .work-topbar {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 224px 1fr auto;
+  grid-template-columns: var(--work-rail-width, 224px) 1fr auto;
   align-items: center;
   min-height: 74px;
   border-bottom: 1px solid var(--work-border);
@@ -16,7 +16,21 @@
 }
 .work-brand { align-self: stretch; padding-inline: 20px; border-right: 1px solid var(--work-border); }
 .work-controls { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-inline: 12px; }
-.work-context { padding-inline: 24px; color: var(--color-silver); font-weight: 650; }
+.work-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-inline: 24px; color: var(--color-silver); font-weight: 650; }
+.work-case-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--surface-tint);
+  color: var(--color-silver);
+  font-size: .82rem;
+  font-weight: 500;
+}
+.work-case-chip strong { color: var(--color-focus); font-weight: 700; font-variant-numeric: tabular-nums; }
 .work-account { display: flex; align-items: center; gap: 12px; }
 .work-account div { display: grid; text-align: right; line-height: 1.2; }
 .work-account span { color: var(--color-silver); font-size: .82rem; }
@@ -347,4 +361,128 @@
   .client-portal-metric dt { font-size: .76rem; }
   .client-portal-columns { grid-template-columns: minmax(0, 1fr); }
   .client-portal-table :is(th, td) { padding: .4rem; }
+}
+
+/* Portal de clientes: barra lateral, bloques y movimiento inspirados en el mockup de Stitch. */
+.work-layout-client {
+  --work-rail-width: 268px;
+}
+.work-layout-client .work-topbar { min-height: 70px; }
+.work-layout-client .work-brand { font-size: 1.45rem; }
+.work-layout-client .work-navigation { padding: 22px 14px; }
+.work-layout-client .work-nav-heading { letter-spacing: .12em; }
+.work-layout-client .work-navigation a {
+  min-height: 46px;
+  padding-left: 14px;
+  border-left: 0;
+  border-radius: 6px;
+  transition: background-color .2s ease, color .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+.work-layout-client .work-navigation a:hover {
+  transform: translateX(3px);
+  background: var(--surface-tint);
+}
+.work-layout-client .work-navigation .work-active {
+  background: var(--color-burgundy);
+  color: var(--color-on-accent);
+  box-shadow: 0 10px 22px -14px var(--color-burgundy);
+}
+.work-layout-client .work-navigation .work-active .client-nav-icon { color: var(--color-on-accent); }
+.work-layout-client .work-navigation a:hover .client-nav-icon { color: var(--color-focus); }
+.work-layout-client .work-main { padding: clamp(18px, 2.2vw, 32px); }
+.client-portal { grid-template-columns: minmax(0, 1fr); }
+.client-portal-columns { min-width: 0; }
+@media (max-width: 760px) {
+  .client-portal-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .client-portal-metric:nth-child(3) { grid-column: 1 / -1; }
+  .client-portal-metric:nth-child(3) dd { font-size: 1.9rem; }
+}
+.work-outlet { min-width: 0; animation: portal-fade .45s ease both; }
+
+@keyframes portal-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes portal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes portal-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-focus) 60%, transparent); }
+  70% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-focus) 0%, transparent); }
+}
+
+.client-portal > * {
+  animation: portal-rise .6s cubic-bezier(.2, .7, .2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.client-portal-hero {
+  overflow: hidden;
+  border-top: 3px solid var(--color-burgundy);
+  border-left: 0;
+}
+.client-portal-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 60%, color-mix(in srgb, var(--color-focus) 10%, transparent));
+  transform: translateX(-100%);
+  animation: portal-sweep 1.6s .3s ease-out both;
+}
+@keyframes portal-sweep {
+  to { transform: translateX(0); }
+}
+.client-portal-metric {
+  position: relative;
+  transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+}
+.client-portal-metric:hover, .client-portal-feature:hover, .client-portal-library:hover, .client-portal-cases:hover, .client-portal-links:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-focus);
+  box-shadow: 0 16px 30px -22px rgb(0 0 0 / .8);
+}
+.client-portal-feature, .client-portal-library, .client-portal-cases, .client-portal-links {
+  transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+}
+.client-portal-metric:nth-child(2) {
+  border-color: var(--accent-line);
+  background: var(--color-burgundy);
+}
+.client-portal-metric:nth-child(2) dt,
+.client-portal-metric:nth-child(2) dd,
+.client-portal-metric:nth-child(2) .client-portal-metric-icon { color: var(--color-on-accent); }
+.client-portal-metric-icon { transition: transform .4s ease; }
+.client-portal-metric:hover .client-portal-metric-icon { transform: rotate(-8deg) scale(1.15); }
+.client-portal-metric dd { transition: color .2s ease; }
+.client-portal-state::before {
+  content: '';
+  display: inline-block;
+  width: .42rem;
+  height: .42rem;
+  margin-right: .4rem;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  animation: portal-pulse 2s ease-out infinite;
+}
+.client-portal-library a, .client-portal-links a {
+  transition: border-color .2s ease, background-color .2s ease, transform .2s ease;
+}
+.client-portal-library a:hover, .client-portal-links a:hover {
+  transform: translateX(3px);
+}
+.client-portal-table tbody tr { transition: background-color .2s ease; }
+.client-portal-table tbody tr:hover { background: var(--surface-tint); }
+.work-primary, .work-secondary { transition: transform .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease; }
+.work-primary:hover { transform: translateY(-1px); }
+.work-primary:active, .work-secondary:active { transform: scale(.98); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
 }

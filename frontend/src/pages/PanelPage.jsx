@@ -56,7 +56,10 @@ export default function PanelPage() {
     <div className={isClient ? 'work-layout work-layout-client' : 'work-layout'}>
       <header className="work-topbar">
         <Link className="editorial-brand work-brand" to="/" aria-label="Ir a la portada pública">LexiNorma <em>CR</em></Link>
-        <div className="work-context">{legalRoute ? 'Consola jurídica' : profile?.roles.includes('Cliente') ? 'Portal del cliente' : 'Panel de trabajo'}</div>
+        <div className="work-context">
+          <span>{legalRoute ? 'Consola jurídica' : profile?.roles.includes('Cliente') ? 'Portal del cliente' : 'Panel de trabajo'}</span>
+          {caseRoute && isClient && <span className="work-case-chip">Expediente activo · <strong>{caseRoute.params.code}</strong></span>}
+        </div>
         <div className="work-controls">
           <ThemeControl />
           {profile && <div className="work-account">
@@ -90,7 +93,9 @@ export default function PanelPage() {
       </nav>}
       <main className="work-main">
         {message && <p role="status" className="work-card">{message}</p>}
-        {profile && <Outlet context={profile} />}
+        {profile && <div className="work-outlet">
+          <Outlet context={profile} />
+        </div>}
       </main>
     </div>
   )

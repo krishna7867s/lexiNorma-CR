@@ -179,7 +179,7 @@ function ClientPortal({ cases, message }) {
   const visible = status ? cases?.filter(item => item.status === status) : cases
 
   return <section className="work-stack client-portal" aria-labelledby="portal-title">
-    <header className="work-hero client-portal-hero">
+    <header className="work-hero client-portal-hero" style={{ '--i': 0 }}>
       <div>
         <p className="work-kicker">Portal del cliente</p>
         <h1 id="portal-title" className="work-title">{name ? `Portal de ${name}` : 'Portal del cliente'}</h1>
@@ -189,14 +189,14 @@ function ClientPortal({ cases, message }) {
     </header>
 
     {message && <p className="work-card text-silver" role="status">{message}</p>}
-    {counts && <dl className="client-portal-metrics" aria-label="Resumen de expedientes">
+    {counts && <dl className="client-portal-metrics" aria-label="Resumen de expedientes" style={{ '--i': 1 }}>
       {counts.map(([label, count], index) => <div className="work-card client-portal-metric" key={label}>
-        <dt>{label}<span aria-hidden="true">{['▤', '◷', '✓'][index]}</span></dt>
-        <dd>{count}</dd>
+        <dt>{label}<span className="client-portal-metric-icon" aria-hidden="true">{['▤', '◷', '✓'][index]}</span></dt>
+        <dd><CountUp value={count} /></dd>
       </div>)}
     </dl>}
 
-    <div className="client-portal-columns">
+    <div className="client-portal-columns" style={{ '--i': 2 }}>
       {featured && <ClientCaseOverview key={featured.code} featured={featured} cases={cases} setSelection={setSelection} />}
       <section className="work-card client-portal-cases" aria-labelledby="assigned-cases">
         <header className="client-portal-list-header">
@@ -234,6 +234,31 @@ function ClientPortal({ cases, message }) {
       </aside>
     </div>
   </section>
+}
+
+function CountUp({ value }) {
+  const [shown, setShown] = useState(value)
+
+  useEffect(() => {
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduceMotion || value === 0) {
+      setShown(value)
+      return
+    }
+    let frame
+    const start = performance.now()
+    const duration = 700
+    setShown(0)
+    const tick = now => {
+      const progress = Math.min(1, (now - start) / duration)
+      setShown(Math.round(value * (1 - Math.pow(1 - progress, 3))))
+      if (progress < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [value])
+
+  return shown
 }
 
 function ClientCaseOverview({ featured, cases, setSelection }) {
