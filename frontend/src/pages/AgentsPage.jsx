@@ -374,10 +374,9 @@ function AgentForm({ agent, roles, followUp }) {
     {result && agent === 'reportes' && <ReportResult report={result} />}
     {result && agent === 'privacidad' && <PrivacyFindings result={result} />}
     {result && !['reportes', 'privacidad'].includes(agent) && <Result data={result} />}
-    {agent === 'consultas' && items?.length === 0 && <p className="text-silver">Todavía no hay consultas en este expediente.</p>}
-    {agent === 'consultas' && items?.map(item => <TicketCard key={item.id} ticket={item} canReply={canReply}
-      busy={status.busy} onReply={event => submit(event, 'consultas/responder', { id: item.id })}
-      onAdvance={(event, accion) => submit(event, 'consultas/estado', { id: item.id, accion })} />)}
+    {agent === 'consultas' && code && !items && !listError && <p role="status">Cargando consultas…</p>}
+    {agent === 'consultas' && items && <TicketQueue key={code} tickets={items} canReply={canReply}
+      busy={status.busy} onSubmit={submit} />}
     {agent === 'comunicados' && items?.length === 0 && <p className="text-silver">Todavía no hay comunicados guardados.</p>}
     {agent === 'comunicados' && items?.map(item => <AnnouncementCard key={JSON.stringify([item.id, item.texto, item.estado])}
       item={item} busy={status.busy}
@@ -427,6 +426,57 @@ const ticketTime = new Intl.DateTimeFormat('es-CR', {
   timeZone: 'America/Costa_Rica', dateStyle: 'medium', timeStyle: 'short',
 })
 const ticketCategories = { facturacion: 'Facturación', documentacion: 'Documentación', general: 'General' }
+const ticketStates = ['nuevo', 'en_atencion', 'respondido', 'cerrado']
+const searchText = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+function TicketQueue({ tickets, canReply, busy, onSubmit }) {
+  const [state, setState] = useState('')
+  const [priority, setPriority] = useState('')
+  const [search, setSearch] = useState('')
+  const query = searchText(search)
+  const matches = ticket => (!state || ticket.estado === state) &&
+    (!canReply || !priority || ticket.prioridad === priority) &&
+    (!query || searchText(ticket.asunto).includes(query) || String(ticket.id) === query)
+  const visible = tickets.filter(matches)
+  return <section className="work-card grid gap-4" aria-labelledby="ticket-queue-title">
+    <div>
+      <h2 id="ticket-queue-title" className="work-heading">{canReply ? 'Bandeja del expediente' : 'Mis consultas'}</h2>
+      {tickets.length > 0 && <p className="text-sm text-silver">Hasta 100 consultas del expediente.</p>}
+    </div>
+    {tickets.length > 0 && <>
+      <div className="ticket-filters" role="group" aria-label="Filtrar por estado">
+        {['', ...ticketStates].map(value => <button type="button" className="work-secondary"
+          key={value} aria-pressed={state === value} onClick={() => setState(value)}>
+          {value ? statuses[value] : 'Todas'}
+          <span className="ticket-count">{value ? tickets.filter(ticket => ticket.estado === value).length : tickets.length}</span>
+        </button>)}
+      </div>
+      <div className="ticket-search">
+        <label className="grid gap-1">Buscar por asunto o folio
+          <input type="search" className={control} value={search} onChange={event => setSearch(event.target.value)} />
+        </label>
+        {canReply && <label className="grid gap-1">Prioridad
+          <select className={control} value={priority} onChange={event => setPriority(event.target.value)}>
+            <option value="">Todas</option>
+            <option value="alta">Alta</option>
+            <option value="media">Media</option>
+            <option value="baja">Baja</option>
+          </select>
+        </label>}
+      </div>
+    </>}
+    <p role="status" className="text-sm text-silver">{tickets.length === 0
+      ? 'Todavía no hay consultas en este expediente.'
+      : visible.length ? `${visible.length} de ${tickets.length} consultas` : 'Ninguna consulta coincide con los filtros.'}</p>
+    <ul className="grid gap-3">
+      {tickets.map(ticket => <li key={ticket.id} hidden={!matches(ticket)}>
+        <TicketCard ticket={ticket} canReply={canReply} busy={busy}
+          onReply={event => onSubmit(event, 'consultas/responder', { id: ticket.id })}
+          onAdvance={(event, accion) => onSubmit(event, 'consultas/estado', { id: ticket.id, accion })} />
+      </li>)}
+    </ul>
+  </section>
+}
 
 function AnnouncementCard({ item, busy, onSave }) {
   const [decision, setDecision] = useState('guardar')
