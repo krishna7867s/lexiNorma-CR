@@ -23,6 +23,17 @@ const agentGroups = [
   } },
 ]
 
+const agentGuide = {
+  juridico: ['Asistente jurídico', 'IA con fuentes', 'Cliente, Colaborador y Administrador'],
+  contradicciones: ['Detector de contradicciones', 'Comparación documentada', 'Colaborador y Administrador'],
+  consultas: ['Triaje de consultas', 'IA para borradores', 'Cliente, Colaborador y Administrador'],
+  facturas: ['Lector de facturas', 'Extracción y validación tributaria', 'Colaborador y Administrador'],
+  conversion: ['Contable multimoneda', 'Datos y cálculos verificables', 'Colaborador, Auditor y Administrador'],
+  reportes: ['Analista de reportes', 'Indicadores con resumen de IA', 'Auditor y Administrador'],
+  privacidad: ['Asistente de privacidad', 'Evaluación por criterios', 'Colaborador, Auditor y Administrador'],
+  comunicados: ['Generador de comunicados', 'Borrador con revisión humana', 'Colaborador y Administrador'],
+}
+
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
 const invoiceMedia = { xml: 'application/xml', pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' }
@@ -118,7 +129,7 @@ export default function AgentsPage() {
         <div>
           {agentId && <Link className="agent-back" to="/panel/agentes">← Centro de agentes</Link>}
           <h1>{agent?.name ?? 'Centro de agentes'}</h1>
-          {!agentId && <p>Elegí una herramienta para trabajar con tus consultas, expedientes y documentos.</p>}
+          {!agentId && <p>Explorá las ocho herramientas y abrí las disponibles para tu rol activo.</p>}
         </div>
         {!agentId && available && <p className="agent-count"><strong>{available.length}</strong>
           <span>{available.length === 1 ? 'Herramienta disponible' : 'Herramientas disponibles'}</span></p>}
@@ -143,7 +154,11 @@ export default function AgentsPage() {
           return <section className="agent-group" key={title}>
             <h2>{title}</h2>
             <ul className="agent-grid">
-              {entries.map(item => <AgentCard key={item.id} item={item} details={tools[item.id]} />)}
+              {Object.entries(tools).map(([id, details]) => (
+                <AgentCard key={id} details={details} guide={agentGuide[id]}
+                  to={available.find(item => item.id === id)?.to}
+                  needsCase={canConsult && (id === 'juridico' || (id === 'contradicciones' && isStaff))} />
+              ))}
             </ul>
           </section>
         })}
@@ -157,13 +172,21 @@ export default function AgentsPage() {
   )
 }
 
-function AgentCard({ item, details: [icon, description, actionLabel] }) {
-  return <li><Link className="agent-tile" to={item.to}>
+function AgentCard({ details: [icon, description, actionLabel], guide: [name, method, allowedRoles], to, needsCase }) {
+  const content = <>
     <span className="agent-icon" aria-hidden="true">{icon}</span>
-    <h3>{item.name}</h3>
+    <span className="agent-method">{method}</span>
+    <h3>{name}</h3>
     <p>{description}</p>
-    <span className="agent-tile-action">{actionLabel}<span aria-hidden="true">→</span></span>
-  </Link></li>
+  </>
+
+  return <li>{to ? <Link className="agent-tile" to={to}>
+    {content}
+    <span className="agent-tile-action">{actionLabel}<span aria-hidden="true">&rarr;</span></span>
+  </Link> : <article className="agent-tile agent-tile-restricted">
+    {content}
+    <p className="agent-tile-action">{needsCase ? 'Requiere un expediente autorizado' : `Disponible para ${allowedRoles}`}</p>
+  </article>}</li>
 }
 
 function Input({ spec }) {

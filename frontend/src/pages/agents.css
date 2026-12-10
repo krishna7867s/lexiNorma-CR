@@ -128,3 +128,18 @@
   font-variant-numeric: tabular-nums;
 }
 .ticket-search label:first-child { flex: 1 1 15rem; max-width: 25rem; }
+
+.agent-method {
+  color: var(--color-silver);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.agent-tile-restricted {
+  border-style: dashed;
+}
+
+.agent-tile-restricted:hover {
+  border-color: var(--color-line);
+  transform: none;
+}
