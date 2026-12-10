@@ -377,10 +377,8 @@ function AgentForm({ agent, roles, followUp }) {
     {agent === 'consultas' && code && !items && !listError && <p role="status">Cargando consultas…</p>}
     {agent === 'consultas' && items && <TicketQueue key={code} tickets={items} canReply={canReply}
       busy={status.busy} onSubmit={submit} />}
-    {agent === 'comunicados' && items?.length === 0 && <p className="text-silver">Todavía no hay comunicados guardados.</p>}
-    {agent === 'comunicados' && items?.map(item => <AnnouncementCard key={JSON.stringify([item.id, item.texto, item.estado])}
-      item={item} busy={status.busy}
-      onSave={event => submit(event, 'comunicados/guardar', { id: item.id, texto_original: item.texto })} />)}
+    {agent === 'comunicados' && !items && !listError && <p role="status">Cargando comunicados…</p>}
+    {agent === 'comunicados' && items && <AnnouncementArchive items={items} busy={status.busy} onSubmit={submit} />}
     {agent === 'facturas' && code && !items && !listError && <p role="status">Cargando facturas…</p>}
     {agent === 'facturas' && items && <InvoiceQueue key={code} invoices={items}
       canConfirm={roles.includes('Colaborador')} canVoid={canReply} busy={status.busy} onSubmit={submit} />}
@@ -523,12 +521,39 @@ function TicketQueue({ tickets, canReply, busy, onSubmit }) {
   </section>
 }
 
+function AnnouncementArchive({ items, busy, onSubmit }) {
+  const [state, setState] = useState('')
+  const matches = item => !state || item.estado === state
+  const visible = items.filter(matches).length
+  return <section className="work-card grid gap-4" aria-labelledby="announcement-archive">
+    <h2 className="work-heading" id="announcement-archive">Historial de comunicados</h2>
+    {items.length > 0 && <div className="agent-status-filters" role="group" aria-label="Filtrar comunicados por estado">
+      {['', 'borrador', 'aprobado', 'descartado'].map(value => <button type="button" className="work-secondary"
+        key={value} aria-pressed={state === value} onClick={() => setState(value)}>
+        {value ? statuses[value] : 'Todos'}
+        <span className="agent-status-count">{value ? items.filter(item => item.estado === value).length : items.length}</span>
+      </button>)}
+    </div>}
+    <p role="status" className="text-sm text-silver">{items.length === 0 ? 'Todavía no hay comunicados guardados.'
+      : visible ? `${visible} de ${items.length} comunicados cargados` : 'No hay comunicados en este estado.'}</p>
+    <ul className="grid gap-3">
+      {items.map(item => <li key={item.id} hidden={!matches(item)}>
+        <AnnouncementCard key={JSON.stringify([item.texto, item.estado])} item={item} busy={busy}
+          onSave={event => onSubmit(event, 'comunicados/guardar', { id: item.id, texto_original: item.texto })} />
+      </li>)}
+    </ul>
+  </section>
+}
+
 function AnnouncementCard({ item, busy, onSave }) {
   const [decision, setDecision] = useState('guardar')
   const buttons = { guardar: 'Guardar borrador', aprobar: 'Registrar aprobación', descartar: 'Registrar descarte' }
   return <article className="work-inset grid gap-3 p-4" aria-labelledby={`comunicado-${item.id}`}>
     <header className="flex flex-wrap justify-between gap-2">
-      <h3 className="font-semibold" id={`comunicado-${item.id}`}>Comunicado · Folio {item.id}</h3>
+      <div>
+        <p className="work-kicker">Folio {item.id}</p>
+        <h3 className="work-heading break-words" id={`comunicado-${item.id}`}>{item.texto.trim().split('\n', 1)[0].slice(0, 100)}</h3>
+      </div>
       <span className="text-sm text-silver">{statuses[item.estado]}</span>
     </header>
     {item.estado === 'borrador' ? <form className="grid gap-3" onSubmit={onSave}>
@@ -559,6 +584,9 @@ function AnnouncementCard({ item, busy, onSave }) {
         {item.revisado_por && ` por la cuenta #${item.revisado_por}`}
       </p>}
       {item.comentario_revision && <p className="text-sm"><strong>Comentario de revisión</strong> · {item.comentario_revision}</p>}
+      {item.estado === 'aprobado' && <a className="work-secondary w-fit"
+        href={`data:text/plain;charset=utf-8,${encodeURIComponent(item.texto)}`}
+        download={`lexinorma-comunicado-${item.id}.txt`}>Descargar texto aprobado</a>}
     </>}
   </article>
 }
