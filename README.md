@@ -8,6 +8,8 @@ Usá **Claro** u **Oscuro** en el encabezado. La preferencia se guarda en el nav
 
 Para una instalación institucional, configurá una base Supabase separada, aplicá las migraciones y aprovisioná las cuentas autorizadas. Usá `NODE_ENV=production`, `LEXI_DEMO_PROVIDERS=false`, un origen HTTPS y `COOKIE_SECURE=true`. Configurá la suscripción del BCCR, una clave de Gemini u OpenAI para respuestas generativas, y un proveedor de correo para los flujos de recuperación. Las cuentas y expedientes de ejemplo corresponden al entorno de pruebas.
 
+En producción, Express valida esas opciones de sesión y comprueba la conexión a PostgreSQL antes de escuchar. `/api/health` comprueba que Express esté en ejecución.
+
 Este repositorio contiene la demo y el avance solicitado del proyecto LexiNorma CR.
 
 ## Configuración local en Windows

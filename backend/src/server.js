@@ -1,7 +1,7 @@
 import { createApp } from './app.js'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createDatabasePool } from './config/database.js'
+import { checkDatabaseConnection, createDatabasePool } from './config/database.js'
 import { createCases } from './models/cases.js'
 import { createAccounts } from './models/accounts.js'
 import { createApiRouter } from './routes/auth.js'
@@ -9,8 +9,9 @@ import { createProviders } from './services/providers.js'
 
 const host = process.env.HOST ?? '127.0.0.1'
 const port = Number(process.env.PORT ?? 3000)
+const production = process.env.NODE_ENV === 'production'
 
-if (process.env.NODE_ENV === 'production' && process.env.LEXI_DEMO_PROVIDERS === 'true') {
+if (production && process.env.LEXI_DEMO_PROVIDERS === 'true') {
   throw new Error('Desactivá LEXI_DEMO_PROVIDERS para arrancar en producción.')
 }
 
@@ -29,15 +30,27 @@ if (!Number.isInteger(ttl) || ttl < 1 || ttl > 86400) {
 
 const secure = process.env.COOKIE_SECURE === 'true'
 const origin = process.env.APP_ORIGIN ?? 'http://127.0.0.1:5173'
+if (production && !secure) {
+  throw new Error('Configurá COOKIE_SECURE=true para iniciar en producción.')
+}
 const webRoot = process.env.SERVE_WEB === 'true'
   ? fileURLToPath(new URL('../../frontend/dist/', import.meta.url)) : undefined
 if (webRoot && !existsSync(new URL('../../frontend/dist/index.html', import.meta.url))) {
   throw new Error('Ejecutá npm run build antes de iniciar Express con SERVE_WEB=true.')
 }
-if (webRoot && secure && (!origin.startsWith('https://') || new URL(origin).origin !== origin)) {
+if ((production || (webRoot && secure)) &&
+    (!URL.canParse(origin) || !origin.startsWith('https://') || new URL(origin).origin !== origin)) {
   throw new Error('Configurá APP_ORIGIN con el origen HTTPS público, sin barra final.')
 }
 const pool = createDatabasePool()
+if (production) {
+  try {
+    await checkDatabaseConnection(pool)
+  } catch {
+    await pool.end()
+    throw new Error('PostgreSQL no respondió a la verificación de arranque. Revisá la conexión y el certificado del backend.')
+  }
+}
 const app = createApp(createApiRouter({
   accounts: createAccounts(pool),
   cases: createCases(pool),
