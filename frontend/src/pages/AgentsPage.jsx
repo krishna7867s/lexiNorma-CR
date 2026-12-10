@@ -7,6 +7,24 @@ import sampleXmlUrl from '../assets/factura-demo.xml?url'
 import CurrencySummary from './CurrencySummary.jsx'
 import ReportResult, { reportIndicators } from './ReportResult.jsx'
 import PrivacyFindings from './PrivacyFindings.jsx'
+import './agents.css'
+
+const agentGroups = [
+  { title: 'Consultas y análisis jurídico', tools: {
+    juridico: ['§', 'Consultá contratos por fecha y abrí sus fuentes en Rayos X.', 'Consultar contrato'],
+    contradicciones: ['≠', 'Compará una adenda con el contrato vigente y revisá las diferencias.', 'Comparar adenda'],
+    consultas: ['↳', 'Registrá consultas y seguí su atención en el expediente.', 'Abrir consultas'],
+  } },
+  { title: 'Facturación y reportes', tools: {
+    facturas: ['▤', 'Importá comprobantes y revisá los campos extraídos antes de confirmar.', 'Revisar facturas'],
+    conversion: ['₡', 'Consultá el tipo de cambio y los totales por expediente y moneda.', 'Consultar tipos de cambio'],
+    reportes: ['▥', 'Revisá indicadores de facturación y atención por período.', 'Generar reporte'],
+  } },
+  { title: 'Privacidad y comunicaciones', tools: {
+    privacidad: ['◎', 'Revisá los datos de un formulario con criterios de la Ley 8968.', 'Revisar formulario'],
+    comunicados: ['✉', 'Prepará un borrador institucional para revisión y aprobación.', 'Preparar comunicado'],
+  } },
+]
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const action = 'min-h-11 rounded-md bg-burgundy px-4 py-2 font-semibold text-on-accent hover:bg-burgundy-hover disabled:opacity-60'
@@ -88,14 +106,27 @@ export default function AgentsPage() {
   const selectedLegalCase = legalCases?.find(item => item.code === legalCase)?.code ?? legalCases?.[0]?.code
   const legalPath = selectedLegalCase && `/panel/expedientes/${encodeURIComponent(selectedLegalCase)}/juridico`
   const agent = agents?.find(item => item.id === agentId)
+  const available = agents && [
+    ...(legalPath ? [{ id: 'juridico', name: 'Asistente jurídico', to: legalPath }] : []),
+    ...(legalPath && isStaff ? [{ id: 'contradicciones', name: 'Detector de contradicciones', to: `${legalPath}?modo=contradicciones` }] : []),
+    ...agents.map(item => ({ ...item, to: item.id })),
+  ]
   return (
-    <section className="rounded-xl border border-line bg-graphite p-6 sm:p-8">
-      <h2 className="font-editorial text-3xl">{agent?.name ?? 'Centro de agentes'}</h2>
+    <section className="agent-center">
+      <header className="agent-hero">
+        <div>
+          {agentId && <Link className="agent-back" to="/panel/agentes">← Centro de agentes</Link>}
+          <h1>{agent?.name ?? 'Centro de agentes'}</h1>
+          {!agentId && <p>Elegí una herramienta para trabajar con tus consultas, expedientes y documentos.</p>}
+        </div>
+        {!agentId && available && <p className="agent-count"><strong>{available.length}</strong>
+          <span>{available.length === 1 ? 'Herramienta disponible' : 'Herramientas disponibles'}</span></p>}
+      </header>
       {error && <p role="alert" className="mt-3">{error}</p>}
       {!agents && !error && <p role="status" className="mt-3">Cargando herramientas…</p>}
       {agents && !agentId && <>
         {canConsult && selectedLegalCase && (
-          <label className="mt-5 grid max-w-lg gap-1 text-sm text-silver">
+          <label className="agent-context">
             Expediente para las herramientas jurídicas
             <select className={control} value={selectedLegalCase} onChange={event => setLegalCase(event.target.value)}>
               {legalCases.map(item => <option key={item.code} value={item.code}>{item.code} — {item.title}</option>)}
@@ -105,13 +136,17 @@ export default function AgentsPage() {
         {canConsult && !legalPath && <p className="mt-5 text-sm text-silver" role={legalCasesError ? 'alert' : 'status'}>
           {legalCasesError || (legalCases ? 'No hay expedientes disponibles para las herramientas jurídicas.' : 'Cargando expedientes…')}
         </p>}
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-          {legalPath && <AgentCard to={legalPath}>Asistente jurídico</AgentCard>}
-          {legalPath && isStaff && <AgentCard to={`${legalPath}?modo=contradicciones`}>Detector de contradicciones</AgentCard>}
-          {agents.map(item => <AgentCard key={item.id} to={item.id}>{item.name}</AgentCard>)}
-        </ul>
+        {agentGroups.map(({ title, tools }) => {
+          const entries = available.filter(item => Object.hasOwn(tools, item.id))
+          if (!entries.length) return null
+          return <section className="agent-group" key={title}>
+            <h2>{title}</h2>
+            <ul className="agent-grid">
+              {entries.map(item => <AgentCard key={item.id} item={item} details={tools[item.id]} />)}
+            </ul>
+          </section>
+        })}
       </>}
-      {agents && agentId && <Link className="mt-2 inline-block text-focus underline" to="/panel/agentes">Volver al centro</Link>}
       {agents && agentId && !agent && <p role="status" className="mt-3">Esta herramienta no está habilitada para tu cuenta.</p>}
       {agent && <AgentForm key={agent.id} agent={agent.id} roles={roles} />}
       {agents && !agentId && roles.some(role => ['Administrador', 'Auditor'].includes(role)) && <Audit />}
@@ -119,9 +154,13 @@ export default function AgentsPage() {
   )
 }
 
-function AgentCard({ to, children }) {
-  return <li><Link className="block rounded-md border border-line bg-obsidiana p-4 font-semibold text-focus hover:underline"
-    to={to}>{children}</Link></li>
+function AgentCard({ item, details: [icon, description, actionLabel] }) {
+  return <li><Link className="agent-tile" to={item.to}>
+    <span className="agent-icon" aria-hidden="true">{icon}</span>
+    <h3>{item.name}</h3>
+    <p>{description}</p>
+    <span className="agent-tile-action">{actionLabel}<span aria-hidden="true">→</span></span>
+  </Link></li>
 }
 
 function Input({ spec }) {
