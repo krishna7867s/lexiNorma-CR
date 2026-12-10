@@ -65,7 +65,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
       const result = await apiRequest(`juridico/${encodeURIComponent(code)}/${mode}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
-      setState({ result })
+      setState({ result, question: body.pregunta })
     } catch (error) {
       setState({ error: error.message })
     }
@@ -109,7 +109,8 @@ function LegalForm({ code, date, base, draft, initialMode }) {
     {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
     </section>
     {roles.some(role => role === 'Administrador' || role === 'Colaborador') && <ContractUpload code={code} />}
-    {result && (detector ? <DetectorResult result={result} base={base} /> : <ContractAnswer result={result} base={base} />)}
+    {result && (detector ? <DetectorResult result={result} base={base} /> : <ContractAnswer result={result} base={base}
+      followUp={roles.includes('Cliente') && state.question ? { code, question: state.question } : null} />)}
     {detector && <ContradictionDrafts code={code} base={base} currentFolio={result?.folio} />}
     {result?.referencias_normativas?.length > 0 && <section className="work-card work-stack" aria-labelledby="normative-sources">
       <h2 id="normative-sources" className="work-heading">Referencias normativas</h2>
@@ -128,7 +129,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
   </div>
 }
 
-function ContractAnswer({ result, base }) {
+function ContractAnswer({ result, base, followUp }) {
   const assertions = result.afirmaciones ?? []
   const trace = result.trazabilidad
   const sources = trace?.fragmentos ?? [...new Map(assertions.map(({ cita }) => [cita.id, cita])).values()]
@@ -152,6 +153,14 @@ function ContractAnswer({ result, base }) {
           {result.sin_respaldo.map((item, index) => <li key={index}>{item}</li>)}
         </ul>
       </section>}
+      {followUp && ['evidencia_insuficiente', 'respuesta_parcial'].includes(result.estado) &&
+        <section className="work-inset grid gap-2 p-4" aria-labelledby="request-review">
+          <h3 id="request-review" className="font-semibold">Pedir revisión al equipo jurídico</h3>
+          <p className="text-sm text-silver">Prepará un ticket con tu pregunta, la fecha y el folio de esta consulta. Podés editarlo antes de enviarlo.</p>
+          <Link className="work-secondary w-fit" to="/panel/agentes/consultas" state={{ followUp: {
+            ...followUp, date: result.fecha, folio: result.folio,
+          } }}>Preparar consulta <span aria-hidden="true">→</span></Link>
+        </section>}
       <p className="text-sm text-silver">{result.estado !== 'referencia_normativa' && `Fecha de referencia ${result.fecha} · `}Folio {result.folio}</p>
     </article>
     {(trace || sources.length > 0) && <aside className="work-card work-stack">

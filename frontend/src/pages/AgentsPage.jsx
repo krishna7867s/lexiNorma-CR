@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router'
+import { Link, useLocation, useOutletContext, useParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
 import sampleInvoice from '../assets/factura-demo.json'
 import sampleInvoiceUrl from '../assets/factura-demo.json?url'
@@ -97,6 +97,7 @@ function useRead(path, revision = 0) {
 
 export default function AgentsPage() {
   const { agentId } = useParams()
+  const location = useLocation()
   const { roles } = useOutletContext()
   const isStaff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
   const canConsult = isStaff || roles.includes('Cliente')
@@ -148,7 +149,8 @@ export default function AgentsPage() {
         })}
       </>}
       {agents && agentId && !agent && <p role="status" className="mt-3">Esta herramienta no está habilitada para tu cuenta.</p>}
-      {agent && <AgentForm key={agent.id} agent={agent.id} roles={roles} />}
+      {agent && <AgentForm key={location.key} agent={agent.id} roles={roles}
+        followUp={agent.id === 'consultas' && roles.includes('Cliente') ? location.state?.followUp : null} />}
       {agents && !agentId && roles.some(role => ['Administrador', 'Auditor'].includes(role)) && <Audit />}
     </section>
   )
@@ -203,17 +205,22 @@ function Audit() {
   </details>
 }
 
-function AgentForm({ agent, roles }) {
+function AgentForm({ agent, roles, followUp }) {
   const withCase = agent === 'facturas' || agent === 'consultas'
   const { data: cases, error: caseError } = useRead(withCase ? 'expedientes' : null)
   const [selection, setSelection] = useState('')
-  const code = selection || cases?.[0]?.code
+  const followUpCase = followUp && cases?.find(item => item.code === followUp.code)
+  const code = followUp ? followUpCase?.code : selection || cases?.[0]?.code
+  const draftMessage = followUpCase
+    ? `${followUp.question}\n\nFecha de referencia: ${followUp.date}\nFolio de la consulta jurídica: ${followUp.folio}`
+    : ''
   const [revision, setRevision] = useState(0)
   const path = withCase && code ? `${agent}/${encodeURIComponent(code)}` : agent === 'comunicados' ? agent : null
   const { data: items, error: listError } = useRead(path, revision)
   const [result, setResult] = useState()
   const [invoice, setInvoice] = useState({ fields: sampleInvoice, revision: 0 })
   const [status, setStatus] = useState({ busy: false })
+  const [followUpSent, setFollowUpSent] = useState(false)
   const canReply = roles.some(role => ['Colaborador', 'Administrador'].includes(role))
 
   async function readInvoiceFile(event) {
@@ -287,6 +294,7 @@ function AgentForm({ agent, roles }) {
       if (path === 'facturas/anular') message = 'Factura anulada en LexiNorma.'
       if (path === 'consultas') {
         form.reset()
+        if (followUp) setFollowUpSent(true)
         message = `Consulta registrada con el folio ${response.id}.`
       }
       if (path === 'consultas/responder') message = 'Respuesta publicada en el ticket.'
@@ -313,17 +321,24 @@ function AgentForm({ agent, roles }) {
     {agent === 'facturas' && canReply && <ProviderQuery provider="hacienda" />}
     {withCase && cases?.length > 0 && <label className="grid gap-1 font-semibold">
       Expediente
-      <select className={control} disabled={status.busy} value={code} onChange={event => {
+      <select className={control} disabled={status.busy || Boolean(followUp)} value={code ?? ''} onChange={event => {
         setSelection(event.target.value)
         if (agent === 'facturas') setInvoice(previous => ({ fields: sampleInvoice, revision: previous.revision + 1 }))
         setResult(undefined)
         setStatus({ busy: false })
       }}>
+        {followUp && !followUpCase && <option value="">Expediente no disponible</option>}
         {cases.map(item => <option value={item.code} key={item.code}>{item.code} — {item.title}</option>)}
       </select>
     </label>}
     {withCase && cases?.length === 0 && <p>No hay expedientes asignados a tu cuenta.</p>}
     {(caseError || listError) && <p role="alert">{caseError || listError}</p>}
+    {followUp && cases && <div className="work-inset grid gap-2 p-4">
+      <p>{followUpSent ? 'Podés seguir la respuesta en el historial de este expediente.'
+        : followUpCase ? 'Revisá la pregunta antes de enviarla al equipo del expediente.'
+        : 'El expediente de la consulta original ya no está disponible para tu cuenta.'}</p>
+      <Link className="w-fit text-focus underline" to="/panel/agentes/consultas" replace state={null}>Empezar una consulta nueva</Link>
+    </div>}
     {agent === 'facturas' && code && <div className="grid gap-2">
       <div className="flex flex-wrap gap-3">
         <a href={sampleXmlUrl} download="factura-demo.xml" className="text-focus underline">Descargar ejemplo XML</a>
@@ -335,11 +350,13 @@ function AgentForm({ agent, roles }) {
     </div>}
     <div className={invoice.source ? 'grid items-start gap-4 lg:grid-cols-2' : undefined}>
     {agent === 'facturas' && invoice.source && <InvoiceSource key={invoice.revision} source={invoice.source} />}
-    {(!withCase || code) && <form className="grid min-w-0 gap-3" onSubmit={event => submit(event, agent)}>
+    {(!withCase || code) && !followUpSent && <form className="grid min-w-0 gap-3" onSubmit={event => submit(event, agent)}>
       {agent === 'privacidad' && <p className="text-silver">Para probar la revisión, usá nombres ficticios o valores enmascarados.</p>}
       {forms[agent].map(spec => agent === 'facturas'
         ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]], spec[3]]} />
-        : <Input key={spec[0]} spec={spec} />)}
+        : <Input key={spec[0]} spec={followUpCase
+          ? [spec[0], spec[1], spec[0] === 'asunto' ? 'Revisión de consulta jurídica' : draftMessage, spec[3], spec[4]]
+          : spec} />)}
       {agent === 'reportes' && <fieldset className="work-inset grid gap-2 p-4">
         <legend className="px-1 font-semibold">Indicadores del reporte</legend>
         {reportIndicators.map(([id, label]) => <label key={id} className="flex items-center gap-2">
