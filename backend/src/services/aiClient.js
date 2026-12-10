@@ -23,6 +23,16 @@ export function resolveAiConfig(env = process.env) {
   if (mode === 'disabled' || mode === 'local') return null
 
   const geminiKey = env.GEMINI_API_KEY?.trim()
+  const deepseekKey = env.DEEPSEEK_API_KEY?.trim()
+  if (mode === 'deepseek' && deepseekKey) {
+    return {
+      provider: 'deepseek',
+      apiKey: deepseekKey,
+      model: env.AI_MODEL?.trim() || 'deepseek-flash',
+      baseUrl: 'https://api.deepseek.com',
+    }
+  }
+
   const openaiKey = env.OPENAI_API_KEY?.trim()
 
   if ((mode === 'gemini' || mode === 'auto') && geminiKey) {
@@ -86,6 +96,7 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
         body: JSON.stringify({
           model: config.model,
           temperature: 0.2,
+          ...(config.provider === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
           ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
           messages: [
             { role: 'system', content: safeSystem },
@@ -96,7 +107,7 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
       if (!response.ok) return null
       const data = await response.json()
       const text = data?.choices?.[0]?.message?.content
-      return typeof text === 'string' && text.trim() ? { text: text.trim(), provider: 'openai', model: config.model } : null
+      return typeof text === 'string' && text.trim() ? { text: text.trim(), provider: config.provider, model: config.model } : null
     } catch {
       return null
     }

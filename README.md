@@ -6,11 +6,13 @@ La portada pública está en `http://127.0.0.1:5173/`. Desde ahí, **Iniciar ses
 
 Usá **Claro** u **Oscuro** en el encabezado. La preferencia se guarda en el navegador y se comparte entre la portada, el acceso y el panel. **Rayos X** está disponible desde las citas de los expedientes autorizados.
 
-Para una instalación institucional, configurá una base Supabase separada, aplicá las migraciones y aprovisioná las cuentas autorizadas. Usá `NODE_ENV=production`, `LEXI_DEMO_PROVIDERS=false`, un origen HTTPS y `COOKIE_SECURE=true`. Configurá la suscripción del BCCR, una clave de Gemini u OpenAI para respuestas generativas, y un proveedor de correo para los flujos de recuperación. Las cuentas y expedientes de ejemplo corresponden al entorno de pruebas.
+Para una instalación institucional, configurá una base Supabase separada, aplicá las migraciones y aprovisioná las cuentas autorizadas. Usá `NODE_ENV=production`, `LEXI_DEMO_PROVIDERS=false`, un origen HTTPS y `COOKIE_SECURE=true`. Configurá la suscripción del BCCR, una clave de Gemini, OpenAI o DeepSeek para respuestas generativas, y un proveedor de correo para los flujos de recuperación. Las cuentas y expedientes de ejemplo corresponden al entorno de pruebas.
 
 En producción, Express valida esas opciones de sesión y comprueba la conexión a PostgreSQL antes de escuchar. `/api/health` comprueba que Express esté en ejecución.
 
 Este repositorio contiene la demo y el avance solicitado del proyecto LexiNorma CR.
+
+Para usar DeepSeek, configurá `AI_PROVIDER=deepseek` y `DEEPSEEK_API_KEY` en `backend/.env`. Dejá `AI_MODEL` vacío para usar `deepseek-flash` y reiniciá Express.
 
 ## Configuración local en Windows
 
