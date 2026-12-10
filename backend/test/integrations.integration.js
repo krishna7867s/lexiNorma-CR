@@ -6,7 +6,8 @@ import { check, invoice, login } from './part5Http.js'
 test('5B · proveedores simulados, fallback y factura pendiente', async () => {
   const [admin, client, staff] = await Promise.all(['admin5', 'cliente', 'colaborador5'].map(login))
   const query = (path, body, cookie, status = 200) => check('integraciones/' + path, status, { body, cookie })
-  await query('bccr', {}, client, 403)
+  const clientRate = await query('bccr', {}, client)
+  assert.equal(clientRate.compra, '500.2500')
   const rate = await query('bccr', {}, staff)
   assert.match(rate.fecha, /^\d{4}-\d{2}-\d{2}$/)
   assert.equal(rate.fuente, 'BCCR simulado')

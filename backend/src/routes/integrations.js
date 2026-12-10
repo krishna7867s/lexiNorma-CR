@@ -8,7 +8,8 @@ export function createIntegrationsRouter({ providers, requireSession, sameOrigin
   const controller = createIntegrationsController(providers)
 
   router.use(requireSession)
-  router.get('/bccr', requireRoles(financial), controller.getBccr)
+  // El tipo de cambio es un dato público del BCCR: los clientes solo pueden leer la última lectura guardada.
+  router.get('/bccr', requireRoles([...financial, 'Cliente']), controller.getBccr)
   router.post('/bccr', requireRoles(staff), sameOrigin, controller.refreshBccr)
   router.post('/hacienda', requireRoles(staff), sameOrigin, json({ limit: '1kb' }), controller.queryHacienda)
 

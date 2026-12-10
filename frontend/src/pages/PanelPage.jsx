@@ -6,43 +6,42 @@ import './workspace.css'
 
 const rateFormat = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
-// Lee la última lectura guardada del BCCR con la API existente. La fuente indica si la lectura es simulada.
+// Lee solo la última lectura guardada del BCCR (GET). Cualquier fallo se muestra como no disponible.
+const unavailable = 'Tipo de cambio no disponible'
+
 function ExchangeRateStatus() {
   const [state, setState] = useState({ status: 'loading' })
 
   useEffect(() => {
     const controller = new AbortController()
     apiRequest('integraciones/bccr', { signal: controller.signal })
-      .then(rate => { if (!controller.signal.aborted) setState({ status: 'ok', rate }) })
-      .catch(error => {
+      .then(rate => {
         if (controller.signal.aborted) return
-        const status = error.status === 403 ? 'forbidden' : error.status === 503 ? 'empty' : 'error'
-        setState({ status })
+        const valid = rate?.fecha && Number.isFinite(Number(rate.compra)) && Number.isFinite(Number(rate.venta))
+        setState(valid ? { status: 'ok', rate } : { status: 'unavailable' })
       })
+      .catch(() => { if (!controller.signal.aborted) setState({ status: 'unavailable' }) })
     return () => controller.abort()
   }, [])
 
   return <aside className="work-exchange" aria-labelledby="exchange-title">
     <p id="exchange-title" className="work-exchange-title">Tipo de cambio BCCR</p>
     {state.status === 'loading' && <p role="status">Cargando…</p>}
-    {state.status === 'forbidden' && <p role="status">No disponible para tu cuenta.</p>}
-    {state.status === 'empty' && <p role="status">No hay una lectura registrada.</p>}
-    {state.status === 'error' && <p role="status">No se pudo cargar el tipo de cambio.</p>}
+    {state.status === 'unavailable' && <p role="status">{unavailable}</p>}
     {state.status === 'ok' && <ExchangeRateValues rate={state.rate} />}
   </aside>
 }
 
 function ExchangeRateValues({ rate }) {
-  const simulated = /simulad/i.test(rate.fuente ?? '')
-  return <>
-    <dl className="work-exchange-values">
-      <div><dt>Compra</dt><dd>₡{rateFormat.format(Number(rate.compra))}</dd></div>
-      <div><dt>Venta</dt><dd>₡{rateFormat.format(Number(rate.venta))}</dd></div>
-      <div><dt>Fecha</dt><dd>{rate.fecha}</dd></div>
-      <div><dt>Fuente</dt><dd>{rate.fuente}</dd></div>
-    </dl>
-    {simulated && <p className="work-exchange-badge" role="note">Lectura simulada: no es un dato oficial del BCCR.</p>}
-  </>
+  const simulated = rate.fuente === 'BCCR simulado'
+  return <dl className="work-exchange-values">
+    <div><dt>Compra</dt><dd>₡{rateFormat.format(Number(rate.compra))}</dd></div>
+    <div><dt>Venta</dt><dd>₡{rateFormat.format(Number(rate.venta))}</dd></div>
+    <div><dt>Fecha de la lectura</dt><dd>{rate.fecha}</dd></div>
+    <div><dt>Fuente</dt><dd>{simulated
+      ? <span className="work-exchange-badge">BCCR simulado</span>
+      : rate.fuente}</dd></div>
+  </dl>
 }
 
 export default function PanelPage() {
