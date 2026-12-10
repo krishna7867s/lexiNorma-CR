@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import { apiRequest } from '../authApi.js'
 
 const endpoint = 'gestion/usuarios'
@@ -26,7 +26,7 @@ function ManagedUsers() {
   useEffect(() => {
     const controller = new AbortController()
     apiRequest(`${endpoint}?${new URLSearchParams(filters)}`, { signal: controller.signal })
-      .then(setPage)
+      .then(result => { if (!controller.signal.aborted) setPage(result) })
       .catch(error => { if (!controller.signal.aborted) setError(error.message) })
     return () => controller.abort()
   }, [filters])
@@ -68,12 +68,24 @@ function ManagedUsers() {
     }
   }
 
-  return <section className="work-stack">
+  const visibleUsers = page?.usuarios ?? []
+  const active = visibleUsers.filter(user => user.estado === 'activo').length
+
+  return <section className="work-stack governance-users">
     <header className="work-hero"><div>
       <p className="work-kicker">Administración</p>
       <h1 className="work-title">Usuarios y roles</h1>
-    </div></header>
-    <form className="work-card flex flex-wrap items-end gap-4" onSubmit={search}>
+      <p className="mt-2 text-silver">Gestioná el acceso al despacho y revisá los roles de cada cuenta.</p>
+    </div><Link className="work-secondary" to="/panel/gestion/acceso">Revisar bloqueos <span aria-hidden="true">→</span></Link></header>
+    {page && <dl className="governance-metrics" aria-label="Resumen de la página de usuarios">
+      <div className="work-card"><dt>Cuentas en esta página</dt><dd>{visibleUsers.length}</dd></div>
+      <div className="work-card"><dt>Activas</dt><dd>{active}</dd></div>
+      <div className="work-card"><dt>Inactivas o suspendidas</dt><dd>{visibleUsers.length - active}</dd></div>
+    </dl>}
+    <div className="governance-columns">
+    <section aria-labelledby="user-matrix" className="work-card work-stack">
+    <h2 id="user-matrix" className="work-heading">Padrón de usuarios</h2>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={search}>
       <label className="flex min-w-0 flex-1 flex-col gap-2">
         Nombre o correo
         <input className={control} name="buscar" type="search" maxLength={254} />
@@ -91,29 +103,51 @@ function ManagedUsers() {
     {message && <p role="status" className="work-card">{message}</p>}
     {!page && !error && <p role="status" className="work-card">Cargando usuarios…</p>}
     {page?.usuarios.length === 0 && <p className="work-card">No se encontraron cuentas.</p>}
-    {page?.usuarios.length > 0 && <ul className="work-stack">
-      {page.usuarios.map(user => <UserRow key={user.id} user={user} ownAccount={user.id === page.cuentaActual}
+    {visibleUsers.length > 0 && <>
+      <div className="governance-row governance-row-heading" aria-hidden="true">
+        <span>Cuenta</span><span>Roles y estado</span><span>Gestión</span>
+      </div>
+      <ul className="governance-list">
+      {visibleUsers.map(user => <UserRow key={user.id} user={user} ownAccount={user.id === page.cuentaActual}
         pending={pending} confirming={confirm === user.id} setConfirm={setConfirm} update={update} />)}
-    </ul>}
+      </ul>
+    </>}
     {page && (filters.desde || page.siguiente) && <div className="flex flex-wrap gap-3">
       {filters.desde && <button type="button" className="work-secondary" disabled={pending}
         onClick={() => showPage({ ...filters, desde: '' })}>Primera página</button>}
       {page.siguiente && <button type="button" className="work-secondary" disabled={pending}
         onClick={() => showPage({ ...filters, desde: page.siguiente })}>Siguiente página</button>}
     </div>}
+    </section>
+    <aside className="work-card work-stack" aria-labelledby="governance-links">
+      <h2 id="governance-links" className="work-heading">Supervisión</h2>
+      <Link className="work-inset governance-link" to="/panel/gestion/expedientes">
+        <span><strong>Asignaciones de expedientes</strong><small>Revisá el equipo autorizado para atender cada caso.</small></span>
+        <span aria-hidden="true">→</span>
+      </Link>
+      <Link className="work-inset governance-link" to="/panel/agentes">
+        <span><strong>Centro de agentes</strong><small>Accedé a las herramientas y a su bitácora de ejecución.</small></span>
+        <span aria-hidden="true">→</span>
+      </Link>
+    </aside>
+    </div>
   </section>
 }
 
 function UserRow({ user, ownAccount, pending, confirming, setConfirm, update }) {
   const [role, setRole] = useState('Cliente')
   const assigned = user.roles.includes(role)
-  return <li className="work-card flex flex-wrap items-center justify-between gap-4">
+  return <li className="governance-row">
     <div className="min-w-0 break-words">
       <p className="font-semibold">{user.nombre}</p>
       {user.correo && <p className="text-silver">{user.correo}</p>}
-      <p>{statuses[user.estado]} · {user.roles.join(', ') || 'Sin roles asignados'}</p>
+      {ownAccount && <span className="text-sm text-silver">Tu cuenta</span>}
     </div>
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="grid gap-2">
+      <p className="governance-badge" data-status={user.estado}>{statuses[user.estado]}</p>
+      <p className="text-sm text-silver">{user.roles.join(', ') || 'Sin roles asignados'}</p>
+    </div>
+    <div className="flex flex-wrap items-end gap-2">
       <label className="flex flex-col gap-2">
         Rol<span className="sr-only"> de {user.nombre}</span>
         <select className={control} value={role} disabled={pending} onChange={event => setRole(event.target.value)}>
@@ -129,7 +163,7 @@ function UserRow({ user, ownAccount, pending, confirming, setConfirm, update }) 
           Desactivar<span className="sr-only"> a {user.nombre}</span>
         </button>}
     </div>
-    {confirming && <div className="w-full">
+    {confirming && <div className="work-inset governance-confirm p-3">
       <p className="mb-2">Al desactivar esta cuenta, se cerrarán sus sesiones.</p>
       <div className="flex flex-wrap gap-3">
         <button type="button" className="work-primary" disabled={pending}

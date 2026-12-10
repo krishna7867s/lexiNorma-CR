@@ -693,3 +693,44 @@
 @media (prefers-reduced-motion: reduce) {
   .legal-loading-bar, .legal-xray, .detector-result { animation: none; }
 }
+
+.governance-metrics, .governance-columns { display: grid; gap: 14px; }
+.governance-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.governance-metrics dt { color: var(--color-silver); font-size: .85rem; }
+.governance-metrics dd { margin-top: .35rem; font: 500 clamp(1.7rem, 3vw, 2.8rem)/1 var(--font-editorial); }
+.governance-metrics > :last-child dd { color: var(--color-focus); }
+.governance-columns { align-items: start; }
+.governance-list { display: grid; border: 1px solid var(--work-border); border-radius: .4rem; background: var(--work-rail); }
+.governance-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .65fr) minmax(0, 1.3fr);
+  align-items: start;
+  gap: .8rem;
+  padding: .9rem;
+}
+.governance-list > li + li { border-top: 1px solid var(--work-border); }
+.governance-row-heading { background: var(--surface-tint); color: var(--color-silver); font-size: .85rem; font-weight: 700; }
+.governance-badge {
+  width: fit-content;
+  padding: .15rem .5rem;
+  border-radius: .25rem;
+  background: var(--surface-tint);
+  color: var(--color-focus);
+  font-size: .82rem;
+  font-weight: 700;
+}
+.governance-badge[data-status='activo'] { color: var(--finding-green); }
+.governance-badge[data-status='suspendido'] { color: var(--finding-amber); }
+.governance-confirm { grid-column: 1 / -1; }
+.governance-link { display: flex; justify-content: space-between; gap: .6rem; padding: .8rem; }
+.governance-link small { display: block; color: var(--color-silver); margin-top: .2rem; }
+.governance-link:hover { border-color: var(--color-focus); }
+@media (min-width: 83rem) {
+  .governance-columns { grid-template-columns: minmax(0, 1fr) minmax(15rem, .3fr); }
+}
+@media (max-width: 48rem) {
+  .governance-row { grid-template-columns: minmax(0, 1fr); }
+  .governance-row-heading { display: none; }
+  .governance-metrics { gap: .4rem; }
+  .governance-metrics .work-card { padding: .6rem; }
+}
