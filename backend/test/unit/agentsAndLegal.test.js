@@ -45,7 +45,11 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
 
   const mockAi = {
     isConfigured: () => true,
-    async generateJson() {
+    async generateJson(prompt) {
+      if (prompt) {
+        assert.match(prompt.systemPrompt, /titular del expediente/)
+        assert.equal(JSON.parse(prompt.userPrompt).fragmentos[0].etiqueta, '[Contrato de servicios | Cláusula 4 | Versión 2]')
+      }
       return { provider: 'gemini', model: 'gemini-2.5-flash', data: {
         afirmaciones: [{ texto: 'El contrato exige 30 días.', citaId: '12', extracto: 'se exige un preaviso de 30 días.' }],
         sin_respaldo: [],
@@ -60,6 +64,10 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
   assert.equal(openRag.cita.id, '12')
   assert.equal(openRag.modelo_ia, 'gemini:gemini-2.5-flash')
   assert.equal(openRag.afirmaciones[0].extracto, 'se exige un preaviso de 30 días.')
+  assert.equal(openRag.trazabilidad.metodo, 'modelo_con_fuentes')
+  assert.equal(openRag.trazabilidad.rol, 'Cliente')
+  assert.deepEqual(openRag.trazabilidad.citados, ['12'])
+  assert.equal('texto' in openRag.trazabilidad.fragmentos[0], false)
 
   const maskedOrInvented = await legalOperation(mockDb, actor, 'DEMO-001', {
     pregunta: '¿Cómo se termina el contrato y qué penalidad aplica?',

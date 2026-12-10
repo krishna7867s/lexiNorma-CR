@@ -51,6 +51,8 @@ Los registros editoriales están en `shared/normativa-cr.js`. Para incorporar ot
 
 `POST /api/juridico/:code/consulta` conserva la cita contractual en `cita` y, cuando encuentra coincidencias en la biblioteca, agrega `referencias_normativas`. Cada elemento contiene `id`, `number`, `article`, `title`, `topic` y `summary`. El campo `estado` puede ser `referencia_normativa` cuando la consulta produce solo referencias del catálogo. La fecha de referencia se aplica al contrato. La ficha de cada norma indica la edición consultada y la fecha de revisión para que se pueda verificar su vigencia por separado.
 
+En Rayos X, el resultado muestra el rol, la fecha, el folio y las fuentes autorizadas recuperadas. Distingue cuáles respaldaron una afirmación y explica el método empleado. Para recuperar texto sin un modelo externo, preguntá «¿Qué dice la cláusula 4?». Si el número coincide con varias fuentes vigentes para esa fecha, se muestran para revisión. El resumen del prompt describe los componentes usados en la consulta con modelo, y la bitácora conserva los IDs recuperados.
+
 En la consola de DEMO-001, probá con la fecha `2026-07-01` y la pregunta «¿Cuántos días de preaviso exige el contrato vigente? ¿Qué dice el artículo 28 del Código de Trabajo?». La respuesta contractual abre la cláusula de preaviso en Rayos X y la referencia normativa abre la ficha de la Ley 2, artículo 28. Probá «¿Qué dice la Ley 8968, artículo 5?» para consultar solo la biblioteca.
 
 ## Alineación con los mockups de Stitch

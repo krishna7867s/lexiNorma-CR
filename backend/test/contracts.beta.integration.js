@@ -220,6 +220,15 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal(opened.pagina, 2)
   assert.equal(opened.texto, 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.')
   assert.equal((await request(citation, { cookie: diego })).status, 404)
+  const direct = await request('/juridico/DEMO-001/consulta', {
+    cookie: maria, method: 'POST', body: { fecha: starts, pregunta: '¿Qué dice la cláusula 4?' },
+  })
+  assert.equal(direct.status, 200)
+  const directAnswer = await direct.json()
+  assert.equal(directAnswer.cita.id, answer.cita.id)
+  assert.equal(directAnswer.trazabilidad.metodo, 'lectura_directa')
+  assert.equal(directAnswer.trazabilidad.rol, 'Cliente')
+  assert.deepEqual(directAnswer.trazabilidad.citados, [answer.cita.id])
   const extra = await login('extra')
   const { id: managedId } = (await (await request(management, { cookie: staff })).json())[0]
   const assignments = `${management}/${managedId}/colaboradores`

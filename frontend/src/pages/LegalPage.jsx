@@ -117,14 +117,15 @@ function LegalForm({ code, date, base, draft, initialMode }) {
 
 function ContractAnswer({ result, base }) {
   const assertions = result.afirmaciones ?? []
-  const sources = [...new Map(assertions.map(({ cita }) => [cita.id, cita])).values()]
-  return <div className={sources.length ? 'work-result-grid' : 'work-stack'}>
+  const trace = result.trazabilidad
+  const sources = trace?.fragmentos ?? [...new Map(assertions.map(({ cita }) => [cita.id, cita])).values()]
+  return <div className={trace || sources.length ? 'work-result-grid' : 'work-stack'}>
     <article className="work-card work-answer work-stack">
       <p className="work-kicker">{result.estado === 'referencia_normativa' ? 'Consulta normativa' : 'Respuesta contractual'}</p>
       <h2 className="work-heading" role="status">{result.mensaje}</h2>
       {assertions.length > 0 && <ul className="work-stack">
         {assertions.map((claim, index) => <li className="work-inset p-4" key={index}>
-          {claim.texto !== result.mensaje && <p className="mb-2">{claim.texto}</p>}
+          {claim.texto !== result.mensaje && claim.texto !== claim.extracto && <p className="mb-2">{claim.texto}</p>}
           <Quote title="Pasaje de respaldo" text={claim.extracto} />
           <Link className="mt-2 inline-block text-focus underline"
             to={`${base}/citas/${claim.cita.id}?fecha=${result.fecha}`}>
@@ -140,17 +141,35 @@ function ContractAnswer({ result, base }) {
       </section>}
       <p className="text-sm text-silver">{result.estado !== 'referencia_normativa' && `Fecha de referencia ${result.fecha} · `}Folio {result.folio}</p>
     </article>
-    {sources.length > 0 && <aside className="work-card work-stack">
+    {(trace || sources.length > 0) && <aside className="work-card work-stack">
       <h2 className="work-heading">Modo Rayos X</h2>
+      {trace && <>
+        <dl className="grid gap-2 text-sm">
+          <div className="flex justify-between gap-2"><dt className="text-silver">Rol</dt><dd>{trace.rol}</dd></div>
+          <div className="flex justify-between gap-2"><dt className="text-silver">Fecha consultada</dt><dd>{result.fecha}</dd></div>
+          <div className="flex justify-between gap-2"><dt className="text-silver">Folio de bitácora</dt><dd>{result.folio}</dd></div>
+        </dl>
+        <p className="work-inset p-3 text-sm">{traceMethods[trace.metodo]}</p>
+      </>}
       <ul className="grid gap-3">
         {sources.map(citation => <li key={citation.id} className="work-source grid gap-2">
           <p className="work-kicker">Cláusula {citation.clausula} · Versión {citation.version}</p>
           <p className="font-semibold">{citation.documento}</p>
-          <Link className="work-secondary w-fit" to={`${base}/citas/${citation.id}?fecha=${result.fecha}`}>Abrir cita <span aria-hidden="true">→</span></Link>
+          {trace && <p className="text-sm text-silver">{trace.citados.includes(citation.id) ? 'Citado en la respuesta' : 'Recuperado para revisión'}</p>}
+          <Link className="work-secondary w-fit" to={`${base}/citas/${citation.id}?fecha=${result.fecha}`}>Abrir fragmento <span aria-hidden="true">→</span></Link>
         </li>)}
       </ul>
     </aside>}
   </div>
+}
+
+const traceMethods = {
+  regla_preaviso: 'Se extrajo el plazo de una cláusula autorizada para la fecha consultada mediante una regla local.',
+  lectura_directa: 'Se buscó el número de cláusula dentro de los documentos autorizados para esa fecha. Si coinciden varias fuentes, se muestran para revisión.',
+  biblioteca: 'Se consultó la biblioteca normativa de LexiNorma.',
+  busqueda_documental: 'Se buscaron fragmentos autorizados y vigentes para esa fecha. La consulta no obtuvo fuentes para enviar al modelo.',
+  modelo_con_fuentes: 'El prompt incluyó la directiva del rol, la pregunta, la fecha y fragmentos etiquetados por documento, cláusula y versión. El modelo recibió una regla de abstención.',
+  abstencion: 'No se generó una interpretación. Podés pedir una cláusula por número, por ejemplo «¿Qué dice la cláusula 4?».',
 }
 
 const findings = {
