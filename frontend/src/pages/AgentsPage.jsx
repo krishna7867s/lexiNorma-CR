@@ -45,7 +45,10 @@ const statuses = {
   encontrado: 'Encontrado', no_encontrado: 'Sin resultado', error_proveedor: 'Proveedor no disponible',
   borrador: 'Borrador', confirmada: 'Confirmada', anulada: 'Anulada', respondido: 'Respondido', aprobado: 'Aprobado', descartado: 'Descartado',
 }
-const days = { start: '2026-01-01', end: '2026-12-31', invoice: '2026-06-01' }
+const days = { start: '2026-01-01', end: '2026-12-31' }
+const referenceDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit',
+})
 const forms = {
   facturas: [
     ['emisor', 'Emisor'],
@@ -60,7 +63,7 @@ const forms = {
   conversion: [
     ['monto', 'Monto en dólares', '113.00'],
     ['operacion', 'Operación', 'venta', ['venta', 'compra']],
-    ['fecha', 'Fecha de referencia', days.invoice, 'date'],
+    ['fecha', 'Fecha de referencia', '', 'date'],
   ],
   consultas: [
     ['asunto', 'Asunto', '', 'text', 160],
@@ -175,7 +178,8 @@ function Input({ spec }) {
             {value === '' && <option value="">Elegí una opción</option>}
             {type.map(item => <option key={item}>{item}</option>)}
           </select>
-          : <input className={control} type={type} name={name} defaultValue={value} maxLength={maxLength} required />}
+          : <input className={control} type={type} name={name} defaultValue={value} maxLength={maxLength}
+            inputMode={name === 'monto' ? 'decimal' : undefined} required />}
     </label>
   )
 }
@@ -356,7 +360,9 @@ function AgentForm({ agent, roles, followUp }) {
         ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]], spec[3]]} />
         : <Input key={spec[0]} spec={followUpCase
           ? [spec[0], spec[1], spec[0] === 'asunto' ? 'Revisión de consulta jurídica' : draftMessage, spec[3], spec[4]]
-          : spec} />)}
+          : agent === 'conversion' && spec[0] === 'fecha'
+            ? [spec[0], spec[1], referenceDate.format(new Date()), spec[3]]
+            : spec} />)}
       {agent === 'reportes' && <fieldset className="work-inset grid gap-2 p-4">
         <legend className="px-1 font-semibold">Indicadores del reporte</legend>
         {reportIndicators.map(([id, label]) => <label key={id} className="flex items-center gap-2">
@@ -373,7 +379,8 @@ function AgentForm({ agent, roles, followUp }) {
     {(status.busy || status.message) && <p role="status">{status.busy ? 'Procesando…' : status.message}</p>}
     {result && agent === 'reportes' && <ReportResult report={result} />}
     {result && agent === 'privacidad' && <PrivacyFindings result={result} />}
-    {result && !['reportes', 'privacidad'].includes(agent) && <Result data={result} />}
+    {result && agent === 'conversion' && <ConversionResult result={result} />}
+    {result && !['reportes', 'privacidad', 'conversion'].includes(agent) && <Result data={result} />}
     {agent === 'consultas' && code && !items && !listError && <p role="status">Cargando consultas…</p>}
     {agent === 'consultas' && items && <TicketQueue key={code} tickets={items} canReply={canReply}
       busy={status.busy} onSubmit={submit} />}
@@ -682,10 +689,38 @@ function ProviderQuery({ provider, readOnly }) {
 }
 
 const bccrRateFormat = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 })
+const amountFormat = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+function ConversionResult({ result }) {
+  const operation = result.operacion === 'compra' ? 'Compra' : 'Venta'
+  const previous = result.fecha !== result.fecha_solicitada
+  return <section className="work-card work-stack" aria-labelledby="conversion-title">
+    <h2 className="work-heading" id="conversion-title">Resultado de la conversión</h2>
+    <dl className="grid gap-3 sm:grid-cols-2">
+      <div className="work-inset p-4"><dt className="text-sm text-silver">Monto en dólares</dt>
+        <dd className="font-editorial text-3xl">USD {amountFormat.format(result.usd)}</dd></div>
+      <div className="work-inset p-4"><dt className="text-sm text-silver">Equivalente en colones</dt>
+        <dd className="font-editorial text-3xl text-focus">CRC {amountFormat.format(result.crc)}</dd></div>
+      <div><dt className="text-sm text-silver">Tasa de {operation.toLowerCase()}</dt>
+        <dd>{bccrRateFormat.format(result.tasa)} CRC por USD</dd></div>
+      <div><dt className="text-sm text-silver">Fuente</dt><dd>{result.fuente}</dd></div>
+      <div><dt className="text-sm text-silver">Fecha solicitada</dt>
+        <dd><time dateTime={result.fecha_solicitada}>{displayRateDate(result.fecha_solicitada)}</time></dd></div>
+      <div><dt className="text-sm text-silver">Fecha de la tasa</dt>
+        <dd><time dateTime={result.fecha}>{displayRateDate(result.fecha)}</time></dd></div>
+    </dl>
+    {previous && <p className="work-inset p-3 text-sm">Se aplicó una lectura anterior a la fecha solicitada.</p>}
+    {result.nota_ia && <p className="text-sm text-silver"><strong>Nota de IA</strong> · {result.nota_ia}</p>}
+  </section>
+}
+
+function displayRateDate(value) {
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
 
 function BccrReading({ reading }) {
-  const [year, month, day] = reading.fecha.split('-')
-  const date = `${day}/${month}/${year}`
+  const date = displayRateDate(reading.fecha)
   return <div className="grid gap-3">
     <dl className="grid grid-cols-2 gap-3">
       <div className="work-inset p-3">
