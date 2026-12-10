@@ -9,11 +9,6 @@ const costaRicaDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit',
 })
 
-const detectorExamples = {
-  Preaviso: 'La adenda propone un preaviso de 10 días.',
-  Pago: 'El pago se realizará dentro de 15 días naturales desde la recepción de la factura.',
-  Entrega: 'La entrega se realizará dentro de 10 días naturales desde la recepción de la orden de compra.',
-}
 
 export default function LegalPage() {
   const { code, fragment } = useParams()
@@ -51,7 +46,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
   const mode = staff && (draft || initialMode === 'contradicciones') ? 'contradicciones' : 'consulta'
   const [state, setState] = useState({})
   const detector = mode === 'contradicciones'
-  const [proposal, setProposal] = useState(detectorExamples.Preaviso)
+  const [proposal, setProposal] = useState('')
   const [applied, setApplied] = useState(false)
   const proposalInput = useRef(null)
 
@@ -97,17 +92,12 @@ function LegalForm({ code, date, base, draft, initialMode }) {
       </select>
     </label>}
     <form className={detector ? 'detector-editor' : 'work-form'} onSubmit={submit}>
-      {detector && <div className="detector-examples">
-        <p>Usá un ejemplo de redacción</p>
-        <div>{Object.entries(detectorExamples).map(([label, example]) =>
-          <button key={label} type="button" className="work-secondary" disabled={state.pending}
-            onClick={() => { setProposal(example); setState({}); setApplied(false) }}>{label}</button>)}</div>
-      </div>}
+      {detector && <p className="detector-editor-hint text-sm text-silver">Ingresá el pasaje de la adenda que establece el plazo de preaviso, pago o entrega.</p>}
       <label className="grid gap-1" key={mode}>{detector ? 'Borrador de adenda' : 'Pregunta'}
         <textarea ref={detector ? proposalInput : undefined} className={control} rows={detector ? 6 : 3} name={detector ? 'adenda' : 'pregunta'}
           maxLength={detector ? 4000 : 500} required
           {...(detector ? { value: proposal, onChange: event => { setProposal(event.target.value); setApplied(false) } }
-            : { defaultValue: '¿Cuántos días de preaviso exige el contrato vigente?' })} />
+            : { placeholder: 'Escribí tu pregunta sobre el expediente' })} />
       </label>
       <div className={detector ? 'detector-editor-controls' : 'contents'}><label className="grid gap-1">Fecha de referencia
         <input className={control} type="date" name="fecha" defaultValue={date} required />

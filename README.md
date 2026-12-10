@@ -4,7 +4,9 @@ Copiloto jurídico para cooperativas y bufetes costarricenses. Express usa la ba
 
 La portada pública está en `http://127.0.0.1:5173/`. Desde ahí, **Iniciar sesión** abre `/login`. El área privada empieza en `/panel` y requiere una sesión válida.
 
-Usá **Claro** u **Oscuro** en el encabezado. La preferencia se guarda en el navegador y se comparte entre la portada, el acceso y el panel. En la portada, **Versiones** abre dos versiones ficticias que podés comparar en **Rayos X**.
+Usá **Claro** u **Oscuro** en el encabezado. La preferencia se guarda en el navegador y se comparte entre la portada, el acceso y el panel. **Rayos X** está disponible desde las citas de los expedientes autorizados.
+
+Para una instalación institucional, configurá una base Supabase separada, aplicá las migraciones y aprovisioná las cuentas autorizadas. Usá `NODE_ENV=production`, `LEXI_DEMO_PROVIDERS=false`, un origen HTTPS y `COOKIE_SECURE=true`. Configurá la suscripción del BCCR, una clave de Gemini u OpenAI para respuestas generativas, y un proveedor de correo para los flujos de recuperación. Las cuentas y expedientes de ejemplo corresponden al entorno de pruebas.
 
 Este repositorio contiene la demo y el avance solicitado del proyecto LexiNorma CR.
 
@@ -232,7 +234,7 @@ La consulta contractual devuelve el nivel de `respaldo`, las `afirmaciones` con 
 
 ### Borradores del detector de contradicciones (RF-09, HU-09)
 
-El detector también compara **plazos de pago** desde la recepción de la factura y **plazos de entrega** desde la recepción de la orden de compra. Los ejemplos del formulario muestran la redacción admitida. Para obtener rojo o verde, el contrato debe contener una única cláusula vigente y autorizada con el mismo evento de inicio y un plazo en días naturales. Las condiciones, las coincidencias múltiples y los cambios de evento o unidad quedan en amarillo para revisión humana.
+El detector también compara **plazos de pago** desde la recepción de la factura y **plazos de entrega** desde la recepción de la orden de compra. Para obtener rojo o verde, el contrato debe contener una única cláusula vigente y autorizada con el mismo evento de inicio y un plazo en días naturales. Las condiciones, las coincidencias múltiples y los cambios de evento o unidad quedan en amarillo para revisión humana.
 
 Aplicá [017_borradores_contradicciones.sql](backend/db/017_borradores_contradicciones.sql) después de la migración 016. Abrí DEMO-001 como Administrador o Colaborador asignado y elegí **Detector de contradicciones**. Con referencia `2026-07-01`, probá `La adenda propone un preaviso de 10 días.` El resultado rojo muestra el plazo propuesto, la cláusula fuente y una redacción sugerida. Con 30 días da verde. Si hay condiciones, plazos ambiguos o falta una fuente inequívoca, da amarillo.
 
@@ -337,7 +339,7 @@ Para la demo, agregá estas opciones a `backend/.env` con los valores de prueba 
 
 | Variable | Configuración de demo |
 | --- | --- |
-| `LEXI_DEMO_PROVIDERS` | `true` para BCCR y Hacienda simulados y para habilitar los endpoints ficticios de factura y baja. |
+| `LEXI_DEMO_PROVIDERS` | `false` para consultar proveedores reales. La simulación y los endpoints ficticios solo se habilitan fuera de producción con `true`. |
 | `LEXI_SIMULATE_BCCR_FAILURE` | `false` al iniciar. Usá `true` y reiniciá Express para probar la última lectura. |
 | `N8N_INVOICE_TOKEN`, `N8N_EXCHANGE_TOKEN`, `N8N_REMOVAL_TOKEN` | Tres secretos distintos. Generá cada valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. |
 | `N8N_DEMO_DESTINATION` | `buzon5@lexinorma.example`. Buzón simulado. |
@@ -360,7 +362,7 @@ Arrancá Express y Vite como arriba. Abrí el [Centro de agentes](http://127.0.0
 | Cuenta | Qué abrir y qué esperar |
 | --- | --- |
 | `cliente@lexinorma.example` · María | Abrí DEMO-001, sus documentos y sus facturas confirmadas. El Centro muestra **Triaje de consultas**. Creá un ticket y consultá su estado. Una vez publicado, vas a ver el texto aprobado. La URL directa de DEMO-002 devuelve `404` en Express. |
-| `colaborador5@lexinorma.example` | En **Lector de facturas**, cargá el JSON de ejemplo o procesá los campos precargados. La factura de USD 113 queda en borrador. Marcá la revisión para confirmarla y consultala como María. Reenviar el mismo número y emisor devuelve `409`. En **Triaje**, abrí el ticket de María, revisá el borrador y publicalo. En **Asistente de privacidad**, revisá el formulario precargado. En **Generador de comunicados**, editá, guardá o aprobá el borrador. La aprobación deja registro interno. |
+| `colaborador5@lexinorma.example` | En **Lector de facturas**, cargá el [JSON de prueba](frontend/src/assets/factura-demo.json). Con proveedores simulados, la factura de USD 113 queda en borrador. Marcá la revisión para confirmarla y consultala como María. Reenviar el mismo número y emisor devuelve `409`. En **Triaje**, abrí el ticket de María, revisá el borrador y publicalo. En **Asistente de privacidad**, ingresá los nombres de los campos de un formulario de prueba. En **Generador de comunicados**, editá, guardá o aprobá el borrador. |
 | `auditor5@lexinorma.example` | En **Contable multimoneda**, convertí USD 113 para el 1 de junio de 2026 con la tasa de venta ficticia de 510,75. Vas a ver CRC 57.714,75, la fecha y la fuente. En **Analista de reportes**, seleccioná el periodo y cotejá el número y el total en colones de facturas confirmadas y los conteos de tickets. El **Centro de agentes** muestra la bitácora saneada. |
 | `admin5@lexinorma.example` | En **Lector de facturas**, usá el panel de Hacienda. `0000000000` devuelve encontrado, `0000000001` devuelve sin resultado y `0000000002` simula indisponibilidad. Una factura de los dos últimos emisores queda pendiente. |
 

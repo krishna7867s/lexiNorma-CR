@@ -162,27 +162,6 @@
   font-size: .85rem;
 }
 
-.public-example-views {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  background: var(--surface-inset);
-  border-bottom: 1px solid var(--surface-border);
-}
-
-.public-example-views button {
-  min-height: 2.75rem;
-  padding: .45rem;
-  border-bottom: 2px solid transparent;
-  font-weight: 700;
-}
-
-.public-example-views button:hover,
-.public-example-views button[aria-pressed='true'] {
-  background: var(--surface-tint);
-  border-color: var(--color-burgundy);
-  color: var(--color-focus);
-}
-
 .public-example-body {
   min-height: 15.5rem;
   padding: clamp(1.1rem, 3.2vw, 2rem);
@@ -193,58 +172,12 @@
   font: 450 clamp(1.7rem, 3vw, 2.45rem)/1.06 var(--font-editorial);
 }
 
-.public-version-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  padding: 0 clamp(1.1rem, 3.2vw, 2rem) .9rem;
-}
-
-.public-version-picker button {
-  padding: .45rem .75rem;
-  min-height: 2.75rem;
-  border: 1px solid var(--surface-border);
-  border-radius: .25rem;
-  color: var(--color-silver);
-  font-weight: 700;
-}
-
-.public-version-picker button:hover,
-.public-version-picker button[aria-pressed='true'] {
-  border-color: var(--accent-line);
-  color: var(--color-focus);
-  background: var(--surface-tint);
-}
-
-.public-citation {
-  border-left: .26rem solid var(--color-burgundy);
-  padding: clamp(.9rem, 2.5vw, 1.45rem);
-  background: var(--surface-inset);
-  color: var(--color-ivory);
-}
-
-.public-citation .public-label, .public-citation-source {
-  color: var(--color-silver);
-}
-
-.public-citation blockquote {
-  margin-block: .65rem;
-  font: 460 clamp(1.3rem, 2.3vw, 1.8rem)/1.16 var(--font-editorial);
-}
-
-.public-citation mark {
-  background: var(--highlight-background);
-  color: var(--highlight-text);
-  box-decoration-break: clone;
-  padding-inline: .12em;
-}
-
 .public-preview-record {
   background: var(--surface-inset);
   border: 1px solid var(--surface-border);
 }
 
-.public-preview-record > :is(div, button) {
+.public-preview-record > div {
   display: flex;
   width: 100%;
   align-items: baseline;
@@ -259,23 +192,9 @@
   border-top: 1px solid var(--surface-border);
 }
 
-.public-preview-record dt, .public-preview-record button span + span {
+.public-preview-record dt {
   color: var(--color-silver);
   font-size: .86rem;
-}
-
-.public-preview-record button:hover,
-.public-preview-record button[aria-pressed='true'] {
-  background: var(--surface-tint);
-}
-
-.public-citation-source, .public-example figcaption {
-  font-size: .9rem;
-}
-
-.public-example figcaption {
-  padding: 0 clamp(1.1rem, 3.2vw, 2rem) 1.2rem;
-  color: var(--color-silver);
 }
 
 .public-tools {
@@ -310,13 +229,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .public-intro, .public-example, .public-example-frame {
+  .public-intro, .public-example {
     animation: public-enter 560ms cubic-bezier(.2, .7, .2, 1) both;
   }
 
   .public-example { animation-delay: 120ms; }
-  .public-example-frame { animation-duration: 260ms; }
-  .public-citation mark { animation: public-highlight 520ms ease-out both; }
 
   .public-button span, .public-secondary span {
     display: inline-block;
@@ -330,22 +247,6 @@
 @keyframes public-enter {
   from { opacity: 0; transform: translateY(.85rem); }
   to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes public-highlight {
-  from { background-color: transparent; }
-  to { background-color: var(--highlight-background); }
-}
-
-.public-tools-grid dt {
-  margin-bottom: .3rem;
-  font-size: 1.09rem;
-  font-weight: 800;
-}
-
-.public-tools-grid dd {
-  max-width: 32ch;
-  color: var(--color-silver);
 }
 
 .public-footer {

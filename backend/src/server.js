@@ -10,6 +10,10 @@ import { createProviders } from './services/providers.js'
 const host = process.env.HOST ?? '127.0.0.1'
 const port = Number(process.env.PORT ?? 3000)
 
+if (process.env.NODE_ENV === 'production' && process.env.LEXI_DEMO_PROVIDERS === 'true') {
+  throw new Error('Desactivá LEXI_DEMO_PROVIDERS para arrancar en producción.')
+}
+
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT debe ser un entero entre 1 y 65535.')
 }

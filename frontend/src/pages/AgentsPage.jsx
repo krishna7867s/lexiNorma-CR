@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
-import sampleInvoice from '../assets/factura-demo.json'
-import sampleInvoiceUrl from '../assets/factura-demo.json?url'
-import sampleXmlUrl from '../assets/factura-demo.xml?url'
 import CurrencySummary from './CurrencySummary.jsx'
 import ReportResult, { reportIndicators } from './ReportResult.jsx'
 import PrivacyFindings from './PrivacyFindings.jsx'
@@ -45,7 +42,6 @@ const statuses = {
   encontrado: 'Encontrado', no_encontrado: 'Sin resultado', error_proveedor: 'Proveedor no disponible',
   borrador: 'Borrador', confirmada: 'Confirmada', anulada: 'Anulada', respondido: 'Respondido', aprobado: 'Aprobado', descartado: 'Descartado',
 }
-const days = { start: '2026-01-01', end: '2026-12-31' }
 const referenceDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit',
 })
@@ -61,7 +57,7 @@ const forms = {
     ['total', 'Total'],
   ],
   conversion: [
-    ['monto', 'Monto en dólares', '113.00'],
+    ['monto', 'Monto en dólares', ''],
     ['operacion', 'Operación', 'venta', ['venta', 'compra']],
     ['fecha', 'Fecha de referencia', '', 'date'],
   ],
@@ -69,8 +65,8 @@ const forms = {
     ['asunto', 'Asunto', '', 'text', 160],
     ['mensaje', 'Mensaje', '', 'textarea', 3000],
   ],
-  reportes: [['desde', 'Desde', days.start, 'date'], ['hasta', 'Hasta', days.end, 'date']],
-  privacidad: [['formulario', 'Texto o campos del formulario', 'Correo de contacto, cédula, salario y diagnóstico de salud.', 'textarea', 4000]],
+  reportes: [['desde', 'Desde', '', 'date'], ['hasta', 'Hasta', '', 'date']],
+  privacidad: [['formulario', 'Campos del formulario y finalidad', '', 'textarea', 4000]],
   comunicados: [
     ['tema', 'Tema', '', 'text', 160],
     ['audiencia', 'Audiencia', '', 'text', 120],
@@ -246,7 +242,7 @@ function AgentForm({ agent, roles, followUp }) {
   const path = withCase && code ? `${agent}/${encodeURIComponent(code)}` : agent === 'comunicados' ? agent : null
   const { data: items, error: listError } = useRead(path, revision)
   const [result, setResult] = useState()
-  const [invoice, setInvoice] = useState({ fields: sampleInvoice, revision: 0 })
+  const [invoice, setInvoice] = useState({ fields: {}, revision: 0 })
   const [status, setStatus] = useState({ busy: false })
   const [followUpSent, setFollowUpSent] = useState(false)
   const canReply = roles.some(role => ['Colaborador', 'Administrador'].includes(role))
@@ -259,7 +255,7 @@ function AgentForm({ agent, roles, followUp }) {
     setStatus({ busy: true })
     try {
       if (file.name.toLowerCase().endsWith('.json')) {
-        if (!file.size || file.size > 8192) throw new Error('Elegí un JSON de hasta 8 KB con los campos de la factura de ejemplo.')
+        if (!file.size || file.size > 8192) throw new Error('Elegí un JSON de hasta 8 KB con los campos de la factura.')
         const text = await file.text()
         let fields
         try {
@@ -268,7 +264,7 @@ function AgentForm({ agent, roles, followUp }) {
           throw new Error('El archivo JSON no se pudo leer.')
         }
         if (!fields || !forms.facturas.every(([key]) => typeof fields[key] === 'string')) {
-          throw new Error('El JSON debe incluir los campos de la factura de ejemplo.')
+          throw new Error('El JSON debe incluir todos los campos del formulario como texto.')
         }
         setInvoice(previous => ({ fields, source: { name: file.name, text },
           revision: previous.revision + 1 }))
@@ -351,7 +347,7 @@ function AgentForm({ agent, roles, followUp }) {
       Expediente
       <select className={control} disabled={status.busy || Boolean(followUp)} value={code ?? ''} onChange={event => {
         setSelection(event.target.value)
-        if (agent === 'facturas') setInvoice(previous => ({ fields: sampleInvoice, revision: previous.revision + 1 }))
+        if (agent === 'facturas') setInvoice(previous => ({ fields: {}, revision: previous.revision + 1 }))
         setResult(undefined)
         setStatus({ busy: false })
       }}>
@@ -368,20 +364,16 @@ function AgentForm({ agent, roles, followUp }) {
       <Link className="w-fit text-focus underline" to="/panel/agentes/consultas" replace state={null}>Empezar una consulta nueva</Link>
     </div>}
     {agent === 'facturas' && code && <div className="grid gap-2">
-      <div className="flex flex-wrap gap-3">
-        <a href={sampleXmlUrl} download="factura-demo.xml" className="text-focus underline">Descargar ejemplo XML</a>
-        <a href={sampleInvoiceUrl} download="factura-demo.json" className="text-focus underline">Descargar ejemplo JSON</a>
-      </div>
-      <label className="grid gap-1">Importar factura XML, PDF, JPG o PNG (hasta 10 MiB)
+      <label className="grid gap-1">Importar factura XML, PDF, JPG o PNG (hasta 10 MiB) o JSON (hasta 8 KiB)
         <input type="file" accept=".xml,.pdf,.jpg,.jpeg,.png,.json" className={control} onChange={readInvoiceFile} disabled={status.busy} />
       </label>
     </div>}
     <div className={invoice.source ? 'grid items-start gap-4 lg:grid-cols-2' : undefined}>
     {agent === 'facturas' && invoice.source && <InvoiceSource key={invoice.revision} source={invoice.source} />}
     {(!withCase || code) && !followUpSent && <form className="grid min-w-0 gap-3" onSubmit={event => submit(event, agent)}>
-      {agent === 'privacidad' && <p className="text-silver">Para probar la revisión, usá nombres ficticios o valores enmascarados.</p>}
+      {agent === 'privacidad' && <p className="text-silver">Describí los campos y para qué se solicitan. Omití nombres y valores personales de las respuestas.</p>}
       {forms[agent].map(spec => agent === 'facturas'
-        ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]], spec[3]]} />
+        ? <Input key={`${spec[0]}-${invoice.revision}`} spec={[spec[0], spec[1], invoice.fields[spec[0]] ?? '', spec[3]]} />
         : <Input key={spec[0]} spec={followUpCase
           ? [spec[0], spec[1], spec[0] === 'asunto' ? 'Revisión de consulta jurídica' : draftMessage, spec[3], spec[4]]
           : agent === 'conversion' && spec[0] === 'fecha'
