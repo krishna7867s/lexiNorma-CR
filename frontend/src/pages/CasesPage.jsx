@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
 
 export default function CasesPage() {
@@ -166,12 +166,15 @@ function DocumentDetail({ document, code }) {
 }
 
 function ClientPortal({ cases, message }) {
+  const { name } = useOutletContext()
   const counts = cases && [
     ['Expedientes', cases.length],
     ['En trámite', cases.filter(item => /^(en tr[aá]mite|en revisi[oó]n)$/i.test(item.status)).length],
     ['Cerrados', cases.filter(item => /^cerrado$/i.test(item.status)).length],
   ]
   const [status, setStatus] = useState('')
+  const [selection, setSelection] = useState('')
+  const featured = cases?.find(item => item.code === selection) ?? cases?.[0]
   const available = [...new Set(cases?.map(item => item.status).filter(Boolean))]
   const visible = status ? cases?.filter(item => item.status === status) : cases
 
@@ -179,7 +182,7 @@ function ClientPortal({ cases, message }) {
     <header className="work-hero client-portal-hero">
       <div>
         <p className="work-kicker">Portal del cliente</p>
-        <h1 id="portal-title" className="work-title">Mis expedientes</h1>
+        <h1 id="portal-title" className="work-title">{name ? `Portal de ${name}` : 'Portal del cliente'}</h1>
         <p className="client-portal-intro">Consultá el estado de tus expedientes, revisá sus documentos y seguí tus consultas.</p>
       </div>
       <Link className="work-primary" to="/panel/agentes/consultas">Registrar consulta <span aria-hidden="true">→</span></Link>
@@ -187,13 +190,14 @@ function ClientPortal({ cases, message }) {
 
     {message && <p className="work-card text-silver" role="status">{message}</p>}
     {counts && <dl className="client-portal-metrics" aria-label="Resumen de expedientes">
-      {counts.map(([label, count]) => <div className="work-card client-portal-metric" key={label}>
-        <dt>{label}</dt>
+      {counts.map(([label, count], index) => <div className="work-card client-portal-metric" key={label}>
+        <dt>{label}<span aria-hidden="true">{['▤', '◷', '✓'][index]}</span></dt>
         <dd>{count}</dd>
       </div>)}
     </dl>}
 
     <div className="client-portal-columns">
+      {featured && <ClientCaseOverview key={featured.code} featured={featured} cases={cases} setSelection={setSelection} />}
       <section className="work-card client-portal-cases" aria-labelledby="assigned-cases">
         <header className="client-portal-list-header">
           <h2 id="assigned-cases" className="work-heading">Expedientes asignados</h2>
@@ -206,18 +210,16 @@ function ClientPortal({ cases, message }) {
           </div>}
         </header>
         {visible?.length === 0 && <p role="status" className="text-silver">Todavía no tenés expedientes asignados.</p>}
-        {visible?.length > 0 && <ul className="client-portal-case-list">
-          {visible.map(({ code, title, status }) => <li key={code} className="work-inset">
-            <Link to={`/panel/expedientes/${encodeURIComponent(code)}`}>
-              <div>
-                <p className="work-kicker">{code}</p>
-                <h3>{title}</h3>
-              </div>
-              <span className="client-portal-state">{status}</span>
-              <span className="client-portal-open" aria-hidden="true">→</span>
-            </Link>
-          </li>)}
-        </ul>}
+        {visible?.length > 0 && <div className="client-portal-table-scroll"><table className="client-portal-table">
+          <thead><tr><th scope="col">Expediente</th><th scope="col">Asunto</th><th scope="col">Estado</th></tr></thead>
+          <tbody>
+          {visible.map(({ code, title, status }) => <tr key={code}>
+            <th scope="row" className="work-kicker">{code}</th>
+            <td><Link to={`/panel/expedientes/${encodeURIComponent(code)}`}>{title} <span aria-hidden="true">→</span></Link></td>
+            <td><span className="client-portal-state">{status}</span></td>
+          </tr>)}
+          </tbody>
+        </table></div>}
       </section>
       <aside className="work-card client-portal-links" aria-labelledby="portal-tools">
         <h2 id="portal-tools" className="work-heading">Recursos del portal</h2>
@@ -232,4 +234,50 @@ function ClientPortal({ cases, message }) {
       </aside>
     </div>
   </section>
+}
+
+function ClientCaseOverview({ featured, cases, setSelection }) {
+  const [record, setRecord] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const path = `/panel/expedientes/${encodeURIComponent(featured.code)}`
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest(`expedientes/${encodeURIComponent(featured.code)}`, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setRecord(data) })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [featured.code])
+
+  return <>
+    <section className="work-card client-portal-feature" aria-labelledby="portal-feature-title">
+      {cases.length > 1 && <label className="client-portal-filter">Expediente en vista
+        <select value={featured.code} onChange={event => setSelection(event.target.value)}>
+          {cases.map(item => <option key={item.code} value={item.code}>{item.code} · {item.title}</option>)}
+        </select>
+      </label>}
+      <header>
+        <div><p className="work-kicker">{featured.code}</p><h2 className="work-heading" id="portal-feature-title">{featured.title}</h2></div>
+        <span className="client-portal-state">{featured.status}</span>
+      </header>
+      {record?.description && <p className="text-silver">{record.description}</p>}
+      <div className="client-portal-feature-actions">
+        <Link to={path} className="work-primary">Abrir expediente <span aria-hidden="true">→</span></Link>
+        <Link to={`${path}/juridico`} className="work-secondary">Consulta jurídica</Link>
+      </div>
+    </section>
+    <section className="work-card client-portal-library" aria-labelledby="portal-library-title">
+      <h2 className="work-heading" id="portal-library-title">Documentos del expediente</h2>
+      {!record && <p className="text-silver" role="status">{failed ? 'No se pudieron cargar los documentos.' : 'Cargando documentos…'}</p>}
+      {record?.documents.length === 0 && <p className="text-silver">Este expediente todavía no tiene documentos disponibles.</p>}
+      {record?.documents.length > 0 && <ul>
+        {record.documents.map(doc => <li key={doc.id}>
+          <Link to={`${path}/documentos/${encodeURIComponent(doc.id)}`}>
+            <span className="client-portal-doc-icon" aria-hidden="true">▤</span>
+            <span><strong>{doc.title}</strong><small>Versión {doc.version}</small></span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        </li>)}
+      </ul>}
+    </section>
+  </>
 }

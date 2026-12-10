@@ -12,6 +12,7 @@ export default function PanelPage() {
   const [message, setMessage] = useState('Verificando sesión…')
   const [pending, setPending] = useState(false)
   const canConsult = profile?.roles.some(role => ['Cliente', 'Colaborador', 'Administrador'].includes(role))
+  const isClient = profile?.roles.includes('Cliente')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -52,7 +53,7 @@ export default function PanelPage() {
   }
 
   return (
-    <div className="work-layout">
+    <div className={isClient ? 'work-layout work-layout-client' : 'work-layout'}>
       <header className="work-topbar">
         <Link className="editorial-brand work-brand" to="/" aria-label="Ir a la portada pública">LexiNorma <em>CR</em></Link>
         <div className="work-context">{legalRoute ? 'Consola jurídica' : profile?.roles.includes('Cliente') ? 'Portal del cliente' : 'Panel de trabajo'}</div>
@@ -69,22 +70,22 @@ export default function PanelPage() {
       {profile && <nav className="work-navigation" aria-label="Navegación del panel">
         <div className="work-nav-group">
           <p className="work-nav-heading">Espacio de trabajo</p>
-          {profile.roles.includes('Cliente') && <NavLink to="/panel" end
-            className={({ isActive }) => isActive || (caseRoute && !legalRoute) ? 'work-active' : ''}>Expedientes</NavLink>}
+          {isClient && <NavLink to="/panel" end
+            className={({ isActive }) => isActive || (caseRoute && !legalRoute) ? 'work-active' : ''}><span className="client-nav-icon" aria-hidden="true">▤</span>Expedientes</NavLink>}
           {caseRoute && canConsult && <NavLink to={`/panel/expedientes/${encodeURIComponent(caseRoute.params.code)}/juridico`}
-            className={({ isActive }) => isActive ? 'work-active' : ''}>Consulta jurídica</NavLink>}
-          <NavLink to="/panel/agentes" className={({ isActive }) => isActive ? 'work-active' : ''}>Agentes</NavLink>
+            className={({ isActive }) => isActive ? 'work-active' : ''}>{isClient && <span className="client-nav-icon" aria-hidden="true">§</span>}Consulta jurídica</NavLink>}
+          <NavLink to="/panel/agentes" className={({ isActive }) => isActive ? 'work-active' : ''}>{isClient && <span className="client-nav-icon" aria-hidden="true">◎</span>}Agentes</NavLink>
           {profile.roles.some(role => ['Administrador', 'Colaborador'].includes(role)) && <NavLink to="/panel/gestion/expedientes"
             className={({ isActive }) => isActive ? 'work-active' : ''}>Gestionar expedientes</NavLink>}
           {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/acceso"
             className={({ isActive }) => isActive ? 'work-active' : ''}>Bloqueos de acceso</NavLink>}
           {profile.roles.includes('Administrador') && <NavLink to="/panel/gestion/usuarios"
             className={({ isActive }) => isActive ? 'work-active' : ''}>Usuarios y roles</NavLink>}
-          <NavLink to="/panel/normativa" className={({ isActive }) => isActive ? 'work-active' : ''}>Normativa</NavLink>
+          <NavLink to="/panel/normativa" className={({ isActive }) => isActive ? 'work-active' : ''}>{isClient && <span className="client-nav-icon" aria-hidden="true">¶</span>}Normativa</NavLink>
         </div>
         <div className="work-nav-group">
           <p className="work-nav-heading">Cuenta</p>
-          <NavLink to="/panel/perfil" className={({ isActive }) => isActive ? 'work-active' : ''}>Mi perfil</NavLink>
+          <NavLink to="/panel/perfil" className={({ isActive }) => isActive ? 'work-active' : ''}>{isClient && <span className="client-nav-icon" aria-hidden="true">◉</span>}Mi perfil</NavLink>
         </div>
       </nav>}
       <main className="work-main">

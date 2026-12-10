@@ -206,6 +206,12 @@
 }
 
 /* Portal de clientes, con los datos del expediente autenticado. */
+.work-layout-client .work-navigation a { gap: .7rem; }
+.client-nav-icon { font-size: 1.15rem; line-height: 1; color: var(--color-focus); }
+@media (width < 52rem) {
+  .work-layout-client .work-navigation a { flex-direction: column; gap: .25rem; }
+}
+
 .client-portal {
   --portal-panel: var(--color-graphite);
   --portal-inset: var(--surface-inset);
@@ -217,8 +223,9 @@
   min-height: 172px;
   align-items: end;
   background: linear-gradient(105deg, var(--portal-panel) 54%, var(--surface-tint));
+  border-left: 4px solid var(--color-burgundy);
 }
-.client-portal-hero .work-title { margin-top: 7px; }
+.client-portal-hero .work-title { margin-top: 7px; font-size: clamp(2.15rem, 4vw, 3.55rem); }
 .client-portal-intro {
   max-width: 61ch;
   margin-top: 8px;
@@ -236,10 +243,14 @@
   gap: 8px;
 }
 .client-portal-metric dt {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
   color: var(--color-silver);
   font-size: .82rem;
   font-weight: 650;
 }
+.client-portal-metric dt span { color: var(--color-focus); font-size: 1rem; }
 .client-portal-metric dd {
   font: 500 clamp(1.65rem, 3vw, 2.5rem)/1 var(--font-editorial);
   font-variant-numeric: tabular-nums;
@@ -249,7 +260,7 @@
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   align-items: start;
 }
-.client-portal-cases, .client-portal-links, .client-portal-case-list {
+.client-portal-cases, .client-portal-links, .client-portal-feature, .client-portal-library {
   display: grid;
   gap: 12px;
 }
@@ -274,17 +285,39 @@
   border-radius: 4px;
   background: var(--portal-inset);
 }
-.client-portal-case-list a {
+.client-portal-feature header {
+  background: var(--portal-inset);
+  border-left: 4px solid var(--color-burgundy);
+  padding: 1rem;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .6rem;
+  border-radius: .35rem;
+}
+.client-portal-feature .work-heading { margin-top: .35rem; }
+.client-portal-feature-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.client-portal-table-scroll { overflow-x: auto; }
+.client-portal-table { width: 100%; text-align: start; background: var(--portal-inset); border-collapse: collapse; }
+.client-portal-table :is(th, td) { padding: .7rem; text-align: start; border-bottom: 1px solid var(--work-border); }
+.client-portal-table thead { background: var(--surface-tint); color: var(--color-silver); font-size: .82rem; }
+.client-portal-table td a { display: inline-block; min-height: 2.75rem; padding-block: .5rem; }
+.client-portal-table td a:hover { color: var(--color-focus); text-decoration: underline; }
+.client-portal-library ul { display: grid; gap: .5rem; }
+.client-portal-library a {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 15px;
+  gap: .7rem;
+  padding: .7rem;
+  border: 1px solid var(--work-border);
+  border-radius: .3rem;
+  background: var(--portal-inset);
 }
-.client-portal-case-list h3 {
-  margin-top: 4px;
-  font: 500 1.28rem/1.25 var(--font-editorial);
-}
+.client-portal-library a:hover { border-color: var(--color-focus); }
+.client-portal-library small { display: block; color: var(--color-silver); }
+.client-portal-doc-icon { padding: .4rem .65rem; background: var(--surface-tint); color: var(--color-focus); border-radius: .25rem; }
 .client-portal-state {
   border: 1px solid var(--accent-line);
   border-radius: 4px;
@@ -293,8 +326,8 @@
   background: var(--surface-tint);
   font-size: .8rem;
 }
-.client-portal-open, .client-portal-links a > span:last-child { color: var(--color-focus); }
-.client-portal-case-list li:has(a:hover), .client-portal-links a:hover { border-color: var(--color-focus); }
+.client-portal-links a > span:last-child, .client-portal-library a > span:last-child { color: var(--color-focus); }
+.client-portal-links a:hover { border-color: var(--color-focus); }
 .client-portal-links a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -311,5 +344,5 @@
   .client-portal-metric { padding: 11px 8px; }
   .client-portal-metric dt { font-size: .76rem; }
   .client-portal-columns { grid-template-columns: minmax(0, 1fr); }
-  .client-portal-case-list a { column-gap: 8px; padding: 12px; }
+  .client-portal-table :is(th, td) { padding: .4rem; }
 }
