@@ -113,13 +113,13 @@
   .agent-context { grid-template-columns: minmax(0, 1fr); }
 }
 
-.ticket-filters, .ticket-search { display: flex; flex-wrap: wrap; gap: .6rem; }
-.ticket-filters button[aria-pressed='true'] {
+.agent-status-filters, .ticket-search { display: flex; flex-wrap: wrap; gap: .6rem; }
+.agent-status-filters button[aria-pressed='true'] {
   border-color: var(--accent-line);
   background: var(--surface-tint);
   color: var(--color-focus);
 }
-.ticket-count {
+.agent-status-count {
   min-width: 1.35rem;
   padding-inline: .2rem;
   border-radius: .25rem;

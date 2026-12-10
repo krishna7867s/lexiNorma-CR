@@ -381,22 +381,67 @@ function AgentForm({ agent, roles, followUp }) {
     {agent === 'comunicados' && items?.map(item => <AnnouncementCard key={JSON.stringify([item.id, item.texto, item.estado])}
       item={item} busy={status.busy}
       onSave={event => submit(event, 'comunicados/guardar', { id: item.id, texto_original: item.texto })} />)}
-    {agent === 'facturas' && items?.map(item => <article className="grid gap-3 rounded-md border border-line bg-obsidiana p-4" key={item.id}>
-      <Result data={item} hidden={['fecha_anulacion']} />
-      {item.fecha_anulacion && <p className="text-sm text-silver">Anulada el {ticketTime.format(new Date(item.fecha_anulacion))}</p>}
-      {agent === 'facturas' && item.estado === 'borrador' && roles.includes('Colaborador') &&
-        <form onSubmit={event => submit(event, 'facturas/confirmar', { id: item.id })}>
-          <Confirm name="confirmar" label="Revisé los importes" button="Confirmar factura" busy={status.busy} />
-        </form>}
-      {canReply && item.estado !== 'anulada' && <details>
-        <summary className="cursor-pointer font-semibold text-focus">Anular en LexiNorma</summary>
-        <form className="mt-3 grid gap-3" onSubmit={event => submit(event, 'facturas/anular', { id: item.id })}>
-          <Input spec={['motivo', 'Motivo de anulación', '', 'textarea', 500]} />
-          <Confirm name="confirmar" label="Confirmo la anulación interna" button="Registrar anulación" busy={status.busy} />
-        </form>
-      </details>}
-    </article>)}
+    {agent === 'facturas' && code && !items && !listError && <p role="status">Cargando facturas…</p>}
+    {agent === 'facturas' && items && <InvoiceQueue key={code} invoices={items}
+      canConfirm={roles.includes('Colaborador')} canVoid={canReply} busy={status.busy} onSubmit={submit} />}
   </div>
+}
+
+const invoiceStates = ['pendiente_revision', 'borrador', 'confirmada', 'anulada']
+
+function InvoiceQueue({ invoices, canConfirm, canVoid, busy, onSubmit }) {
+  const [state, setState] = useState('')
+  const [search, setSearch] = useState('')
+  const query = searchText(search)
+  const matches = item => (!state || item.estado === state) &&
+    (!query || [item.emisor, item.numero, item.id].some(value => searchText(String(value ?? '')).includes(query)))
+  const visibleCount = invoices.filter(matches).length
+  return <section className="work-card grid gap-4" aria-labelledby="invoice-queue-title">
+    <h2 id="invoice-queue-title" className="work-heading">Facturas del expediente</h2>
+    {invoices.length > 0 && <>
+      <div className="agent-status-filters" role="group" aria-label="Filtrar facturas por estado">
+        {['', ...invoiceStates].map(value => <button type="button" className="work-secondary" key={value}
+          aria-pressed={state === value} onClick={() => setState(value)}>
+          {value ? statuses[value] : 'Todas'}
+          <span className="agent-status-count">{value ? invoices.filter(item => item.estado === value).length : invoices.length}</span>
+        </button>)}
+      </div>
+      <label className="grid max-w-md gap-1">Buscar por emisor, número o folio
+        <input type="search" className={control} value={search} onChange={event => setSearch(event.target.value)} />
+      </label>
+    </>}
+    <p role="status" className="text-sm text-silver">{invoices.length === 0 ? 'Todavía no hay facturas en este expediente.'
+      : visibleCount ? `${visibleCount} de ${invoices.length} facturas cargadas` : 'Ninguna factura coincide con los filtros.'}</p>
+    <ul className="grid gap-3">
+      {invoices.map(item => <li key={item.id} hidden={!matches(item)}>
+        <article className="work-inset grid gap-3 p-4">
+          <header className="flex flex-wrap items-start justify-between gap-2">
+            <div><p className="work-kicker">Factura {item.numero} · Folio {item.id}</p>
+              <h3 className="work-heading">{item.emisor}</h3></div>
+            <p className="font-semibold text-focus">{statuses[item.estado] ?? item.estado}</p>
+          </header>
+          {item.estado === 'pendiente_revision' && <p className="text-sm text-silver">
+            {item.validacion !== 'encontrado'
+              ? 'Revisá el resultado de Hacienda antes de continuar con este comprobante.'
+              : 'Verificá que el comprobante tenga una tasa de cambio disponible.'}
+          </p>}
+          <Result data={item} hidden={['id', 'emisor', 'numero', 'estado', 'fecha_anulacion']} />
+          {item.fecha_anulacion && <p className="text-sm text-silver">Anulada el {ticketTime.format(new Date(item.fecha_anulacion))}</p>}
+          {item.estado === 'borrador' && canConfirm &&
+            <form onSubmit={event => onSubmit(event, 'facturas/confirmar', { id: item.id })}>
+              <Confirm name="confirmar" label="Revisé los importes" button="Confirmar factura" busy={busy} />
+            </form>}
+          {canVoid && item.estado !== 'anulada' && <details>
+            <summary className="cursor-pointer font-semibold text-focus">Anular en LexiNorma</summary>
+            <form className="mt-3 grid gap-3" onSubmit={event => onSubmit(event, 'facturas/anular', { id: item.id })}>
+              <Input spec={['motivo', 'Motivo de anulación', '', 'textarea', 500]} />
+              <Confirm name="confirmar" label="Confirmo la anulación interna" button="Registrar anulación" busy={busy} />
+            </form>
+          </details>}
+        </article>
+      </li>)}
+    </ul>
+  </section>
 }
 
 function InvoiceSource({ source }) {
@@ -444,11 +489,11 @@ function TicketQueue({ tickets, canReply, busy, onSubmit }) {
       {tickets.length > 0 && <p className="text-sm text-silver">Hasta 100 consultas del expediente.</p>}
     </div>
     {tickets.length > 0 && <>
-      <div className="ticket-filters" role="group" aria-label="Filtrar por estado">
+      <div className="agent-status-filters" role="group" aria-label="Filtrar por estado">
         {['', ...ticketStates].map(value => <button type="button" className="work-secondary"
           key={value} aria-pressed={state === value} onClick={() => setState(value)}>
           {value ? statuses[value] : 'Todas'}
-          <span className="ticket-count">{value ? tickets.filter(ticket => ticket.estado === value).length : tickets.length}</span>
+          <span className="agent-status-count">{value ? tickets.filter(ticket => ticket.estado === value).length : tickets.length}</span>
         </button>)}
       </div>
       <div className="ticket-search">
