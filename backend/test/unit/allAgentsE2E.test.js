@@ -403,6 +403,13 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   const audit = await call('agentes/bitacora', { cookie: auditor })
   assert.equal(audit.status, 200)
   assert.doesNotMatch(JSON.stringify(audit.json()), /Persona Ficticia|1-2345-6789/)
+  const entry = audit.json().find(row => row.agente === 'consultas')
+  const auditFilter = `agentes/bitacora?agente=consultas&folio=${entry.folio}`
+  assert.deepEqual((await call(auditFilter, { cookie: auditor })).json(), [entry])
+  assert.deepEqual((await call(auditFilter.replace('consultas', 'facturas'), { cookie: auditor })).json(), [])
+  assert.equal((await call(auditFilter, { cookie: maria })).status, 403)
+  assert.equal((await call('agentes/bitacora?folio=0', { cookie: auditor })).status, 400)
+  assert.equal((await call('agentes/bitacora?agente=inexistente', { cookie: auditor })).status, 400)
   const logged = new Set(audit.json().map(row => row.agente))
   for (const expected of ['asistente_juridico', 'contradicciones', 'facturas', 'conversion', 'consultas', 'reportes', 'privacidad', 'comunicados']) {
     assert.ok(logged.has(expected), `Falta ${expected} en bitácora`)

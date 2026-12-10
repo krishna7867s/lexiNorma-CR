@@ -185,26 +185,40 @@ function Input({ spec }) {
 }
 
 function Audit() {
-  const [path, setPath] = useState('bitacora')
-  const { data, error } = useRead(path)
+  const [query, setQuery] = useState(null)
+  const { data, error } = useRead(query === null ? null : `bitacora?${query}`)
+  const names = { juridico: 'Asistente jurídico', contradicciones: 'Detector de contradicciones',
+    consultas: 'Triaje de consultas', facturas: 'Lector de facturas', conversion: 'Contable multimoneda',
+    reportes: 'Analista de reportes', privacidad: 'Asistente de privacidad', comunicados: 'Generador de comunicados' }
   function filter(event) {
     event.preventDefault()
     const entries = [...new FormData(event.currentTarget)].filter(([, value]) => value)
-    setPath(`bitacora?${new URLSearchParams(entries)}`)
+    setQuery(new URLSearchParams(entries).toString())
   }
-  return <details className="mt-6">
-    <summary className="cursor-pointer font-semibold">Bitácora de agentes</summary>
+  return <details className="work-card" onToggle={event => {
+    if (event.currentTarget.open) setQuery(previous => previous ?? '')
+  }}>
+    <summary className="work-heading cursor-pointer">Bitácora de agentes</summary>
     <form onSubmit={filter} className="my-3 flex flex-wrap items-end gap-3">
       <label>Desde<input className={control} type="date" name="desde" /></label>
       <label>Hasta<input className={control} type="date" name="hasta" /></label>
-      <label>Estado<select className={control} name="estado"><option value="">Todos</option><option>completada</option><option>pendiente</option><option>error</option></select></label>
+      <label>Estado<select className={control} name="estado"><option value="">Todos</option>
+        <option value="completada">Completada</option><option value="pendiente">Pendiente</option><option value="error">Error</option>
+      </select></label>
+      <label>Agente<select className={control} name="agente"><option value="">Todos</option>
+        {Object.entries(names).map(([key, label]) => <option key={key} value={key === 'juridico' ? 'asistente_juridico' : key}>{label}</option>)}
+      </select></label>
+      <label>Folio<input className={control} name="folio" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19} /></label>
       <button className={action}>Filtrar</button>
+      <button type="reset" className="work-secondary" onClick={() => setQuery('')}>Limpiar</button>
     </form>
     {error && <p role="alert">{error}</p>}
-    {data?.length === 0 && <p>Sin ejecuciones en este periodo.</p>}
+    {query !== null && !data && !error && <p role="status">Cargando ejecuciones…</p>}
+    {data?.length === 0 && <p role="status">No hay ejecuciones que coincidan con los filtros.</p>}
     {data?.map(row => <details className="border-t border-line py-2" key={row.folio}>
-      <summary>{row.agente} · {row.estado} · {new Date(row.fecha).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' })}</summary>
-      <p>Folio {row.folio} · Actor {row.actor} · {row.rol}</p><p>{row.resumen}</p>
+      <summary className="cursor-pointer font-semibold">#{row.folio} · {names[row.agente === 'asistente_juridico' ? 'juridico' : row.agente] ?? row.agente} · {row.estado}</summary>
+      <p className="text-sm text-silver">{ticketTime.format(new Date(row.fecha))} · Cuenta #{row.actor} · {row.rol}</p>
+      <p>{row.resumen}</p>
     </details>)}
   </details>
 }

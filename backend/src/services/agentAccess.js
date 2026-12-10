@@ -11,6 +11,8 @@ export const agents = [
   { id: 'comunicados', name: 'Generador de comunicados', roles: staff },
 ]
 
+export const loggedAgents = [...agents.map(agent => agent.id), 'asistente_juridico', 'contradicciones']
+
 export function fail(status, message) {
   throw Object.assign(new Error(message), { status })
 }

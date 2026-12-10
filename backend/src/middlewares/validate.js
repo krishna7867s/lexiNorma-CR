@@ -1,4 +1,4 @@
-import { amount, date, fail, field, id } from '../services/agentAccess.js'
+import { amount, date, fail, field, id, loggedAgents } from '../services/agentAccess.js'
 import { reportParameters } from '../services/reportMetrics.js'
 
 export function validateBody(validator) {
@@ -78,7 +78,10 @@ export function validateAuditQuery(query) {
   if ((state !== null && !['completada', 'pendiente', 'error'].includes(state)) || (from && to && from > to)) {
     fail(400, 'Revisá el periodo o estado.')
   }
-  return { from, to, state }
+  const agent = query.agente ?? null
+  if (agent !== null && !loggedAgents.includes(agent)) fail(400, 'Elegí un agente de la lista.')
+  const folio = query.folio === undefined ? null : id(query.folio)
+  return { from, to, state, agent, folio }
 }
 
 export function validateConversionBody(body) {

@@ -19,6 +19,10 @@ Todos los agentes validan el rol en el servidor, registran su ejecución en `pub
 
 `POST /api/agentes/facturas/anular` requiere cookie de sesión y origen permitido. Recibe `expediente`, `id` (folio como texto), `confirmar: true` y `motivo` (1 a 500 caracteres). El Administrador y el Colaborador asignado reciben `200` con el folio y el estado `anulada`. Devuelve `400` si falta la confirmación o el motivo, `403` por rol, `404` por expediente inaccesible y `409` si el expediente está cerrado o la factura ya no se puede anular.
 
+### Bitácora de agentes (RF-21)
+
+`GET /api/agentes/bitacora` requiere rol de Administrador o Auditor. Acepta `desde`, `hasta`, `estado`, `agente` (identificador de la tabla anterior) y `folio` (entero positivo como texto). Combina los filtros antes de devolver hasta 100 ejecuciones en orden descendente de folio. Un agente o folio inválido devuelve 400.
+
 ## 2. APIs Externas (`backend/src/services/providers.js`)
 
 - **Ministerio de Hacienda (RF-20):** `POST /api/integraciones/hacienda` acepta `identificacion` y `tipo_identificacion` opcional (`fisica`, `juridica`, `dimex` o `nite`). Administrador y Colaborador pueden consultar. El resultado incluye fuente, fecha y situación tributaria disponible. Un formato incorrecto devuelve 400. Un fallo del proveedor devuelve 503 y queda como pendiente en la bitácora, sin guardar el número consultado en ese registro. [API oficial](https://api.hacienda.go.cr/docs).
