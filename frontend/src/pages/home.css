@@ -82,6 +82,18 @@
   padding-block: clamp(3rem, 6.5vw, 6rem);
 }
 
+.public-hero-stage {
+  background:
+    radial-gradient(ellipse at 85% 42%, var(--surface-tint), transparent 63%),
+    repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--surface-border) calc(25% - 1px) 25%);
+}
+
+.public-hero .public-intro h1 {
+  max-width: none;
+  font-size: clamp(2.85rem, 5.3vw, 5.75rem);
+  line-height: .99;
+}
+
 .public-label {
   font-size: .78rem;
   letter-spacing: .1em;
@@ -133,6 +145,10 @@
   border-top: 3px solid var(--color-burgundy);
   background: var(--color-graphite);
   color: var(--color-ivory);
+  border-radius: .5rem;
+  box-shadow: 0 1.4rem 3.5rem color-mix(in srgb, var(--color-ivory) 10%, transparent);
+  scroll-margin-top: 1rem;
+  overflow: hidden;
 }
 
 .public-example-top {
@@ -172,9 +188,32 @@
   padding: clamp(1.1rem, 3.2vw, 2rem);
 }
 
-.public-example-body > p {
+.public-example-frame > p {
   margin-bottom: 1rem;
   font: 450 clamp(1.7rem, 3vw, 2.45rem)/1.06 var(--font-editorial);
+}
+
+.public-version-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: 0 clamp(1.1rem, 3.2vw, 2rem) .9rem;
+}
+
+.public-version-picker button {
+  padding: .45rem .75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--surface-border);
+  border-radius: .25rem;
+  color: var(--color-silver);
+  font-weight: 700;
+}
+
+.public-version-picker button:hover,
+.public-version-picker button[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  color: var(--color-focus);
+  background: var(--surface-tint);
 }
 
 .public-citation {
@@ -256,8 +295,46 @@
 }
 
 .public-tools-grid > div {
-  border-top: 1px solid var(--surface-border);
-  padding-top: .8rem;
+  border-top: 2px solid var(--accent-line);
+  padding: 1.15rem 1rem;
+  background: var(--surface-inset);
+}
+
+.public-home :is(a, button):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.public-example :is(a, button):focus-visible {
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .public-intro, .public-example, .public-example-frame {
+    animation: public-enter 560ms cubic-bezier(.2, .7, .2, 1) both;
+  }
+
+  .public-example { animation-delay: 120ms; }
+  .public-example-frame { animation-duration: 260ms; }
+  .public-citation mark { animation: public-highlight 520ms ease-out both; }
+
+  .public-button span, .public-secondary span {
+    display: inline-block;
+    transition: transform 200ms ease;
+  }
+
+  .public-button:hover span { transform: translateX(.25rem); }
+  .public-secondary:hover span { transform: translateY(.2rem); }
+}
+
+@keyframes public-enter {
+  from { opacity: 0; transform: translateY(.85rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes public-highlight {
+  from { background-color: transparent; }
+  to { background-color: var(--highlight-background); }
 }
 
 .public-tools-grid dt {

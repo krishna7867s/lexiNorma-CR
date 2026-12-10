@@ -18,22 +18,24 @@ export default function HomePage() {
     </header>
 
     <main id="contenido" tabIndex={-1}>
-      <section className="public-width public-hero" aria-labelledby="public-title">
+      <section className="public-hero-stage" aria-labelledby="public-title">
+      <div className="public-width public-hero">
         <div className="public-intro">
           <p className="public-label">Copiloto jurídico costarricense</p>
-          <h1 id="public-title">Expedientes y contratos, <em>con la fuente a la vista.</em></h1>
+          <h1 id="public-title">La cláusula correcta.<br /><em>En la fecha correcta.</em></h1>
           <p className="public-description">Un portal para cooperativas y bufetes de Costa Rica. Consultá qué versión de un contrato regía en una fecha y abrí el pasaje citado desde el expediente.</p>
           <div className="public-actions">
             <Link className="public-button" to="/login">Ingresar al portal <span aria-hidden="true">→</span></Link>
-            <a className="public-secondary" href="#herramientas">Conocé las herramientas <span aria-hidden="true">↓</span></a>
+            <a className="public-secondary" href="#ejemplo">Explorá Rayos X <span aria-hidden="true">↓</span></a>
           </div>
         </div>
 
         <ContractPreview />
+      </div>
       </section>
 
       <section id="herramientas" className="public-width public-tools" aria-labelledby="public-tools-title">
-        <h2 id="public-tools-title">Herramientas del portal</h2>
+        <h2 id="public-tools-title">Del expediente a la cláusula</h2>
         <dl className="public-tools-grid">
           <div>
             <dt>Expedientes</dt>
@@ -79,7 +81,7 @@ function ContractPreview() {
     setActive('cita')
     citationButton.current?.focus()
   }
-  return <figure className="public-example">
+  return <figure className="public-example" id="ejemplo" aria-label="Ejemplo interactivo de consulta contractual">
     <div className="public-example-top">
       <span className="public-label">Consulta contractual</span>
       <span>Ejemplo ficticio</span>
@@ -89,6 +91,7 @@ function ContractPreview() {
         aria-controls="public-example-content" onClick={() => setActive(item.id)}>{item.label}</button>)}
     </div>
     <div id="public-example-content" className="public-example-body" aria-live="polite">
+      <div className="public-example-frame" key={active}>
       <p>{view.title}</p>
       {active === 'expediente' && <dl className="public-preview-record">
         <div><dt>Expediente</dt><dd>EXP-EJEMPLO</dd></div>
@@ -105,10 +108,15 @@ function ContractPreview() {
       </div>}
       {active === 'cita' && <div className="public-citation">
         <p className="public-label">Contrato de servicios · Versión {version}</p>
-        <blockquote>«Para terminar el contrato, se exige un <mark>preaviso de {version === '2' ? 30 : 10} días</mark>».</blockquote>
+        <blockquote>«Para terminar el contrato, se exige un <mark key={version}>preaviso de {version === '2' ? 30 : 10} días</mark>».</blockquote>
         <p className="public-citation-source">Cláusula 4 · Referencia documental</p>
       </div>}
+      </div>
     </div>
+    {active === 'cita' && <div className="public-version-picker" role="group" aria-label="Comparar vigencias del contrato ficticio">
+      <button type="button" aria-pressed={version === '1'} onClick={() => setVersion('1')}>31 may. 2026</button>
+      <button type="button" aria-pressed={version === '2'} onClick={() => setVersion('2')}>1 jun. 2026</button>
+    </div>}
     <figcaption>{view.note}</figcaption>
   </figure>
 }
