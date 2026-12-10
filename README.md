@@ -228,6 +228,8 @@ La consulta contractual devuelve el nivel de `respaldo`, las `afirmaciones` con 
 
 ### Borradores del detector de contradicciones (RF-09, HU-09)
 
+El detector también compara **plazos de pago** desde la recepción de la factura y **plazos de entrega** desde la recepción de la orden de compra. Los ejemplos del formulario muestran la redacción admitida. Para obtener rojo o verde, el contrato debe contener una única cláusula vigente y autorizada con el mismo evento de inicio y un plazo en días naturales. Las condiciones, las coincidencias múltiples y los cambios de evento o unidad quedan en amarillo para revisión humana.
+
 Aplicá [017_borradores_contradicciones.sql](backend/db/017_borradores_contradicciones.sql) después de la migración 016. Abrí DEMO-001 como Administrador o Colaborador asignado y elegí **Detector de contradicciones**. Con referencia `2026-07-01`, probá `La adenda propone un preaviso de 10 días.` El resultado rojo muestra el plazo propuesto, la cláusula fuente y una redacción sugerida. Con 30 días da verde. Si hay condiciones, plazos ambiguos o falta una fuente inequívoca, da amarillo.
 
 Express compara el preaviso localmente. Guarda el fragmento mínimo del plazo, el resultado y la referencia a la fuente como borrador privado pendiente de revisión. El borrador completo, los nombres y las identificaciones del texto ingresado quedan fuera del registro y de las llamadas a proveedores. Desde **Borradores recientes**, el Administrador puede abrir los borradores del expediente y el Colaborador puede abrir los propios mientras siga asignado. Si la cláusula deja de estar autorizada, el borrador se abre sin cita ni sugerencia. El Auditor queda pendiente de una política de acceso por expediente.

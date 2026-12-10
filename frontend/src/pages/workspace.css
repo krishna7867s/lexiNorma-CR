@@ -156,6 +156,8 @@
   white-space: nowrap;
 }
 .detector-source { padding: 10px 12px; }
+.detector-examples { grid-column: 1 / -1; display: grid; gap: .5rem; color: var(--color-silver); }
+.detector-examples > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 @media (width < 52rem) {
   .work-layout { display: block; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }

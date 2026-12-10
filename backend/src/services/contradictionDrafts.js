@@ -10,7 +10,7 @@ export async function saveContradictionDraft(db, actor, caseId, result, citation
     `WITH log AS (
        INSERT INTO public.bitacoras_agentes (nombre_agente, id_usuario, rol_ejecutor,
          entrada_resumida, estado_ejecucion, contexto_rag_ids, version_plantilla, semaforo_coherencia)
-       VALUES ('contradicciones', $2, $3, 'Comparación de plazo de preaviso', 'pendiente', $4::jsonb, 'bloque-4', $5)
+       VALUES ('contradicciones', $2, $3, 'Comparación de plazos contractuales', 'pendiente', $4::jsonb, 'bloque-4', $5)
        RETURNING id_bitacora
      )
      INSERT INTO lexinorma_private.borradores_contradicciones

@@ -32,6 +32,18 @@ const sourcePattern = /^clausula 4\. para terminar el contrato, se exige un prea
 const missing = 'Falta comprobar una cláusula autorizada y vigente que establezca un plazo de preaviso inequívoco.'
 const insufficient = 'Evidencia documental insuficiente.'
 const compact = value => value.trim().replace(/\s+/gu, ' ')
+const obligationRules = [
+  {
+    type: 'pago', topic: /\b(?:pago|factura)\b/u, terms: 'pago factura',
+    pattern: /^(?:clausula \d+(?:\.\d+)?\. )?el pago se (?:realiza|realizara) dentro de (?:los )?([1-9]\d{0,2}) dias naturales desde la recepcion de la factura\.?$/u,
+    sentence: days => `El pago se realizará dentro de ${days} días naturales desde la recepción de la factura.`,
+  },
+  {
+    type: 'entrega', topic: /\b(?:entrega|orden de compra)\b/u, terms: 'entrega orden compra',
+    pattern: /^(?:clausula \d+(?:\.\d+)?\. )?la entrega se (?:realiza|realizara) dentro de (?:los )?([1-9]\d{0,2}) dias naturales desde la recepcion de la orden de compra\.?$/u,
+    sentence: days => `La entrega se realizará dentro de ${days} días naturales desde la recepción de la orden de compra.`,
+  },
+]
 const directClause = /^¿?\s*(?:mostra(?:me)?|cita(?:me)?|que dice|texto de) (?:la )?clausula (\d{1,3}(?:\.\d{1,3})?)\s*[?.]?$/u
 const roleDirectives = {
   Cliente: 'Respondé con lenguaje accesible para el titular del expediente.',
@@ -120,6 +132,35 @@ async function retrieve(db, actor, code, at) {
   const citation = rows[0]
   const match = normalize(citation.texto).replace(/\s+/g, ' ').match(sourcePattern)
   return match ? { citation, days: Number(match[1]) } : null
+}
+
+async function compareObligation(db, actor, code, at, proposal, rule) {
+  const result = { fecha: at, estado: 'pendiente_revision', semaforo: 'amarillo' }
+  const proposed = rule && Number(proposal.match(rule.pattern)?.[1])
+  if (!proposed) return { ...result,
+    mensaje: 'La propuesta no identifica una sola obligación con plazo en días naturales y un evento de inicio comparable.',
+  }
+  const { rows } = await db.query(
+    `${eligible}
+     SELECT ${citationFields} FROM permitted
+     WHERE categoria = 'contrato'
+       AND to_tsvector('spanish', contenido_texto) @@ plainto_tsquery('spanish', $5)
+     ORDER BY id_fragmento LIMIT 2`,
+    [code, actor.role, actor.userId, at, rule.terms],
+  )
+  const citation = rows[0]
+  const required = rows.length === 1 ? Number(compact(normalize(citation.texto)).match(rule.pattern)?.[1]) : null
+  if (!required) return { ...result,
+    mensaje: 'No se encontró una única cláusula vigente con el mismo tipo de plazo y evento de inicio.',
+  }
+  const conflict = proposed !== required
+  return {
+    ...result, semaforo: conflict ? 'rojo' : 'verde', criterio: rule.type,
+    mensaje: conflict ? 'El plazo propuesto difiere del plazo de la cláusula vigente.' : 'Los plazos coinciden para el mismo evento de inicio.',
+    pasaje_adenda: rule.sentence(proposed),
+    dias: required, sugerencia: conflict ? rule.sentence(required) : null,
+    cita: citation,
+  }
 }
 
 async function retrieveGeneralFragments(db, actor, code, at, queryText) {
@@ -221,6 +262,13 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
   const input = field(detector ? body.adenda : body.pregunta, detector ? 4000 : 500,
     detector ? 'adenda' : 'pregunta')
   if (detector) {
+    const proposal = compact(normalize(input))
+    const topics = obligationRules.filter(rule => rule.topic.test(proposal))
+    if (topics.length) {
+      const rule = topics.length === 1 && !/\bpreaviso\b/u.test(proposal) ? topics[0] : null
+      const { cita, ...result } = await compareObligation(db, actor, code, at, proposal, rule)
+      return saveContradictionDraft(db, actor, record.id_expediente, result, cita)
+    }
     const evidence = await retrieve(db, actor, code, at)
     return saveContradictionDraft(db, actor, record.id_expediente, compareNoticePeriod(input, at, evidence), evidence?.citation)
   }

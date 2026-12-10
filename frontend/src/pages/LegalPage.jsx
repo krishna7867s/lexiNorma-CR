@@ -9,6 +9,12 @@ const costaRicaDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit',
 })
 
+const detectorExamples = {
+  Preaviso: 'La adenda propone un preaviso de 10 días.',
+  Pago: 'El pago se realizará dentro de 15 días naturales desde la recepción de la factura.',
+  Entrega: 'La entrega se realizará dentro de 10 días naturales desde la recepción de la orden de compra.',
+}
+
 export default function LegalPage() {
   const { code, fragment } = useParams()
   const [query] = useSearchParams()
@@ -38,6 +44,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
   const [mode, setMode] = useState(staff && (draft || initialMode === 'contradicciones') ? 'contradicciones' : 'consulta')
   const [state, setState] = useState({})
   const detector = mode === 'contradicciones'
+  const [proposal, setProposal] = useState(detectorExamples.Preaviso)
 
   useEffect(() => {
     if (!draft || !detector) return
@@ -81,11 +88,17 @@ function LegalForm({ code, date, base, draft, initialMode }) {
       </select>
     </label>}
     <form className="work-form" onSubmit={submit}>
+      {detector && <div className="detector-examples">
+        <p>Usá un ejemplo de redacción</p>
+        <div>{Object.entries(detectorExamples).map(([label, example]) =>
+          <button key={label} type="button" className="work-secondary" disabled={state.pending}
+            onClick={() => { setProposal(example); setState({}) }}>{label}</button>)}</div>
+      </div>}
       <label className="grid gap-1" key={mode}>{detector ? 'Borrador de adenda' : 'Pregunta'}
         <textarea className={control} rows={3} name={detector ? 'adenda' : 'pregunta'}
-          maxLength={detector ? 4000 : 500} required defaultValue={detector
-            ? 'La adenda propone un preaviso de 10 días.'
-            : '¿Cuántos días de preaviso exige el contrato vigente?'} />
+          maxLength={detector ? 4000 : 500} required
+          {...(detector ? { value: proposal, onChange: event => setProposal(event.target.value) }
+            : { defaultValue: '¿Cuántos días de preaviso exige el contrato vigente?' })} />
       </label>
       <label className="grid gap-1">Fecha de referencia
         <input className={control} type="date" name="fecha" defaultValue={date} required />
@@ -205,9 +218,11 @@ function ContradictionDrafts({ code, base, currentFolio }) {
 
 function DetectorResult({ result, base }) {
   const { cita, pasaje_adenda: draft } = result
+  const criterion = { pago: 'Plazo de pago', entrega: 'Plazo de entrega' }[result.criterio]
   return <article className="work-card work-answer work-stack detector-result" aria-labelledby="detector-finding">
     <header className="detector-summary">
       <div className="grid gap-2">
+        {criterion && <p className="work-kicker">{criterion}</p>}
         <h2 id="detector-finding" className="work-heading" data-finding={result.semaforo} role="status">{findings[result.semaforo]}</h2>
         <p>{result.mensaje}</p>
       </div>

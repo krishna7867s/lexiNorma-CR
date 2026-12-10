@@ -19,7 +19,8 @@ function selectablePdf(pages) {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
   ]
   for (const [index, text] of pages.entries()) {
-    const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`
+    const fontSize = text.length > 95 ? 8 : 12
+    const stream = `BT /F1 ${fontSize} Tf 72 720 Td (${text}) Tj ET`
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageIds[index] + 1} 0 R >>`,
       `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`,
@@ -86,10 +87,10 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   await once(server, 'listening')
 
   let clientAddress = '192.0.2.1'
-  function request(path, { cookie, body, method = 'GET', type = 'application/json', source = origin } = {}) {
+  function request(path, { cookie, body, method = 'GET', type = 'application/json', source = origin, address = clientAddress } = {}) {
     return fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
       method,
-      headers: { origin: source, 'x-forwarded-for': clientAddress, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': type } : {}) },
+      headers: { origin: source, 'x-forwarded-for': address, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': type } : {}) },
       body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
     })
   }
@@ -135,6 +136,8 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     'Portada del contrato',
     'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.',
     'Cláusula 5. Las comunicaciones se envían por escrito.',
+    'Cláusula 6. El pago se realizará dentro de 30 días naturales desde la recepción de la factura.',
+    'Cláusula 7. La entrega se realizará dentro de 10 días naturales desde la recepción de la orden de compra.',
   ])
   const upload = (path, cookie = staff, body = pdf, options = {}) =>
     request(path, { cookie, method: 'POST', type: 'application/pdf', body, ...options })
@@ -168,8 +171,26 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.deepEqual(document.history.map(item => item.version), [3, 2, 1])
   assert.equal(document.history[1].validUntil, `${future - 1}-12-31`)
   assert.equal(document.sections[0].page, 2)
-  assert.deepEqual(document.sections.map(({ number, page }) => [number, page]), [['4', 2], ['5', 3]])
+  assert.deepEqual(document.sections.map(({ number, page }) => [number, page]), [['4', 2], ['5', 3], ['6', 4], ['7', 5]])
   assert.equal((await request(docPath, { cookie: diego })).status, 404)
+
+  const detect = (adenda, cookie = staff) => request('/juridico/DEMO-001/contradicciones', {
+    method: 'POST', cookie, address: '192.0.2.20', body: { fecha: starts, adenda },
+  })
+  const payment = 'El pago se realizará dentro de 15 días naturales desde la recepción de la factura.'
+  const delivery = 'La entrega se realizará dentro de 10 días naturales desde la recepción de la orden de compra.'
+  const conflict = await (await detect(payment)).json()
+  assert.equal(conflict.semaforo, 'rojo')
+  assert.equal(conflict.criterio, 'pago')
+  assert.equal(conflict.cita.clausula, '6')
+  assert.match(conflict.sugerencia, /30 días/)
+  const agreement = await (await detect(delivery)).json()
+  assert.equal(agreement.semaforo, 'verde', agreement.mensaje)
+  assert.equal(agreement.cita.clausula, '7')
+  const ambiguity = await (await detect(payment.replace('naturales', 'hábiles'))).json()
+  assert.equal(ambiguity.semaforo, 'amarillo')
+  assert.equal(ambiguity.cita, undefined)
+  assert.equal((await detect(payment, maria)).status, 403)
 
   async function consult(fecha) {
     const response = await request('/juridico/DEMO-001/consulta', { cookie: maria, method: 'POST',
