@@ -149,8 +149,6 @@ export default function AgentsPage() {
           {legalCasesError || (legalCases ? 'No hay expedientes disponibles para las herramientas jurídicas.' : 'Cargando expedientes…')}
         </p>}
         {agentGroups.map(({ title, tools }) => {
-          const entries = available.filter(item => Object.hasOwn(tools, item.id))
-          if (!entries.length) return null
           return <section className="agent-group" key={title}>
             <h2>{title}</h2>
             <ul className="agent-grid">
