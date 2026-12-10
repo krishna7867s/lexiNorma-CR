@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
 import ContractUpload from './ContractUpload.jsx'
 
@@ -18,10 +18,13 @@ const detectorExamples = {
 export default function LegalPage() {
   const { code, fragment } = useParams()
   const [query] = useSearchParams()
+  const { state: navigation } = useLocation()
   const date = query.get('fecha') ?? costaRicaDate.format(new Date())
   const draft = query.get('borrador')
   const initialMode = query.get('modo')
   const base = `/panel/expedientes/${encodeURIComponent(code)}/juridico`
+  const origin = navigation?.citationOrigin
+  const trace = origin?.base === base && origin.fragment === fragment && origin.date === date ? origin : null
   return <section className="work-stack">
     <header className="work-hero">
       <div className="grid gap-2">
@@ -32,7 +35,7 @@ export default function LegalPage() {
         ...(draft && { borrador: draft }) })}`}>← {draft ? 'Volver al borrador' : 'Volver a la consulta'}</Link>}
     </header>
     {fragment
-      ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} base={base} />
+      ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} base={base} trace={trace} />
       : <LegalForm key={JSON.stringify([code, date, draft, initialMode])} code={code} date={date} base={base}
         draft={draft} initialMode={initialMode} />}
   </section>
@@ -105,9 +108,10 @@ function LegalForm({ code, date, base, draft, initialMode }) {
       </label>
       <button className={mainButton} disabled={state.pending}>{detector ? 'Comparar pasajes' : 'Consultar contrato'}</button>
     </form>
-    {state.pending && <p className="mt-3 text-silver" role="status">Consultando fuentes…</p>}
     {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
     </section>
+    {state.pending && <ConsoleLoading />}
+    {!result && !state.pending && !state.error && !detector && <ConsoleIntro />}
     {roles.some(role => role === 'Administrador' || role === 'Colaborador') && <ContractUpload code={code} />}
     {result && (detector ? <DetectorResult result={result} base={base} canAudit={roles.includes('Administrador')} />
       : <ContractAnswer result={result} base={base} canAudit={roles.includes('Administrador')}
@@ -137,13 +141,14 @@ function ContractAnswer({ result, base, followUp, canAudit }) {
   return <div className={trace || sources.length ? 'work-result-grid' : 'work-stack'}>
     <article className="work-card work-answer work-stack">
       <p className="work-kicker">{result.estado === 'referencia_normativa' ? 'Consulta normativa' : 'Respuesta contractual'}</p>
+      <StatusBanner estado={result.estado} />
       <h2 className="work-heading" role="status">{result.mensaje}</h2>
       {assertions.length > 0 && <ul className="work-stack">
         {assertions.map((claim, index) => <li className="work-inset p-4" key={index}>
           {claim.texto !== result.mensaje && claim.texto !== claim.extracto && <p className="mb-2">{claim.texto}</p>}
           <Quote title="Pasaje de respaldo" text={claim.extracto} />
           <Link className="mt-2 inline-block text-focus underline"
-            to={`${base}/citas/${claim.cita.id}?fecha=${result.fecha}`}>
+            {...citationLink(base, claim.cita.id, result)}>
             Cláusula {claim.cita.clausula} · Versión {claim.cita.version}
           </Link>
         </li>)}
@@ -180,7 +185,7 @@ function ContractAnswer({ result, base, followUp, canAudit }) {
           <p className="work-kicker">Cláusula {citation.clausula} · Versión {citation.version}</p>
           <p className="font-semibold">{citation.documento}</p>
           {trace && <p className="text-sm text-silver">{trace.citados.includes(citation.id) ? 'Citado en la respuesta' : 'Recuperado para revisión'}</p>}
-          <Link className="work-secondary w-fit" to={`${base}/citas/${citation.id}?fecha=${result.fecha}`}>Abrir fragmento <span aria-hidden="true">→</span></Link>
+          <Link className="work-secondary w-fit" {...citationLink(base, citation.id, result)}>Abrir fragmento <span aria-hidden="true">→</span></Link>
         </li>)}
       </ul>
     </aside>}
@@ -203,6 +208,43 @@ const findings = {
 }
 
 const draftLink = (base, draft) => `${base}?${new URLSearchParams({ fecha: draft.fecha, borrador: draft.folio })}`
+
+const citationLink = (base, id, result) => ({
+  to: `${base}/citas/${encodeURIComponent(id)}?${new URLSearchParams({ fecha: result.fecha })}`,
+  state: { citationOrigin: { base, fragment: String(id), date: result.fecha, folio: result.folio,
+    rol: result.trazabilidad?.rol, metodo: result.trazabilidad?.metodo } },
+})
+
+const statusBanners = {
+  respuesta_con_cita: ['Con cita', 'La respuesta está respaldada por cláusulas vigentes para la fecha consultada.'],
+  respuesta_parcial: ['Respaldo parcial', 'Parte de la respuesta tiene cita. Los puntos sin respaldo se listan abajo.'],
+  evidencia_insuficiente: ['Evidencia insuficiente', 'No encontramos cláusulas que respalden una respuesta. Podés pedir revisión al equipo jurídico.'],
+  referencia_normativa: ['Consulta normativa', 'La respuesta proviene de la biblioteca normativa, no de un contrato del expediente.'],
+}
+
+function StatusBanner({ estado }) {
+  const [label, detail] = statusBanners[estado] ?? []
+  if (!label) return null
+  return <div className={`legal-status legal-status-${estado}`} role="status">
+    <strong>{label}</strong>
+    <span>{detail}</span>
+  </div>
+}
+
+function ConsoleIntro() {
+  return <section className="work-card legal-intro" aria-labelledby="console-intro-title">
+    <h2 id="console-intro-title" className="work-heading">Preguntá sobre el contrato vigente</h2>
+    <p className="text-silver">La respuesta muestra cada cláusula citada, su versión y su página. Si falta respaldo, lo indicamos sin inventar una interpretación.</p>
+  </section>
+}
+
+function ConsoleLoading() {
+  return <section className="work-card legal-loading" role="status" aria-live="polite">
+    <p className="font-semibold">Consultando fuentes autorizadas…</p>
+    <span className="legal-loading-bar" aria-hidden="true" />
+    <span className="legal-loading-bar short" aria-hidden="true" />
+  </section>
+}
 
 function ContradictionDrafts({ code, base, currentFolio }) {
   const [state, setState] = useState({})
@@ -237,7 +279,7 @@ function AuditFolio({ folio, canAudit }) {
 function DetectorResult({ result, base, canAudit }) {
   const { cita, pasaje_adenda: draft } = result
   const criterion = { pago: 'Plazo de pago', entrega: 'Plazo de entrega' }[result.criterio]
-  return <article className="work-card work-answer work-stack detector-result" aria-labelledby="detector-finding">
+  return <article className="work-card work-answer work-stack detector-result" data-semaforo={result.semaforo} aria-labelledby="detector-finding">
     <header className="detector-summary">
       <div className="grid gap-2">
         {criterion && <p className="work-kicker">{criterion}</p>}
@@ -285,7 +327,9 @@ function Quote({ title, text }) {
   </section>
 }
 
-function Citation({ code, fragment, date, base }) {
+function Citation({ code, fragment, date, base, trace }) {
+  const { roles } = useOutletContext()
+  const canAudit = roles.includes('Administrador')
   const [state, setState] = useState({})
   useEffect(() => {
     const controller = new AbortController()
@@ -296,26 +340,38 @@ function Citation({ code, fragment, date, base }) {
     return () => controller.abort()
   }, [code, fragment, date])
   const { citation, error } = state
-  return <div className="work-result-grid">
+  return <div className="legal-xray">
     {error && <p className="work-card" role="alert">{error}</p>}
     {!citation && !error && <p className="work-card" role="status">Cargando cita…</p>}
     {citation && <>
-      <article className="work-card work-answer work-stack">
-        <header className="grid gap-2">
-          <p className="work-kicker">Cláusula {citation.clausula} · Versión {citation.version}</p>
-          <h2 className="work-heading">{citation.documento}</h2>
-          {citation.pagina && <p className="text-silver">Página {citation.pagina} del PDF</p>}
-        </header>
-        <div className="work-source work-citation"><Quote title="Fragmento citado" text={citation.texto} /></div>
+      <article className="work-card legal-xray-passage" aria-labelledby="xray-passage-title">
+        <p className="work-kicker">Pasaje citado</p>
+        <h2 id="xray-passage-title" className="legal-xray-heading">Cláusula {citation.clausula}</h2>
+        <blockquote className="legal-xray-quote">{citation.texto}</blockquote>
+        <p className="text-silver">Verificá que el pasaje corresponda a la versión y a la fecha antes de usarlo en un documento.</p>
       </article>
-      <aside className="work-card work-stack">
-        <h2 className="work-heading">Vigencia de la cita</h2>
-        <dl className="work-source grid gap-2">
-          <div><dt className="text-silver">Fecha consultada</dt><dd>{date}</dd></div>
-          <div><dt className="text-silver">Vigente desde</dt><dd>{citation.desde}</dd></div>
-          <div><dt className="text-silver">Vigente hasta</dt><dd>{citation.hasta ?? 'Sin fecha de fin'}</dd></div>
-        </dl>
-        {citation.categoria === 'contrato' && <CurrentValidity code={code} fragment={fragment} date={date} base={base} />}
+      <aside className="legal-xray-side" aria-label="Fuente y trazabilidad">
+        <section className="work-card legal-xray-source" aria-labelledby="xray-source-title">
+          <h2 id="xray-source-title" className="work-heading">Fuente</h2>
+          <dl className="grid gap-2">
+            <div><dt className="text-silver">Documento</dt><dd className="font-semibold">{citation.documento}</dd></div>
+            <div><dt className="text-silver">Cláusula</dt><dd>{citation.clausula}</dd></div>
+            <div><dt className="text-silver">Versión</dt><dd>{citation.version}</dd></div>
+            {citation.pagina && <div><dt className="text-silver">Página del PDF</dt><dd>{citation.pagina}</dd></div>}
+            <div><dt className="text-silver">Vigente desde</dt><dd>{citation.desde}</dd></div>
+            <div><dt className="text-silver">Vigente hasta</dt><dd>{citation.hasta ?? 'Sin fecha de fin'}</dd></div>
+            <div><dt className="text-silver">Fecha consultada</dt><dd>{date}</dd></div>
+          </dl>
+          {citation.categoria === 'contrato' && <CurrentValidity code={code} fragment={fragment} date={date} base={base} />}
+        </section>
+        {(trace?.folio || trace?.rol) && <section className="work-card legal-xray-trace" aria-labelledby="xray-trace-title">
+          <h2 id="xray-trace-title" className="work-heading">Trazabilidad</h2>
+          <dl className="legal-xray-trace-grid">
+            {trace.rol && <div><dt className="text-silver">Rol</dt><dd>{trace.rol}</dd></div>}
+            {trace.folio && <div><dt className="text-silver">Folio</dt><dd><AuditFolio folio={trace.folio} canAudit={canAudit} /></dd></div>}
+          </dl>
+          {traceMethods[trace.metodo] && <p className="work-inset p-3 text-sm">{traceMethods[trace.metodo]}</p>}
+        </section>}
       </aside>
     </>}
   </div>

@@ -608,3 +608,74 @@
 @media (width < 52rem) {
   .work-exchange { display: none; }
 }
+
+/* Consola jurídica: estados de respuesta, carga y entrada. */
+.legal-status {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--work-border);
+  border-left: 3px solid var(--color-focus);
+  border-radius: 6px;
+  background: var(--work-rail);
+  font-size: .9rem;
+}
+.legal-status strong { font-weight: 700; }
+.legal-status span { color: var(--color-silver); }
+.legal-status-respuesta_con_cita { border-left-color: var(--finding-green); }
+.legal-status-respuesta_parcial { border-left-color: var(--finding-amber); }
+.legal-status-evidencia_insuficiente { border-left-color: var(--color-burgundy); }
+.legal-intro { display: grid; gap: 8px; border-style: dashed; }
+.legal-loading { display: grid; gap: 10px; }
+.legal-loading-bar {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--surface-inset) 25%, var(--surface-tint) 50%, var(--surface-inset) 75%);
+  background-size: 200% 100%;
+  animation: legal-shimmer 1.4s linear infinite;
+}
+.legal-loading-bar.short { width: 60%; }
+@keyframes legal-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.legal-xray {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  align-items: start;
+  gap: 16px;
+  animation: legal-enter .35s ease both;
+}
+.legal-xray-passage { display: grid; gap: 12px; }
+.legal-xray-heading { font: 500 clamp(1.7rem, 2.6vw, 2.2rem)/1.15 var(--font-editorial); }
+.legal-xray-quote {
+  padding: 18px 20px;
+  border-left: 3px solid var(--color-burgundy);
+  border-radius: 0 6px 6px 0;
+  background: var(--work-rail);
+  font: 400 1.08rem/1.7 var(--font-editorial);
+  white-space: pre-wrap;
+}
+.legal-xray-side { display: grid; gap: 16px; min-width: 0; }
+.legal-xray-source dl { gap: 8px; }
+.legal-xray-source dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.legal-xray-source dd { text-align: end; }
+.legal-xray-trace-grid { display: grid; gap: 8px; margin: 10px 0; }
+.legal-xray-trace-grid > div { display: flex; justify-content: space-between; gap: 12px; }
+.legal-xray-trace-grid dd { font-variant-numeric: tabular-nums; font-weight: 700; }
+@media (width < 52rem) {
+  .legal-xray { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Detector: el color del semáforo marca el borde superior del resultado. */
+.detector-result { border-top: 3px solid var(--accent-line); animation: legal-enter .35s ease both; }
+.detector-result[data-semaforo='rojo'] { border-top-color: var(--color-focus); }
+.detector-result[data-semaforo='verde'] { border-top-color: var(--finding-green); }
+.detector-result[data-semaforo='amarillo'] { border-top-color: var(--finding-amber); }
+
+@keyframes legal-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .legal-loading-bar, .legal-xray, .detector-result { animation: none; }
+}
