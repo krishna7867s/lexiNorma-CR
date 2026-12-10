@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
 import sampleInvoice from '../assets/factura-demo.json'
@@ -101,6 +101,7 @@ function useRead(path, revision = 0) {
 export default function AgentsPage() {
   const { agentId } = useParams()
   const location = useLocation()
+  const auditFolio = new URLSearchParams(location.search).get('folio')
   const { roles } = useOutletContext()
   const isStaff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
   const canConsult = isStaff || roles.includes('Cliente')
@@ -154,7 +155,8 @@ export default function AgentsPage() {
       {agents && agentId && !agent && <p role="status" className="mt-3">Esta herramienta no está habilitada para tu cuenta.</p>}
       {agent && <AgentForm key={location.key} agent={agent.id} roles={roles}
         followUp={agent.id === 'consultas' && roles.includes('Cliente') ? location.state?.followUp : null} />}
-      {agents && !agentId && roles.some(role => ['Administrador', 'Auditor'].includes(role)) && <Audit />}
+      {agents && !agentId && roles.some(role => ['Administrador', 'Auditor'].includes(role)) &&
+        <Audit key={auditFolio ?? ''} initialFolio={auditFolio} />}
     </section>
   )
 }
@@ -184,9 +186,15 @@ function Input({ spec }) {
   )
 }
 
-function Audit() {
-  const [query, setQuery] = useState(null)
+function Audit({ initialFolio }) {
+  const [query, setQuery] = useState(() => initialFolio ? new URLSearchParams({ folio: initialFolio }).toString() : null)
+  const [open, setOpen] = useState(Boolean(initialFolio))
+  const [folio, setFolio] = useState(initialFolio ?? '')
+  const summary = useRef(null)
   const { data, error } = useRead(query === null ? null : `bitacora?${query}`)
+  useEffect(() => {
+    if (initialFolio) summary.current?.focus()
+  }, [initialFolio])
   const names = { juridico: 'Asistente jurídico', contradicciones: 'Detector de contradicciones',
     consultas: 'Triaje de consultas', facturas: 'Lector de facturas', conversion: 'Contable multimoneda',
     reportes: 'Analista de reportes', privacidad: 'Asistente de privacidad', comunicados: 'Generador de comunicados' }
@@ -195,11 +203,12 @@ function Audit() {
     const entries = [...new FormData(event.currentTarget)].filter(([, value]) => value)
     setQuery(new URLSearchParams(entries).toString())
   }
-  return <details className="work-card" onToggle={event => {
+  return <details className="work-card" open={open} onToggle={event => {
+    setOpen(event.currentTarget.open)
     if (event.currentTarget.open) setQuery(previous => previous ?? '')
   }}>
-    <summary className="work-heading cursor-pointer">Bitácora de agentes</summary>
-    <form onSubmit={filter} className="my-3 flex flex-wrap items-end gap-3">
+    <summary className="work-heading cursor-pointer" ref={summary}>Bitácora de agentes</summary>
+    <form onSubmit={filter} onReset={() => { setFolio(''); setQuery('') }} className="my-3 flex flex-wrap items-end gap-3">
       <label>Desde<input className={control} type="date" name="desde" /></label>
       <label>Hasta<input className={control} type="date" name="hasta" /></label>
       <label>Estado<select className={control} name="estado"><option value="">Todos</option>
@@ -208,14 +217,15 @@ function Audit() {
       <label>Agente<select className={control} name="agente"><option value="">Todos</option>
         {Object.entries(names).map(([key, label]) => <option key={key} value={key === 'juridico' ? 'asistente_juridico' : key}>{label}</option>)}
       </select></label>
-      <label>Folio<input className={control} name="folio" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19} /></label>
+      <label>Folio<input className={control} name="folio" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19}
+        value={folio} onChange={event => setFolio(event.target.value)} /></label>
       <button className={action}>Filtrar</button>
-      <button type="reset" className="work-secondary" onClick={() => setQuery('')}>Limpiar</button>
+      <button type="reset" className="work-secondary">Limpiar</button>
     </form>
     {error && <p role="alert">{error}</p>}
     {query !== null && !data && !error && <p role="status">Cargando ejecuciones…</p>}
     {data?.length === 0 && <p role="status">No hay ejecuciones que coincidan con los filtros.</p>}
-    {data?.map(row => <details className="border-t border-line py-2" key={row.folio}>
+    {data?.map(row => <details className="border-t border-line py-2" key={row.folio} open={initialFolio === row.folio || undefined}>
       <summary className="cursor-pointer font-semibold">#{row.folio} · {names[row.agente === 'asistente_juridico' ? 'juridico' : row.agente] ?? row.agente} · {row.estado}</summary>
       <p className="text-sm text-silver">{ticketTime.format(new Date(row.fecha))} · Cuenta #{row.actor} · {row.rol}</p>
       <p>{row.resumen}</p>

@@ -109,7 +109,8 @@ function LegalForm({ code, date, base, draft, initialMode }) {
     {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
     </section>
     {roles.some(role => role === 'Administrador' || role === 'Colaborador') && <ContractUpload code={code} />}
-    {result && (detector ? <DetectorResult result={result} base={base} /> : <ContractAnswer result={result} base={base}
+    {result && (detector ? <DetectorResult result={result} base={base} canAudit={roles.includes('Administrador')} />
+      : <ContractAnswer result={result} base={base} canAudit={roles.includes('Administrador')}
       followUp={roles.includes('Cliente') && state.question ? { code, question: state.question } : null} />)}
     {detector && <ContradictionDrafts code={code} base={base} currentFolio={result?.folio} />}
     {result?.referencias_normativas?.length > 0 && <section className="work-card work-stack" aria-labelledby="normative-sources">
@@ -129,7 +130,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
   </div>
 }
 
-function ContractAnswer({ result, base, followUp }) {
+function ContractAnswer({ result, base, followUp, canAudit }) {
   const assertions = result.afirmaciones ?? []
   const trace = result.trazabilidad
   const sources = trace?.fragmentos ?? [...new Map(assertions.map(({ cita }) => [cita.id, cita])).values()]
@@ -169,7 +170,8 @@ function ContractAnswer({ result, base, followUp }) {
         <dl className="grid gap-2 text-sm">
           <div className="flex justify-between gap-2"><dt className="text-silver">Rol</dt><dd>{trace.rol}</dd></div>
           <div className="flex justify-between gap-2"><dt className="text-silver">Fecha consultada</dt><dd>{result.fecha}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-silver">Folio de bitácora</dt><dd>{result.folio}</dd></div>
+          <div className="flex justify-between gap-2"><dt className="text-silver">Folio de bitácora</dt>
+            <dd><AuditFolio folio={result.folio} canAudit={canAudit} /></dd></div>
         </dl>
         <p className="work-inset p-3 text-sm">{traceMethods[trace.metodo]}</p>
       </>}
@@ -225,7 +227,14 @@ function ContradictionDrafts({ code, base, currentFolio }) {
   </section>
 }
 
-function DetectorResult({ result, base }) {
+function AuditFolio({ folio, canAudit }) {
+  return canAudit && folio
+    ? <Link className="text-focus underline" to={`/panel/agentes?${new URLSearchParams({ folio })}`}>{folio}
+      <span className="sr-only">, abrir en la bitácora de agentes</span></Link>
+    : folio
+}
+
+function DetectorResult({ result, base, canAudit }) {
   const { cita, pasaje_adenda: draft } = result
   const criterion = { pago: 'Plazo de pago', entrega: 'Plazo de entrega' }[result.criterio]
   return <article className="work-card work-answer work-stack detector-result" aria-labelledby="detector-finding">
@@ -254,7 +263,7 @@ function DetectorResult({ result, base }) {
     {result.sugerencia && <div className="work-source">
       <Quote title="Redacción sugerida" text={result.sugerencia} />
     </div>}
-    <p className="text-sm text-silver">Fecha de referencia {result.fecha} · Folio {result.folio}</p>
+    <p className="text-sm text-silver">Fecha de referencia {result.fecha} · Folio <AuditFolio folio={result.folio} canAudit={canAudit} /></p>
   </article>
 }
 
