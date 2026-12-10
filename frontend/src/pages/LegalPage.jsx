@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { apiRequest } from '../authApi.js'
 import ContractUpload from './ContractUpload.jsx'
 
@@ -18,18 +18,21 @@ const detectorExamples = {
 export default function LegalPage() {
   const { code, fragment } = useParams()
   const [query] = useSearchParams()
+  const { roles } = useOutletContext()
   const { state: navigation } = useLocation()
   const date = query.get('fecha') ?? costaRicaDate.format(new Date())
   const draft = query.get('borrador')
   const initialMode = query.get('modo')
   const base = `/panel/expedientes/${encodeURIComponent(code)}/juridico`
+  const detector = roles.some(role => ['Administrador', 'Colaborador'].includes(role)) &&
+    (draft || initialMode === 'contradicciones')
   const origin = navigation?.citationOrigin
   const trace = origin?.base === base && origin.fragment === fragment && origin.date === date ? origin : null
   return <section className="work-stack">
     <header className="work-hero">
       <div className="grid gap-2">
         <p className="work-kicker">{code}</p>
-        <h1 className="work-title">{fragment ? 'Modo Rayos X' : 'Consola jurídica'}</h1>
+        <h1 className="work-title">{fragment ? 'Modo Rayos X' : detector ? 'Detector de contradicciones' : 'Consola jurídica'}</h1>
       </div>
       {fragment && <Link className="work-secondary" to={`${base}?${new URLSearchParams({ fecha: date,
         ...(draft && { borrador: draft }) })}`}>← {draft ? 'Volver al borrador' : 'Volver a la consulta'}</Link>}
@@ -43,11 +46,14 @@ export default function LegalPage() {
 
 function LegalForm({ code, date, base, draft, initialMode }) {
   const { roles } = useOutletContext()
+  const navigate = useNavigate()
   const staff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
-  const [mode, setMode] = useState(staff && (draft || initialMode === 'contradicciones') ? 'contradicciones' : 'consulta')
+  const mode = staff && (draft || initialMode === 'contradicciones') ? 'contradicciones' : 'consulta'
   const [state, setState] = useState({})
   const detector = mode === 'contradicciones'
   const [proposal, setProposal] = useState(detectorExamples.Preaviso)
+  const [applied, setApplied] = useState(false)
+  const proposalInput = useRef(null)
 
   useEffect(() => {
     if (!draft || !detector) return
@@ -63,6 +69,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
   async function submit(event) {
     event.preventDefault()
     const body = Object.fromEntries(new FormData(event.currentTarget))
+    setApplied(false)
     setState({ pending: true })
     try {
       const result = await apiRequest(`juridico/${encodeURIComponent(code)}/${mode}`, {
@@ -80,40 +87,46 @@ function LegalForm({ code, date, base, draft, initialMode }) {
       ← {staff ? 'Volver al centro' : 'Volver al expediente'}
     </Link>
     <section className="work-card">
-    <h2 className="work-heading mb-3">{detector ? 'Detector de contradicciones' : 'Consulta contractual'}</h2>
+    <h2 className="work-heading mb-3">{detector ? 'Borrador y fecha de cotejo' : 'Consulta contractual'}</h2>
     {staff && <label className="grid gap-1">Herramienta
       <select className={control} value={mode} disabled={state.pending} onChange={event => {
-        setMode(event.target.value)
-        setState({})
+        navigate(`${base}?${new URLSearchParams({ fecha: date, modo: event.target.value })}`)
       }}>
         <option value="consulta">Asistente jurídico</option>
         <option value="contradicciones">Detector de contradicciones</option>
       </select>
     </label>}
-    <form className="work-form" onSubmit={submit}>
+    <form className={detector ? 'detector-editor' : 'work-form'} onSubmit={submit}>
       {detector && <div className="detector-examples">
         <p>Usá un ejemplo de redacción</p>
         <div>{Object.entries(detectorExamples).map(([label, example]) =>
           <button key={label} type="button" className="work-secondary" disabled={state.pending}
-            onClick={() => { setProposal(example); setState({}) }}>{label}</button>)}</div>
+            onClick={() => { setProposal(example); setState({}); setApplied(false) }}>{label}</button>)}</div>
       </div>}
       <label className="grid gap-1" key={mode}>{detector ? 'Borrador de adenda' : 'Pregunta'}
-        <textarea className={control} rows={3} name={detector ? 'adenda' : 'pregunta'}
+        <textarea ref={detector ? proposalInput : undefined} className={control} rows={detector ? 6 : 3} name={detector ? 'adenda' : 'pregunta'}
           maxLength={detector ? 4000 : 500} required
-          {...(detector ? { value: proposal, onChange: event => setProposal(event.target.value) }
+          {...(detector ? { value: proposal, onChange: event => { setProposal(event.target.value); setApplied(false) } }
             : { defaultValue: '¿Cuántos días de preaviso exige el contrato vigente?' })} />
       </label>
-      <label className="grid gap-1">Fecha de referencia
+      <div className={detector ? 'detector-editor-controls' : 'contents'}><label className="grid gap-1">Fecha de referencia
         <input className={control} type="date" name="fecha" defaultValue={date} required />
       </label>
       <button className={mainButton} disabled={state.pending}>{detector ? 'Comparar pasajes' : 'Consultar contrato'}</button>
+      {applied && <p role="status" className="text-sm text-silver">Sugerencia cargada en el borrador. Comparala antes de continuar.</p>}
+      </div>
     </form>
     {state.error && <p className="mt-3 text-focus" role="alert">{state.error}</p>}
     </section>
     {state.pending && <ConsoleLoading />}
     {!result && !state.pending && !state.error && !detector && <ConsoleIntro />}
-    {roles.some(role => role === 'Administrador' || role === 'Colaborador') && <ContractUpload code={code} />}
-    {result && (detector ? <DetectorResult result={result} base={base} canAudit={roles.includes('Administrador')} />
+    {staff && !detector && <ContractUpload code={code} />}
+    {result && (detector ? <DetectorResult result={result} base={base} canAudit={roles.includes('Administrador')}
+      onUseSuggestion={() => {
+        setProposal(result.sugerencia)
+        setApplied(true)
+        proposalInput.current?.focus()
+      }} />
       : <ContractAnswer result={result} base={base} canAudit={roles.includes('Administrador')}
       followUp={roles.includes('Cliente') && state.question ? { code, question: state.question } : null} />)}
     {detector && <ContradictionDrafts code={code} base={base} currentFolio={result?.folio} />}
@@ -276,7 +289,7 @@ function AuditFolio({ folio, canAudit }) {
     : folio
 }
 
-function DetectorResult({ result, base, canAudit }) {
+function DetectorResult({ result, base, canAudit, onUseSuggestion }) {
   const { cita, pasaje_adenda: draft } = result
   const criterion = { pago: 'Plazo de pago', entrega: 'Plazo de entrega' }[result.criterio]
   return <article className="work-card work-answer work-stack detector-result" data-semaforo={result.semaforo} aria-labelledby="detector-finding">
@@ -290,11 +303,13 @@ function DetectorResult({ result, base, canAudit }) {
         <p className="detector-review">Pendiente de revisión humana</p>}
     </header>
 
-    {draft && cita && <div className="detector-passages">
+    {(cita || result.sugerencia) && <div className="detector-analysis">
+    {draft && cita && <section className="work-stack" aria-label="Cotejo contractual">
       <ComparisonPassage title="Adenda propuesta" label="Plazo propuesto" text={draft} />
       <ComparisonPassage title="Cláusula vigente" label="Plazo contractual" text={cita.texto} />
-    </div>}
+    </section>}
 
+    {(cita || result.sugerencia) && <aside className="work-stack" aria-label="Fuente y propuesta de corrección">
     {cita && <div className="work-inset detector-source">
       <div>
         <p className="font-semibold">{cita.documento}</p>
@@ -304,6 +319,9 @@ function DetectorResult({ result, base, canAudit }) {
     </div>}
     {result.sugerencia && <div className="work-source">
       <Quote title="Redacción sugerida" text={result.sugerencia} />
+      <button type="button" className="work-primary mt-3" onClick={onUseSuggestion}>Usar sugerencia en el borrador</button>
+    </div>}
+    </aside>}
     </div>}
     <p className="text-sm text-silver">Fecha de referencia {result.fecha} · Folio <AuditFolio folio={result.folio} canAudit={canAudit} /></p>
   </article>
