@@ -84,6 +84,13 @@ export function validateAuditQuery(query) {
   return { from, to, state, agent, folio }
 }
 
+export function validateGeneralAuditQuery(query) {
+  const { from, to, folio } = validateAuditQuery({ desde: query.desde, hasta: query.hasta, folio: query.folio })
+  const action = query.accion ?? null
+  if (action !== null && !['inicio_sesion', 'acceso_fallido', 'cierre_sesion', 'apertura_cita'].includes(action)) fail(400, 'Elegí una acción de la lista.')
+  return { from, to, folio, action }
+}
+
 export function validateConversionBody(body) {
   if (!['compra', 'venta'].includes(body?.operacion)) fail(400, 'Elegí compra o venta.')
   amount(body?.monto)

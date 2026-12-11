@@ -91,6 +91,8 @@ Los límites actuales se mantienen por proceso. Express usa la IP de su conexió
 
 Aplicá `024_auditoria_general.sql` antes de iniciar el backend actualizado. Registra accesos, intentos fallidos, revocaciones al salir y aperturas de citas autorizadas. La tabla privada guarda actor (si se conoce), acción, identificador del recurso, IP directa de Express y fecha. El esquema bloquea las modificaciones y eliminaciones de eventos mediante SQL ordinario.
 
+En **Agentes → Auditoría general**, Administrador y Auditor pueden consultar hasta 100 eventos recientes y filtrar por acción, folio y fechas de Costa Rica. La vista usa `GET /api/agentes/auditoria-general`, con filtros opcionales `accion`, `folio`, `desde` y `hasta`.
+
 ### Bloqueos de acceso (RF-38)
 
 Aplicá [011_bloqueo_acceso.sql](backend/db/011_bloqueo_acceso.sql) en la base de pruebas después de la migración 010 y antes de reiniciar Express. Cinco contraseñas incorrectas dentro de una ventana móvil de 15 minutos bloquean nuevos inicios de sesión durante 15 minutos. La API mantiene la respuesta genérica de login (`401`). Un Administrador puede abrir **Panel → Bloqueos de acceso** y restablecer el acceso antes del vencimiento.

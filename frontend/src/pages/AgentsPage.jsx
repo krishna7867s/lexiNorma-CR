@@ -165,7 +165,7 @@ export default function AgentsPage() {
       {agent && <AgentForm key={location.key} agent={agent.id} roles={roles}
         followUp={agent.id === 'consultas' && roles.includes('Cliente') ? location.state?.followUp : null} />}
       {agents && !agentId && roles.some(role => ['Administrador', 'Auditor'].includes(role)) &&
-        <Audit key={auditFolio ?? ''} initialFolio={auditFolio} />}
+        <><Audit key={auditFolio ?? ''} initialFolio={auditFolio} /><GeneralAudit /></>}
     </section>
   )
 }
@@ -247,6 +247,49 @@ function Audit({ initialFolio }) {
       <p className="text-sm text-silver">{ticketTime.format(new Date(row.fecha))} · Cuenta #{row.actor} · {row.rol}</p>
       <p>{row.resumen}</p>
     </details>)}
+  </details>
+}
+
+const auditActions = {
+  inicio_sesion: 'Inicio de sesión', acceso_fallido: 'Acceso fallido',
+  cierre_sesion: 'Cierre de sesión', apertura_cita: 'Apertura de cita',
+}
+
+function GeneralAudit() {
+  const [query, setQuery] = useState(null)
+  const { data, error } = useRead(query === null ? null : `auditoria-general?${query}`)
+  return <details className="work-card" onToggle={event => {
+    if (event.currentTarget.open) setQuery(current => current ?? '')
+  }}>
+    <summary className="work-heading cursor-pointer">Auditoría general</summary>
+    <form className="my-3 flex flex-wrap items-end gap-3" onReset={() => setQuery('')} onSubmit={event => {
+      event.preventDefault()
+      const values = [...new FormData(event.currentTarget)].filter(([, value]) => value)
+      setQuery(new URLSearchParams(values).toString())
+    }}>
+      <label>Desde<input className={control} name="desde" type="date" /></label>
+      <label>Hasta<input className={control} name="hasta" type="date" /></label>
+      <label>Acción<select className={control} name="accion"><option value="">Todas</option>
+        {Object.entries(auditActions).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select></label>
+      <label>Folio<input className={control} name="folio" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19} /></label>
+      <button className={action}>Filtrar</button>
+      <button type="reset" className="work-secondary">Limpiar</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {query !== null && !data && !error && <p role="status">Cargando eventos&hellip;</p>}
+    {data?.length === 0 && <p role="status">No hay eventos que coincidan con los filtros.</p>}
+    {data?.length > 0 && <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm [&_td]:p-2 [&_th]:p-2">
+        <caption className="sr-only">Hasta 100 eventos de auditoría</caption>
+        <thead><tr>{['Folio', 'Acción', 'Cuenta', 'Recurso', 'IP', 'Fecha'].map(label =>
+          <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{data.map(row => <tr key={row.folio} className="border-t border-line">
+          <td>{row.folio}</td><td>{auditActions[row.accion]}</td><td>{row.actor ?? 'Sin identificar'}</td>
+          <td>{row.recurso}</td><td>{row.ip ?? 'Sin dato'}</td><td>{ticketTime.format(new Date(row.fecha))}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
   </details>
 }
 

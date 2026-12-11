@@ -3,6 +3,7 @@ import { createAgentsController } from '../controllers/agentsController.js'
 import { requireRoles } from '../middlewares/authMiddleware.js'
 import {
   validateAuditQuery,
+  validateGeneralAuditQuery,
   validateBody,
   validateConversionBody,
   validateIdBody,
@@ -56,6 +57,7 @@ export function createAgentsRouter({ pool, providers, requireSession, sameOrigin
   router.get('/comunicados', requireRoles(staff), controller.listAnnouncements)
   router.post('/comunicados', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), controller.createAnnouncement)
   router.post('/comunicados/guardar', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.saveAnnouncement)
+  router.get('/auditoria-general', requireRoles(review), validateQuery(validateGeneralAuditQuery), controller.generalAudit)
   router.get('/bitacora', requireRoles(review), validateQuery(validateAuditQuery), controller.auditLog)
 
   return router

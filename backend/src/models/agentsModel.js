@@ -14,6 +14,20 @@ export function createAgentsModel(pool) {
       return rows
     },
 
+    async listGeneralAudit({ from, to, folio, action }) {
+      const { rows } = await pool.query(
+        `SELECT id_evento::text AS folio, actor::text, accion, recurso, host(ip) AS ip, creado_en AS fecha
+         FROM lexinorma_private.auditoria_general
+         WHERE ($1::date IS NULL OR creado_en >= ($1::date::timestamp AT TIME ZONE 'America/Costa_Rica'))
+           AND ($2::date IS NULL OR creado_en < (($2::date + 1)::timestamp AT TIME ZONE 'America/Costa_Rica'))
+           AND ($3::bigint IS NULL OR id_evento = $3)
+           AND ($4::text IS NULL OR accion = $4)
+         ORDER BY id_evento DESC LIMIT 100`,
+        [from, to, folio, action],
+      )
+      return rows
+    },
+
     async listAuditLog({ from, to, state, agent, folio }) {
       const { rows } = await pool.query(
         `SELECT id_bitacora::text AS folio, nombre_agente AS agente, id_usuario::text AS actor,

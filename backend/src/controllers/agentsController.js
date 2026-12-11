@@ -99,6 +99,10 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
         (db, actor) => operations.saveAnnouncement(db, actor, req.body ?? {})))
     },
 
+    async generalAudit(req, res) {
+      res.json(await agentsModel.listGeneralAudit(req.validatedQuery))
+    },
+
     async auditLog(req, res) {
       res.json(await agentsModel.listAuditLog(req.validatedQuery))
     },

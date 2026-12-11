@@ -172,6 +172,15 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   }
   assert.equal(auditEvents.find(event => event.accion === 'acceso_fallido').actor, null)
   assert.equal(auditEvents.filter(event => event.accion === 'apertura_cita').length, 1)
+  const auditPath = 'agentes/auditoria-general'
+  assert.equal((await call(auditPath, { cookie: maria })).status, 403)
+  assert.equal((await call(auditPath, { cookie: colab })).status, 403)
+  assert.equal((await call(auditPath + '?accion=invalida', { cookie: admin })).status, 400)
+  const auditResult = await call(auditPath + '?accion=apertura_cita', { cookie: auditor })
+  assert.equal(auditResult.status, 200)
+  assert.equal(auditResult.json().length, 1)
+  assert.equal(auditResult.json()[0].recurso, 'fragmento:' + r1.json().cita.id)
+  assert.deepEqual((await call(auditPath + '?folio=' + auditResult.json()[0].folio, { cookie: admin })).json(), auditResult.json())
   await assert.rejects(db.query('DELETE FROM lexinorma_private.auditoria_general'), /solo admite inserciones/)
 
   const r2 = await call('juridico/DEMO-001/contradicciones', {
