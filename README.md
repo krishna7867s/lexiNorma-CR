@@ -394,7 +394,9 @@ RF-26 fija las 08:00 para el flujo independiente de sincronización BCCR. Reimpo
 
 Aplicá `023_facturas_correo.sql` y configurá `N8N_INVOICE_EMAIL_TOKEN` (al menos 32 caracteres) y `N8N_INVOICE_EMAIL_CASE` (código del expediente receptor con Colaborador responsable activo). El receptor de Express requiere proveedores en modo real.
 
-`POST /api/automatizaciones/facturas-correo` acepta el XML binario de hasta 2 MiB con `Content-Type: application/xml`, `Authorization: Bearer <token>` e `Idempotency-Key` igual al SHA-256 hexadecimal del adjunto. Responde `201` con `{id, creada: true}` al registrar una factura o `200` con el mismo ID para un adjunto repetido. El disparador IMAP y el aviso al equipo quedan pendientes.
+`POST /api/automatizaciones/facturas-correo` acepta el XML binario de hasta 2 MiB con `Content-Type: application/xml`, `Authorization: Bearer <token>` e `Idempotency-Key` igual al SHA-256 hexadecimal del adjunto. Responde `201` con `{id, creada: true}` al registrar una factura o `200` con el mismo ID para un adjunto repetido. Importá [el flujo de recepción por correo](n8n/recepcion-facturas-correo.json) y configurá un buzón IMAP dedicado, Header Auth con el token del backend y credenciales SMTP. Sustituí las direcciones `example.invalid` antes de publicar. Habilitá solo `crypto` mediante `NODE_FUNCTION_ALLOW_BUILTIN=crypto` en el proceso o runner JavaScript de n8n. Ajustá la URL de Express si n8n usa otro host.
+
+Probá con un XML ficticio enviado dos veces. Solo un registro nuevo dispara el aviso con el folio. Los archivos sin extensión XML, vacíos o mayores a 2 MiB se omiten. Si falla SMTP después del registro, revisá y reenviá el aviso por separado. El reenvío del adjunto conserva la factura existente y no dispara otro correo.
 
 ### Importar n8n y ensayar reintentos
 

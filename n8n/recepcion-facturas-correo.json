@@ -1,0 +1,154 @@
+{
+  "id": "fc701982459942c4",
+  "name": "LexiNorma CR - Recepcion de facturas por correo",
+  "nodes": [
+    {
+      "id": "7a4f52ce-f7c6-4d54-a60d-3b76b9be205b",
+      "name": "Leer buzon de facturas",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "nothing",
+        "downloadAttachments": true,
+        "format": "resolved"
+      }
+    },
+    {
+      "id": "c67bd50b-8bc0-4ef0-9cd1-21d2ecfd1ef2",
+      "name": "Separar XML y calcular huella",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { createHash } = require('crypto');\nconst output = [];\nfor (const [index, item] of $input.all().entries()) {\n  for (const [key, attachment] of Object.entries(item.binary ?? {})) {\n    if (!/\\.xml$/i.test(attachment.fileName ?? '')) continue;\n    const buffer = await this.helpers.getBinaryDataBuffer(index, key);\n    if (!buffer.length || buffer.length > 2 * 1024 * 1024) continue;\n    output.push({\n      json: { sha256: createHash('sha256').update(buffer).digest('hex') },\n      binary: { xml: { ...attachment, mimeType: 'application/xml' } },\n      pairedItem: { item: index },\n    });\n  }\n}\nreturn output;"
+      }
+    },
+    {
+      "id": "39eb033e-d859-4bbc-8269-60a4340af2a6",
+      "name": "Registrar en Express",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/api/automatizaciones/facturas-correo",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.sha256 }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "xml",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "1f8c5275-9047-4e23-acb3-7e7bde9baf31",
+      "name": "Seleccionar facturas nuevas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().flatMap((item, index) =>\n  item.json.creada === true && /^[0-9]+$/.test(item.json.id)\n    ? [{ json: { folio: item.json.id }, pairedItem: { item: index } }]\n    : []);"
+      }
+    },
+    {
+      "id": "9c82b8e7-b48a-4f8a-94af-98b5ddb37eb4",
+      "name": "Avisar al equipo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "facturas@example.invalid",
+        "toEmail": "equipo@example.invalid",
+        "subject": "Nueva factura para revisar en LexiNorma CR",
+        "emailFormat": "text",
+        "text": "=Se registro la factura con folio {{ $json.folio }}. Abri LexiNorma CR para revisar el expediente receptor.",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Leer buzon de facturas": {
+      "main": [
+        [
+          {
+            "node": "Separar XML y calcular huella",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar XML y calcular huella": {
+      "main": [
+        [
+          {
+            "node": "Registrar en Express",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar en Express": {
+      "main": [
+        [
+          {
+            "node": "Seleccionar facturas nuevas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seleccionar facturas nuevas": {
+      "main": [
+        [
+          {
+            "node": "Avisar al equipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Costa_Rica",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}
