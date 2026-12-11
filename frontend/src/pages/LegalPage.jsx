@@ -33,7 +33,7 @@ export default function LegalPage() {
         ...(draft && { borrador: draft }) })}`}>← {draft ? 'Volver al borrador' : 'Volver a la consulta'}</Link>}
     </header>
     {fragment
-      ? <Citation key={JSON.stringify([code, fragment, date])} code={code} fragment={fragment} date={date} base={base} trace={trace} />
+      ? <Citation key={JSON.stringify([code, fragment, date, draft])} code={code} fragment={fragment} date={date} base={base} trace={trace} draft={detector ? draft : null} />
       : <LegalForm key={JSON.stringify([code, date, draft, initialMode])} code={code} date={date} base={base}
         draft={draft} initialMode={initialMode} />}
   </section>
@@ -335,7 +335,7 @@ function Quote({ title, text }) {
   </section>
 }
 
-function Citation({ code, fragment, date, base, trace }) {
+function Citation({ code, fragment, date, base, trace, draft }) {
   const { roles } = useOutletContext()
   const canAudit = roles.includes('Administrador')
   const [state, setState] = useState({})
@@ -347,6 +347,21 @@ function Citation({ code, fragment, date, base, trace }) {
       .catch(error => { if (!controller.signal.aborted) setState({ error: error.message }) })
     return () => controller.abort()
   }, [code, fragment, date])
+  const [comparison, setComparison] = useState(null)
+  useEffect(() => {
+    if (!draft) return
+    const controller = new AbortController()
+    apiRequest(`juridico/${encodeURIComponent(code)}/contradicciones/${encodeURIComponent(draft)}`,
+      { signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return
+        const matches = result.cita?.id === fragment && result.fecha === date
+        setComparison(matches && result.pasaje_adenda ? { result } : { unavailable: true })
+      })
+      .catch(() => { if (!controller.signal.aborted) setComparison({ unavailable: true }) })
+    return () => controller.abort()
+  }, [code, date, draft, fragment])
+
   const { citation, error } = state
   return <div className="legal-xray">
     {error && <p className="work-card" role="alert">{error}</p>}
@@ -355,7 +370,12 @@ function Citation({ code, fragment, date, base, trace }) {
       <article className="work-card legal-xray-passage" aria-labelledby="xray-passage-title">
         <p className="work-kicker">Pasaje citado</p>
         <h2 id="xray-passage-title" className="legal-xray-heading">Cláusula {citation.clausula}</h2>
-        <blockquote className="legal-xray-quote">{citation.texto}</blockquote>
+        {comparison?.result ? <div className="detector-passages">
+          <ComparisonPassage title="Adenda propuesta" label="Pasaje comparado" text={comparison.result.pasaje_adenda} />
+          <ComparisonPassage title="Cláusula de referencia" label="Pasaje citado" text={citation.texto} />
+        </div> : <blockquote className="legal-xray-quote">{citation.texto}</blockquote>}
+        {draft && !comparison && <p role="status" className="text-silver">Cargando el cotejo guardado…</p>}
+        {comparison?.unavailable && <p role="status" className="text-silver">El cotejo guardado no está disponible para esta cita.</p>}
         <p className="text-silver">Verificá que el pasaje corresponda a la versión y a la fecha antes de usarlo en un documento.</p>
       </article>
       <aside className="legal-xray-side" aria-label="Fuente y trazabilidad">
@@ -372,6 +392,12 @@ function Citation({ code, fragment, date, base, trace }) {
           </dl>
           {citation.categoria === 'contrato' && <CurrentValidity code={code} fragment={fragment} date={date} base={base} />}
         </section>
+        {comparison?.result && <section className="work-card legal-xray-trace" aria-labelledby="xray-comparison-title">
+          <h2 id="xray-comparison-title" className="work-heading">Hallazgo registrado</h2>
+          <p>{findings[comparison.result.semaforo]}</p>
+          <p>{comparison.result.mensaje}</p>
+          <p className="text-sm text-silver">Folio <AuditFolio folio={comparison.result.folio} canAudit={canAudit} /></p>
+        </section>}
         {(trace?.folio || trace?.rol) && <section className="work-card legal-xray-trace" aria-labelledby="xray-trace-title">
           <h2 id="xray-trace-title" className="work-heading">Trazabilidad</h2>
           <dl className="legal-xray-trace-grid">

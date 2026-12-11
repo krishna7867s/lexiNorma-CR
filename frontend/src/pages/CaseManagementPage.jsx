@@ -75,6 +75,9 @@ function ManagedCases({ admin }) {
           <Link className="work-secondary" to={`/panel/expedientes/${encodeURIComponent(item.code)}/juridico`}>
             Consulta jurídica<span className="sr-only"> de {item.code}</span>
           </Link>
+          <Link className="work-secondary" to={`/panel/expedientes/${encodeURIComponent(item.code)}/juridico?modo=contradicciones`}>
+            Comparar adenda<span className="sr-only"> de {item.code}</span>
+          </Link>
           <button type="button" className="work-secondary" disabled={state.pending}
             onClick={() => { setSelected(item.id); setState({}) }}>{item.status.toLowerCase() === 'cerrado' ? 'Ver' : 'Editar'}
             <span className="sr-only"> {item.code}</span>
