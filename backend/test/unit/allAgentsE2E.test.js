@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general']) {
     await loadSql(name)
   }
 
@@ -124,7 +124,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   delete process.env.N8N_INVOICE_EMAIL_TOKEN
 
   const clientAddresses = new Map()
-  const call = (path, { method = 'GET', body, cookie, contentType, token, idempotencyKey } = {}) => {
+  const call = (path, { method = 'GET', body, cookie, contentType, token, idempotencyKey, address } = {}) => {
     if (cookie && !clientAddresses.has(cookie)) {
       clientAddresses.set(cookie, `127.0.0.${clientAddresses.size + 2}`)
     }
@@ -133,12 +133,12 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       path: `/api/${path}`,
       headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}), ...(contentType ? { 'content-type': contentType } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
       body,
-      address: clientAddresses.get(cookie),
+      address: address ?? clientAddresses.get(cookie),
     })
   }
 
-  async function login(email) {
-    const res = await call('auth/login', { method: 'POST', body: { email, password: 'PruebaSegura2026!' } })
+  async function login(email, address) {
+    const res = await call('auth/login', { method: 'POST', address, body: { email, password: 'PruebaSegura2026!' } })
     assert.equal(res.status, 204)
     return res.headers['set-cookie'].split(';')[0]
   }
@@ -158,6 +158,21 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(r1.status, 200)
   assert.equal(r1.json().dias, 30)
   assert.equal((await call(`juridico/DEMO-001/citas/${r1.json().cita.id}?fecha=2026-07-01`, { cookie: diego })).status, 404)
+
+  assert.equal((await call('auth/login', { method: 'POST', address: '127.0.0.42', body: {
+    email: 'missing@example.invalid', password: 'wrong',
+  } })).status, 401)
+  assert.equal((await call(`juridico/DEMO-001/citas/${r1.json().cita.id}?fecha=2026-07-01`, { cookie: maria })).status, 200)
+  const logoutCookie = await login('cliente@lexinorma.example', '127.0.0.42')
+  assert.equal((await call('auth/logout', { method: 'POST', cookie: logoutCookie })).status, 204)
+  const { rows: auditEvents } = await db.query(
+    'SELECT accion, actor, recurso, ip::text AS ip FROM lexinorma_private.auditoria_general ORDER BY id_evento')
+  for (const action of ['inicio_sesion', 'acceso_fallido', 'cierre_sesion', 'apertura_cita']) {
+    assert.ok(auditEvents.some(event => event.accion === action && event.ip), action)
+  }
+  assert.equal(auditEvents.find(event => event.accion === 'acceso_fallido').actor, null)
+  assert.equal(auditEvents.filter(event => event.accion === 'apertura_cita').length, 1)
+  await assert.rejects(db.query('DELETE FROM lexinorma_private.auditoria_general'), /solo admite inserciones/)
 
   const r2 = await call('juridico/DEMO-001/contradicciones', {
     method: 'POST', cookie: colab,

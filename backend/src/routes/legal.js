@@ -7,9 +7,9 @@ import { fail, staff } from '../services/agentAccess.js'
 import { assignContradictionTask, closeContradictionTask, listContradictionTasks } from '../services/contradictionTasks.js'
 import { changeContractValidity, listContractHistory } from '../services/contractValidity.js'
 
-export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
+export function createLegalRouter(pool, requireSession, sameOrigin, aiClient, audit) {
   const router = Router()
-  const controller = createLegalController(pool, aiClient)
+  const controller = createLegalController(pool, aiClient, audit)
   const readers = [...staff, 'Cliente']
   const parse = json({ limit: '8kb' })
 

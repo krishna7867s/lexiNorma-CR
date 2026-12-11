@@ -78,11 +78,12 @@ export function createAccounts(pool) {
       })
     },
     async revokeSession(userId, hash) {
-      await pool.query(
+      const { rowCount } = await pool.query(
         `UPDATE public.tokens_cuenta SET usado_en = CURRENT_TIMESTAMP
          WHERE id_usuario = $1 AND hash_token = $2 AND tipo = 'sesion' AND usado_en IS NULL`,
         [userId, hash],
       )
+      return rowCount > 0
     },
     async registerClient({ name, email, passwordHash, privacyVersion, termsVersion }) {
       return transaction(pool, async db => {

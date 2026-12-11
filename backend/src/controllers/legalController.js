@@ -2,7 +2,7 @@ import { fail } from '../services/agentAccess.js'
 import { compareCitationValidity, legalOperation, openCitation } from '../services/legalEvidence.js'
 import { findContradictionDraft, listContradictionDrafts } from '../services/contradictionDrafts.js'
 
-export function createLegalController(pool, aiClient) {
+export function createLegalController(pool, aiClient, audit = async () => {}) {
   return {
     async query(req, res) {
       res.json(await legalOperation(pool, res.locals.actor, req.params.code, req.body ?? {}, false, aiClient))
@@ -38,6 +38,8 @@ export function createLegalController(pool, aiClient) {
     async citation(req, res) {
       const citation = await openCitation(pool, res.locals.actor, req.params.code, req.query.fecha, req.params.fragment)
       if (!citation) fail(404, 'La cita no está disponible para esa fecha.')
+      await audit({ actor: res.locals.actor.userId, action: 'apertura_cita',
+        resource: 'fragmento:' + citation.id, ip: req.ip })
       res.json(citation)
     },
 

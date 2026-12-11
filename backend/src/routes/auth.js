@@ -7,6 +7,7 @@ import { createIntegrationsRouter } from './integrations.js'
 import { createAutomationRouter } from './automation.js'
 import { createGovernanceRouter } from './governance.js'
 import { createUserManagementRouter } from './userManagement.js'
+import { createAuditRecorder } from '../services/audit.js'
 import { createAuthController } from '../controllers/authController.js'
 import { createRequireSession, createSameOrigin, digestToken, requireRoles } from '../middlewares/authMiddleware.js'
 import { createRateLimiter } from '../middlewares/rateLimit.js'
@@ -45,7 +46,8 @@ export function createApiRouter({
     max: 3,
     keyGenerator: req => digestToken(req.validatedBody.email),
   })
-  const controller = createAuthController({ accounts, mailer, secret, ttl, secure, origin })
+  const audit = createAuditRecorder(pool)
+  const controller = createAuthController({ accounts, mailer, secret, ttl, secure, origin, audit })
 
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store')
@@ -75,7 +77,7 @@ export function createApiRouter({
   router.use('/', createGovernanceRouter({ accounts, mailer, requireSession, sameOrigin, secure }))
   router.use('/expedientes', createCasesRouter(cases, requireSession))
   router.use('/gestion/expedientes', createCaseManagementRouter(cases, requireSession, sameOrigin))
-  if (pool) router.use('/juridico', createLegalRouter(pool, requireSession, sameOrigin, aiClient))
+  if (pool) router.use('/juridico', createLegalRouter(pool, requireSession, sameOrigin, aiClient, audit))
   if (pool) router.use('/agentes', createAgentsRouter({ pool, providers, requireSession, sameOrigin, aiClient }))
   if (providers) router.use('/integraciones', createIntegrationsRouter({ providers, requireSession, sameOrigin }))
   if (pool && providers) router.use('/automatizaciones', createAutomationRouter(pool, providers))

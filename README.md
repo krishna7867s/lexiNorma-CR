@@ -29,7 +29,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `023_facturas_correo.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `024_auditoria_general.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
 
@@ -86,6 +86,10 @@ El anteproyecto define RF-01 a RF-28 y RNF-01 a RNF-08. El levantamiento amplía
 | Verificación del producto | Comparar las pantallas restantes contra Stitch y ejecutar las verificaciones de accesibilidad, desempeño, respaldo, restauración y despliegue que piden los RNF. |
 
 Los límites actuales se mantienen por proceso. Express usa la IP de su conexión directa. Detrás de un proxy, hay que configurar controles por IP también en el proxy o verificar expresamente qué intermediarios son de confianza antes de usar la IP reenviada. Para una instancia existente, revisá si `backend/.env` tiene valores anteriores de `SESSION_TTL_SECONDS` o `LOGIN_RATE_LIMIT_MAX`. Los valores documentados son `1800` segundos y `10` solicitudes por minuto para cada endpoint de autenticación protegido por el limitador.
+
+### Auditoría general (RF-30)
+
+Aplicá `024_auditoria_general.sql` antes de iniciar el backend actualizado. Registra accesos, intentos fallidos, revocaciones al salir y aperturas de citas autorizadas. La tabla privada guarda actor (si se conoce), acción, identificador del recurso, IP directa de Express y fecha. El esquema bloquea las modificaciones y eliminaciones de eventos mediante SQL ordinario.
 
 ### Bloqueos de acceso (RF-38)
 

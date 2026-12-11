@@ -12,7 +12,7 @@ import { GOVERNANCE_VERSION } from '../services/governanceDocs.js'
 const invalidCredentials = 'Correo o contraseña incorrectos.'
 const dummyHash = bcrypt.hashSync(randomUUID(), 12)
 
-export function createAuthController({ accounts, mailer, secret, ttl, secure, origin }) {
+export function createAuthController({ accounts, mailer, secret, ttl, secure, origin, audit = async () => {} }) {
   const cookieOptions = { httpOnly: true, sameSite: 'strict', secure, path: '/api' }
 
   function clearLegacyCookie(res) {
@@ -33,14 +33,17 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
   return {
     async login(req, res) {
       const { email, password } = req.body ?? {}
+      const logFailure = actor => audit({ actor, action: 'acceso_fallido', resource: 'sesion', ip: req.ip })
       if (typeof email !== 'string' || email.length > 254 ||
           typeof password !== 'string' || !password.length || Buffer.byteLength(password) > 72) {
+        await logFailure()
         return res.status(401).json({ error: { message: invalidCredentials } })
       }
 
       const account = await accounts.findByEmail(email.trim().toLowerCase())
       const correct = await bcrypt.compare(password, account?.password_hash ?? dummyHash)
       if (!account || !await accounts.recordLoginAttempt(account.id_usuario, account.password_hash, correct)) {
+        await logFailure(account?.id_usuario)
         return res.status(401).json({ error: { message: invalidCredentials } })
       }
 
@@ -60,6 +63,7 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
 
       const expiresAt = Math.floor(Date.now() / 1000) + ttl
       const token = issueToken(userId, role, expiresAt)
+      await audit({ actor: userId, action: 'inicio_sesion', resource: 'sesion', ip: req.ip })
       await accounts.createSession(userId, digestToken(token), new Date(expiresAt * 1000))
       writeCookie(res, token, expiresAt)
       res.status(204).end()
@@ -92,7 +96,10 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
 
     async logout(req, res) {
       const session = readSessionFromRequest(req, secret)
-      if (session) await accounts.revokeSession(session.userId, session.hash)
+      if (session) {
+        const revoked = await accounts.revokeSession(session.userId, session.hash)
+        if (revoked) await audit({ actor: session.userId, action: 'cierre_sesion', resource: 'sesion', ip: req.ip })
+      }
       res.clearCookie(cookieName, cookieOptions)
       clearLegacyCookie(res)
       res.status(204).end()
