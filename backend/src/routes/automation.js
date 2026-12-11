@@ -26,5 +26,7 @@ export function createAutomationRouter(pool, providers, env = process.env) {
   router.post('/tipo-cambio', authenticate('N8N_EXCHANGE_TOKEN', false), json({ limit: '16kb' }), controller.syncExchange)
   router.post('/bajas', authenticate('N8N_REMOVAL_TOKEN', true), json({ limit: '16kb' }), controller.processRemoval)
 
+  router.post('/recordatorios-contractuales', authenticate('N8N_CONTRACT_REMINDER_TOKEN'), controller.contractReminders)
+
   return router
 }

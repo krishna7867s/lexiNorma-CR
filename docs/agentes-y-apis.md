@@ -34,5 +34,5 @@ Todos los agentes validan el rol en el servidor, registran su ejecución en `pub
 Todos usan credenciales de servicio `Bearer` independientes y de larga duración (no JWT de usuario) contra `/api/automatizaciones/*`:
 
 1. **`n8n/recepcion-facturas.json`:** Disparador `Webhook POST /lexinorma-5-facturas` → llama `POST /api/automatizaciones/facturas` con `N8N_INVOICE_TOKEN` → registra factura idempotente y marca aviso simulado.
-2. **`n8n/sincronizacion-tipo-cambio.json`:** Disparador `Schedule 07:15 America/Costa_Rica` (y manual) → llama `POST /api/automatizaciones/tipo-cambio` con `N8N_EXCHANGE_TOKEN` → actualiza `tipos_cambio_bccr`.
+2. **`n8n/sincronizacion-tipo-cambio.json`:** Disparador `Schedule 08:00 America/Costa_Rica` (y manual) → llama `POST /api/automatizaciones/tipo-cambio` con `N8N_EXCHANGE_TOKEN` → actualiza `tipos_cambio_bccr`.
 3. **`n8n/procesamiento-bajas.json`:** Disparador `Webhook POST /lexinorma-5-bajas` → llama `POST /api/automatizaciones/bajas` con `N8N_REMOVAL_TOKEN` → resuelve solicitudes confirmadas, revoca sesiones e inactiva la cuenta. Además, la ruta `POST /api/cuenta/baja` puede notificar opcionalmente `N8N_REMOVAL_WEBHOOK_URL`.

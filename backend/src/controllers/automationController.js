@@ -38,6 +38,21 @@ export function createAutomationController(pool, providers, env = process.env) {
   }
 
   return {
+    async contractReminders(_req, res) {
+      const result = await executeLogged('Recordatorios de revisión contractual', async db => {
+        const { rowCount } = await db.query(`
+          UPDATE lexinorma_private.tareas_contradicciones t
+          SET recordatorio_en = now()
+          FROM lexinorma_private.borradores_contradicciones d
+          JOIN public.expedientes e ON e.id_expediente = d.id_expediente
+          WHERE d.id_bitacora = t.id_bitacora AND t.cerrado_en IS NULL
+            AND t.recordatorio_en IS NULL AND lower(e.estado) <> 'cerrado'
+            AND t.vence_el <= (now() AT TIME ZONE 'America/Costa_Rica')::date + 1`)
+        return { recordatorios_registrados: rowCount }
+      })
+      res.json(result)
+    },
+
     async receiveInvoice(req, res) {
       const body = req.body ?? {}
       const outcome = await executeLogged('Recepción de factura ficticia', async db => {

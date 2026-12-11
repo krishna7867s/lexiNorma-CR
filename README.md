@@ -29,7 +29,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `021_tareas_contradicciones.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `022_recordatorios_contradicciones.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
 
@@ -382,14 +382,22 @@ Arrancá Express y Vite como arriba. Abrí el [Centro de agentes](http://127.0.0
 
 El Colaborador usa solo expedientes asignados en los agentes. El Administrador tiene alcance institucional en esos flujos. El Auditor ve agregados institucionales y lecturas, con acceso de lectura a la bitácora. En modo demo la tasa para el 1 de junio se carga con `demo5.js`. Las facturas en USD conservan la tasa de venta, su fecha, la fuente y el equivalente aplicado.
 
+### Recordatorios internos de revisión
+
+Aplicá [022_recordatorios_contradicciones.sql](backend/db/022_recordatorios_contradicciones.sql) después de 021. Configurá `N8N_CONTRACT_REMINDER_TOKEN` con un secreto propio de al menos 32 caracteres y reiniciá Express. Importá [Recordatorios contractuales](n8n/recordatorios-contractuales.json) y configurá ese token en el nodo HTTP con Header Auth, `Authorization: Bearer <token>`.
+
+Al publicarlo, el flujo corre a las 08:00 de Costa Rica. También podés ejecutarlo manualmente. `POST /api/automatizaciones/recordatorios-contractuales` registra un aviso interno para cada tarea abierta vencida o que vence a más tardar mañana. Devuelve el conteo `recordatorios_registrados`. Repetir la ejecución sin nuevas tareas elegibles devuelve cero. El responsable y el administrador ven el aviso en el detector. El flujo funciona sin correo y sin DeepSeek.
+
+RF-26 fija las 08:00 para el flujo independiente de sincronización BCCR. Reimportá o actualizá el horario si habías publicado la versión de las 07:15.
+
 ### Importar n8n y ensayar reintentos
 
-Importá los tres JSON con **Import from File**. Cada nodo **Consultar Express** usa una credencial genérica **Header Auth** con nombre `Authorization` y valor `Bearer <token del flujo>`. Si n8n está en otro host o contenedor, ajustá la URL con el host de Express alcanzable por n8n. Para los dos nodos **Recibir evento**, elegí una credencial **Header Auth** de entrada independiente, por ejemplo `X-LexiNorma-Demo` con otro secreto. Usá la URL de prueba que muestra n8n al seleccionar **Listen for test event**. Los JSON se importan inactivos. Los webhooks de facturas y bajas devuelven el estado HTTP y el cuerpo JSON de Express. Si Express no responde, devuelven `502` con un mensaje general.
+Importá los JSON con **Import from File**. Cada nodo **Consultar Express** usa una credencial genérica **Header Auth** con nombre `Authorization` y valor `Bearer <token del flujo>`. Si n8n está en otro host o contenedor, ajustá la URL con el host de Express alcanzable por n8n. Para los dos nodos **Recibir evento**, elegí una credencial **Header Auth** de entrada independiente, por ejemplo `X-LexiNorma-Demo` con otro secreto. Usá la URL de prueba que muestra n8n al seleccionar **Listen for test event**. Los JSON se importan inactivos. Los webhooks de facturas y bajas devuelven el estado HTTP y el cuerpo JSON de Express. Si Express no responde, devuelven `502` con un mensaje general.
 
 | Flujo | Demo |
 | --- | --- |
 | [Recepción de facturas](n8n/recepcion-facturas.json) | Enviá al webhook el [JSON de factura](frontend/src/assets/factura-demo.json) con `numero` igual a `N8N-DEMO-001`. El primer envío registra el borrador y el aviso simulado. Repetí el mismo cuerpo y verificá el mismo ID con `creado: false` y `aviso_registrado: false`. Si el monto cambia con el mismo número, Express devuelve `409`. |
-| [Sincronización de tipo de cambio](n8n/sincronizacion-tipo-cambio.json) | Ejecutá manualmente dos veces. Ambas ejecuciones devuelven la misma fecha y la segunda devuelve `creada: false`. El horario exportado es 07:15 de Costa Rica al publicar el flujo. |
+| [Sincronización de tipo de cambio](n8n/sincronizacion-tipo-cambio.json) | Ejecutá manualmente dos veces. Ambas ejecuciones devuelven la misma fecha y la segunda devuelve `creada: false`. El horario exportado es 08:00 de Costa Rica al publicar el flujo. |
 | [Procesamiento de bajas](n8n/procesamiento-bajas.json) | Enviá `{"id":"<folio confirmado>"}` usando el ID que imprimió `demoBajas.js`. El flujo revoca el acceso de la cuenta ficticia, resuelve la solicitud y registra el aviso simulado. El reintento conserva el folio y devuelve `resuelta_ahora: false` y `aviso_registrado: false`. El folio pendiente devuelve `409` desde Express. Para una primera resolución nueva, generá otra serie ficticia. |
 
 Quedan pendientes la solicitud y confirmación de identidad por el usuario (RF-24/HU-24), las reglas de retención y el canal de correo real. La baja de demo solo admite folios marcados como ficticios y conserva el registro para auditoría. Los comunicados aprobados y los avisos de n8n quedan en el entorno de demo.

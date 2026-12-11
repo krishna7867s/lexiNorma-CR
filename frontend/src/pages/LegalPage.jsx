@@ -304,7 +304,7 @@ function ContradictionTasks({ code, base, currentFolio }) {
           {task.puede_abrir ? <Link className="text-focus underline" to={draftLink(base, task)}>Hallazgo #{task.folio}</Link>
             : <p>Hallazgo #{task.folio}</p>}
           <p>{task.responsable} &middot; Vence {task.vence}</p>
-          <p className="text-sm text-silver">{task.cerrada ? 'Cerrada' : 'Pendiente'}</p>
+          <p className="text-sm text-silver">{task.cerrada ? 'Cerrada' : task.recordatorio ? 'Pendiente · Aviso de vencimiento' : 'Pendiente'}</p>
         </div>
         {!task.cerrada && task.puede_cerrar &&
           <button type="button" className={mainButton} disabled={busy} onClick={() => update(task.folio, true, {})}>Cerrar tarea</button>}

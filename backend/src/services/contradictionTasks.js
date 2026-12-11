@@ -6,6 +6,7 @@ const list = `
     t.cerrado_en IS NOT NULL AS cerrada, u.nombre_completo AS responsable,
     ($2 = 'Administrador' OR t.asignado_a = $3) AND lower(e.estado) <> 'cerrado' AS puede_cerrar,
     ($2 = 'Administrador' OR t.asignado_a = $3 OR t.creado_por = $3 OR b.id_usuario = $3) AS puede_abrir,
+    t.recordatorio_en IS NOT NULL AND ($2 = 'Administrador' OR t.asignado_a = $3) AS recordatorio,
     d.fecha_referencia::text AS fecha
   FROM lexinorma_private.tareas_contradicciones t
   JOIN lexinorma_private.borradores_contradicciones d USING (id_bitacora)

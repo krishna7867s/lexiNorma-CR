@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones']) {
     await loadSql(name)
   }
 
@@ -99,6 +99,9 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     connect: async () => ({ query: (...args) => db.query(...args), release() {} }),
   }
   const origin = 'http://127.0.0.1:5173'
+  const reminderToken = randomBytes(32).toString('hex')
+  const originalReminderToken = process.env.N8N_CONTRACT_REMINDER_TOKEN
+  process.env.N8N_CONTRACT_REMINDER_TOKEN = reminderToken
   const app = createApp(createApiRouter({
     pool,
     accounts: createAccounts(pool),
@@ -111,15 +114,18 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     origin,
   }))
 
+  if (originalReminderToken === undefined) delete process.env.N8N_CONTRACT_REMINDER_TOKEN
+  else process.env.N8N_CONTRACT_REMINDER_TOKEN = originalReminderToken
+
   const clientAddresses = new Map()
-  const call = (path, { method = 'GET', body, cookie, contentType } = {}) => {
+  const call = (path, { method = 'GET', body, cookie, contentType, token } = {}) => {
     if (cookie && !clientAddresses.has(cookie)) {
       clientAddresses.set(cookie, `127.0.0.${clientAddresses.size + 2}`)
     }
     return invokeApp(app, {
       method,
       path: `/api/${path}`,
-      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}), ...(contentType ? { 'content-type': contentType } : {}) },
+      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}), ...(contentType ? { 'content-type': contentType } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body,
       address: clientAddresses.get(cookie),
     })
@@ -174,6 +180,13 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(tasks.json()[0].folio, r2.json().folio)
   assert.equal(tasks.json()[0].cerrada, false)
   assert.equal(tasks.json()[0].vence, '2099-03-01')
+  const remind = token => call('automatizaciones/recordatorios-contractuales', { method: 'POST', token })
+  assert.equal((await remind('invalid')).status, 401)
+  assert.equal((await remind(reminderToken)).json().recordatorios_registrados, 0)
+  await db.query("UPDATE lexinorma_private.tareas_contradicciones SET vence_el = CURRENT_DATE - 1")
+  assert.equal((await remind(reminderToken)).json().recordatorios_registrados, 1)
+  assert.equal((await remind(reminderToken)).json().recordatorios_registrados, 0)
+  assert.equal((await call(tasksPath, { cookie: colab })).json()[0].recordatorio, true)
   assert.equal((await call(taskPath + '/cerrar', { method: 'POST', cookie: colab, body: {} })).status, 204)
   assert.equal((await call(tasksPath, { cookie: colab })).json()[0].cerrada, true)
 

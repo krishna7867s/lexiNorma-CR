@@ -8,14 +8,14 @@
         0
       ],
       "id": "2231cf76-898e-47a7-aaf2-7e9fc24dbf52",
-      "name": "Cada día a las 07:15",
+      "name": "Cada día a las 08:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "parameters": {
         "rule": {
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "15 7 * * *"
+              "expression": "0 8 * * *"
             }
           ]
         }
@@ -56,7 +56,7 @@
     }
   ],
   "connections": {
-    "Cada día a las 07:15": {
+    "Ejecutar manualmente": {
       "main": [
         [
           {
@@ -67,7 +67,7 @@
         ]
       ]
     },
-    "Ejecutar manualmente": {
+    "Cada día a las 08:00": {
       "main": [
         [
           {
