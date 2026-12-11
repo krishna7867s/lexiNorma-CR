@@ -91,7 +91,7 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
 
     async createAnnouncement(req, res) {
       res.json(await executeLogged('comunicados', res.locals.actor, 'Creación de borrador',
-        (db, actor) => operations.announcement(db, actor, req.body ?? {})))
+        (db, actor) => operations.announcement(db, actor, req.body ?? {}, aiClient)))
     },
 
     async saveAnnouncement(req, res) {

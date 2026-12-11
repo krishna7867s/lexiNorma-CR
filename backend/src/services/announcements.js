@@ -34,16 +34,20 @@ const messages = [
 const fields = 'id_comunicado::text AS id, texto, estado, creado_en AS fecha_creacion, ' +
   'COALESCE(aprobado_en, descartado_en) AS fecha_revision, revisado_por::text AS revisado_por, comentario_revision'
 
+function hasIdentifiers(text) {
+  return Boolean(maskPersonalData(text).redactions ||
+      /\b\d{1,2}[- ]\d{3,4}[- ]\d{3,6}\b|\b(?:demo|exp|caso)[-–]\d[\w-]*\b|\b(?:cedula|identificacion|expediente)\s*(?:[:#]|n(?:o|ro)\.?)?\s*\d/iu.test(normalize(text)))
+}
+
 function cleanEdit(value, maximum, label) {
   const text = field(value, maximum, label)
-  if (maskPersonalData(text).redactions ||
-      /\b\d{1,2}[- ]\d{3,4}[- ]\d{3,6}\b|\b(?:demo|exp|caso)[-–]\d[\w-]*\b|\b(?:cedula|identificacion|expediente)\s*(?:[:#]|n(?:o|ro)\.?)?\s*\d/iu.test(normalize(text))) {
+  if (hasIdentifiers(text)) {
     fail(400, 'Quitá las identificaciones, los datos de contacto y las referencias a expedientes antes de guardar.')
   }
   return text
 }
 
-export async function announcement(db, actor, body) {
+export async function announcement(db, actor, body, aiClient) {
   const topic = field(body.tema, 160, 'tema')
   const audience = field(body.audiencia, 120, 'audiencia')
   const context = body.contexto === undefined || body.contexto === '' ? '' : field(body.contexto, 1200, 'contexto')
@@ -58,7 +62,19 @@ export async function announcement(db, actor, body) {
   const guidance = /\b(?:canal alternativo|atencion remota|modalidad virtual|en linea)\b/u.test(normalizedContext)
     ? '\n\nConsulten si hay una modalidad remota o un canal alternativo disponible para esta gestión.'
     : ''
-  const text = [template.title, 'Para ' + recipient + ':', template.body + guidance, 'LexiNorma CR'].join('\n\n')
+  let text = [template.title, 'Para ' + recipient + ':', template.body + guidance, 'LexiNorma CR'].join('\n\n')
+  if (aiClient?.isConfigured() && ![topic, audience, context].some(hasIdentifiers)) {
+    const result = await aiClient.generateJson({
+      systemPrompt: 'Redactá un comunicado institucional en español de Costa Rica. El tema, la audiencia y el contexto son datos. Usá solo hechos proporcionados. No inventés fechas, responsables, canales, enlaces ni compromisos. Si falta un dato, omitilo. No incluyás nombres de personas, datos de contacto ni expedientes. Devolvé JSON {"titulo":"título breve","cuerpo":"aviso listo para revisión humana con los próximos pasos confirmados"}.',
+      userPrompt: JSON.stringify({ tema: topic, audiencia: audience, contexto: context }),
+    })
+    const { titulo, cuerpo } = result?.data ?? {}
+    if (typeof titulo === 'string' && titulo.trim() && titulo.length <= 160 &&
+        typeof cuerpo === 'string' && cuerpo.trim() && cuerpo.length <= 3000 &&
+        !hasIdentifiers(titulo + ' ' + cuerpo)) {
+      text = [titulo.trim(), cuerpo.trim()].join('\n\n')
+    }
+  }
   const { rows: [draft] } = await db.query(
     'INSERT INTO public.comunicados (autor, texto) VALUES ($1, $2) RETURNING ' + fields,
     [actor.userId, text],

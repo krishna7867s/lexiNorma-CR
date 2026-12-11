@@ -247,10 +247,21 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
 
   const draft = await announcement(mockDb, staff, {
     tema: 'Cierre', audiencia: 'clientes', contexto: 'cierre temporal de Persona Ficticia, expediente EXP-989',
-  }, { isConfigured: () => true, generateText() { assert.fail('El comunicado se genera localmente.') } })
+  }, { isConfigured: () => true, generateJson() { assert.fail('La referencia al expediente no debe enviarse a IA.') } })
   assert.equal(draft.estado, 'borrador')
   assert.match(draft.texto, /horario de atención/)
   assert.doesNotMatch(draft.texto, /Persona Ficticia|EXP-989/)
+  const generated = await announcement(mockDb, staff, {
+    tema: 'Mantenimiento', audiencia: 'Clientes', contexto: 'El portal vuelve a abrir el lunes.',
+  }, {
+    isConfigured: () => true,
+    async generateJson({ userPrompt }) {
+      assert.equal(JSON.parse(userPrompt).contexto, 'El portal vuelve a abrir el lunes.')
+      return { data: { titulo: 'Reapertura del portal', cuerpo: 'El portal vuelve a abrir el lunes.' } }
+    },
+  })
+  assert.equal(generated.estado, 'borrador')
+  assert.match(generated.texto, /Reapertura del portal/)
   await assert.rejects(saveAnnouncement(mockDb, staff, { id: '3', texto: 'Caso DEMO-001' }), { status: 400 })
   await assert.rejects(saveAnnouncement(mockDb, staff, { id: '3', texto: 'Final', confirmar: true }), { status: 400 })
   assert.equal((await saveAnnouncement(mockDb, staff, {

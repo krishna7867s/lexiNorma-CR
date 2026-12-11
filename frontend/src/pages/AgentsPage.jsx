@@ -31,7 +31,7 @@ const agentGuide = {
   conversion: ['Contable multimoneda', 'Datos y cálculos verificables', 'Colaborador, Auditor y Administrador'],
   reportes: ['Analista de reportes', 'Indicadores con resumen de IA', 'Auditor y Administrador'],
   privacidad: ['Asistente de privacidad', 'Evaluación por criterios', 'Colaborador, Auditor y Administrador'],
-  comunicados: ['Generador de comunicados', 'Borrador con revisión humana', 'Colaborador y Administrador'],
+  comunicados: ['Generador de comunicados', 'Borrador con IA y revisión humana', 'Colaborador y Administrador'],
 }
 
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
@@ -81,7 +81,7 @@ const forms = {
   comunicados: [
     ['tema', 'Tema', '', 'text', 160],
     ['audiencia', 'Audiencia', '', 'text', 120],
-    ['contexto', 'Contexto institucional', '', 'textarea', 1200],
+    ['contexto', 'Contexto institucional sin datos personales', '', 'textarea', 1200],
   ],
 }
 const labels = {
