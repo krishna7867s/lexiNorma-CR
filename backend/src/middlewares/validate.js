@@ -87,7 +87,9 @@ export function validateAuditQuery(query) {
 export function validateGeneralAuditQuery(query) {
   const { from, to, folio } = validateAuditQuery({ desde: query.desde, hasta: query.hasta, folio: query.folio })
   const action = query.accion ?? null
-  if (action !== null && !['inicio_sesion', 'acceso_fallido', 'cierre_sesion', 'apertura_cita'].includes(action)) fail(400, 'Elegí una acción de la lista.')
+  if (action !== null && !['inicio_sesion', 'acceso_fallido', 'cierre_sesion', 'apertura_cita',
+    'cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario',
+    'aprobacion_factura', 'aprobacion_comunicado', 'baja_cuenta'].includes(action)) fail(400, 'Elegí una acción de la lista.')
   return { from, to, folio, action }
 }
 

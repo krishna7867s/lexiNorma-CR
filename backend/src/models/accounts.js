@@ -1,3 +1,4 @@
+import { createAuditRecorder } from '../services/audit.js'
 import { fail, transaction } from '../services/agentAccess.js'
 import { createAccessLock } from './accessLock.js'
 import { createUserManagement } from './userManagement.js'
@@ -52,7 +53,7 @@ export function createAccounts(pool) {
       )
       return rows[0] ? { name: rows[0].nombre_completo, roles: await assignedRoles(userId) } : null
     },
-    async rotateSessionRole({ userId, oldHash, newHash, expiration, previousRole, role }) {
+    async rotateSessionRole({ userId, oldHash, newHash, expiration, previousRole, role, ip }) {
       return transaction(pool, async db => {
         const { rowCount } = await db.query(
           `UPDATE public.tokens_cuenta t SET usado_en = CURRENT_TIMESTAMP
@@ -74,6 +75,7 @@ export function createAccounts(pool) {
             (id_usuario, id_actor, accion, rol_anterior, rol_nuevo)
            VALUES ($1, $1, 'cambio_rol_activo', $2, $3)`, [userId, previousRole, role],
         )
+        await createAuditRecorder(db)({ actor: userId, action: 'cambio_rol_activo', resource: 'cuenta:' + userId, ip })
         return true
       })
     },
@@ -184,7 +186,7 @@ export function createAccounts(pool) {
       )
       return { ...user, consents, deletionRequests: deletions }
     },
-    async deactivateAccount({ userId, reason, retentionDetail }) {
+    async deactivateAccount({ userId, reason, retentionDetail, ip }) {
       return transaction(pool, async db => {
         const { rows: [user] } = await db.query(
           'SELECT id_usuario, estado FROM public.usuarios WHERE id_usuario = $1 FOR UPDATE',
@@ -217,6 +219,7 @@ export function createAccounts(pool) {
            WHERE id_usuario = $1 AND usado_en IS NULL`,
           [userId],
         )
+        await createAuditRecorder(db)({ actor: userId, action: 'baja_cuenta', resource: 'solicitud:' + request.id, ip })
         return request
       })
     },

@@ -43,6 +43,7 @@ export function createGovernanceController({ accounts, mailer, secure, env = pro
       const record = await accounts.deactivateAccount({
         userId,
         reason,
+        ip: req.ip,
         retentionDetail: defaultRetentionDetail,
       })
 

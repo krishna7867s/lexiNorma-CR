@@ -85,7 +85,7 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
       const token = issueToken(userId, requested, expiresAt)
       const rotated = await accounts.rotateSessionRole({
         userId, oldHash: hash, newHash: digestToken(token), expiration: new Date(expiresAt * 1000),
-        previousRole, role: requested,
+        previousRole, role: requested, ip: req.ip,
       })
       if (!rotated) {
         return res.status(409).json({ error: { message: 'La sesión cambió. Recargá el panel e intentá nuevamente.' } })

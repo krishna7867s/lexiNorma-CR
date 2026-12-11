@@ -253,6 +253,10 @@ function Audit({ initialFolio }) {
 const auditActions = {
   inicio_sesion: 'Inicio de sesión', acceso_fallido: 'Acceso fallido',
   cierre_sesion: 'Cierre de sesión', apertura_cita: 'Apertura de cita',
+  cambio_rol_activo: 'Cambio de rol activo', asignacion_rol: 'Asignación de rol',
+  retiro_rol: 'Retiro de rol', desactivacion_usuario: 'Desactivación de cuenta',
+  aprobacion_factura: 'Aprobación de factura', aprobacion_comunicado: 'Aprobación de comunicado',
+  baja_cuenta: 'Baja de cuenta',
 }
 
 function GeneralAudit() {

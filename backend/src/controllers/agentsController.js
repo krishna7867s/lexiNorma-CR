@@ -1,3 +1,4 @@
+import { createAuditRecorder } from '../services/audit.js'
 import { agentLog, agents, transaction } from '../services/agentAccess.js'
 import * as operations from '../services/agentOperations.js'
 
@@ -43,7 +44,11 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
 
     async confirmInvoice(req, res) {
       res.json(await executeLogged('facturas', res.locals.actor, 'Confirmación de factura',
-        (db, actor) => operations.confirmInvoice(db, actor, req.body ?? {}, providers)))
+        async (db, actor) => {
+          const invoice = await operations.confirmInvoice(db, actor, req.body ?? {}, providers)
+          await createAuditRecorder(db)({ actor: actor.userId, action: 'aprobacion_factura', resource: 'factura:' + invoice.id, ip: req.ip })
+          return invoice
+        }))
     },
 
     async voidInvoice(req, res) {
@@ -96,7 +101,13 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
 
     async saveAnnouncement(req, res) {
       res.json(await executeLogged('comunicados', res.locals.actor, 'Revisión de borrador',
-        (db, actor) => operations.saveAnnouncement(db, actor, req.body ?? {})))
+        async (db, actor) => {
+          const draft = await operations.saveAnnouncement(db, actor, req.body ?? {})
+          if (draft.estado === 'aprobado') {
+            await createAuditRecorder(db)({ actor: actor.userId, action: 'aprobacion_comunicado', resource: 'comunicado:' + draft.id, ip: req.ip })
+          }
+          return draft
+        }))
     },
 
     async generalAudit(req, res) {

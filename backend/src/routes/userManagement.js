@@ -25,7 +25,7 @@ export function createUserManagementRouter(accounts, requireSession, requireAdmi
     if (!Object.hasOwn(actions, operation)) fail(404, 'Operación no disponible.')
     const role = req.body?.rol
     if (operation !== 'desactivar' && !roles.includes(role)) fail(400, 'Elegí un rol válido.')
-    res.json(await accounts.manageUser({ userId: id(userId), actorId: res.locals.actor.userId, action: actions[operation], role }))
+    res.json(await accounts.manageUser({ userId: id(userId), actorId: res.locals.actor.userId, action: actions[operation], role, ip: req.ip }))
   })
 
   return router

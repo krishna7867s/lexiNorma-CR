@@ -1,3 +1,4 @@
+import { createAuditRecorder } from '../services/audit.js'
 import { fail, transaction } from '../services/agentAccess.js'
 
 const rolesFor = `ARRAY(SELECT r.nombre FROM public.usuario_roles ur JOIN public.roles r USING (id_rol)
@@ -18,7 +19,7 @@ export function createUserManagement(pool) {
       return { usuarios: users, siguiente: rows.length > 50 ? users.at(-1).id : null }
     },
 
-    async manageUser({ userId, actorId, action, role }) {
+    async manageUser({ userId, actorId, action, role, ip }) {
       if (userId === actorId && (action === 'desactivacion_usuario' || (action === 'retiro_rol' && role === 'Administrador'))) {
         fail(409, 'No podés desactivar tu cuenta ni quitarte el rol Administrador desde esta pantalla.')
       }
@@ -76,6 +77,7 @@ export function createUserManagement(pool) {
           `INSERT INTO lexinorma_private.bitacora_seguridad (id_usuario, id_actor, accion, antes, despues)
            VALUES ($1, $2, $3, $4, $5)`, [userId, actorId, action, before, after],
         )
+        await createAuditRecorder(db)({ actor: actorId, action, resource: 'cuenta:' + userId, ip })
         return after
       })
     },

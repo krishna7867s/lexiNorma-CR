@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones']) {
     await loadSql(name)
   }
 
@@ -566,6 +566,21 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     `SELECT id_actor::text, accion, antes, despues FROM lexinorma_private.bitacora_seguridad
      WHERE id_usuario = $1 AND antes IS NOT NULL ORDER BY id_evento`, [target.id],
   )
+  const { rows: decisionEvents } = await db.query(
+    "SELECT accion, recurso FROM lexinorma_private.auditoria_general WHERE recurso <> 'sesion' ORDER BY id_evento")
+  for (const action of ['cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario', 'aprobacion_factura', 'aprobacion_comunicado']) {
+    assert.ok(decisionEvents.some(row => row.accion === action), action)
+  }
+  assert.deepEqual(decisionEvents.filter(row => row.recurso === 'cuenta:' + target.id).map(row => row.accion),
+    ['asignacion_rol', 'retiro_rol', 'desactivacion_usuario'])
+  const { rows: [clientAccount] } = await db.query("SELECT id_usuario FROM public.usuarios WHERE correo = 'cliente@lexinorma.example'")
+  const removal = await createAccounts(pool).deactivateAccount({
+    userId: clientAccount.id_usuario, reason: 'Prueba', retentionDetail: 'Prueba', ip: '127.0.0.42',
+  })
+  assert.equal((await db.query(
+    "SELECT recurso FROM lexinorma_private.auditoria_general WHERE accion = 'baja_cuenta' AND actor = $1",
+    [clientAccount.id_usuario],
+  )).rows[0].recurso, 'solicitud:' + removal.id)
   const original = { estado: 'activo', roles: ['Cliente'] }
   const withAuditor = { estado: 'activo', roles: ['Auditor', 'Cliente'] }
   assert.deepEqual(userAudit.rows, [
