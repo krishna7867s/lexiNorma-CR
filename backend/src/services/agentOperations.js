@@ -51,7 +51,7 @@ export function identification(value, type) {
   return value
 }
 
-export async function readInvoice(db, actor, body, providers, { retry = false, aiClient = createAiClient() } = {}) {
+export async function readInvoice(db, actor, body, providers, { retry = false, source = retry ? 'n8n_demo' : 'lector', aiClient = createAiClient() } = {}) {
   const record = await scopedCase(db, actor, body.expediente, { edit: true })
   const issuerId = identification(body.identificacion)
   const name = field(body.emisor, 160, 'emisor')
@@ -92,7 +92,7 @@ export async function readInvoice(db, actor, body, providers, { retry = false, a
          $10, $11, $12, $13, $14, $15)
        ON CONFLICT (id_entidad, numero_factura) DO NOTHING`,
       [number, issuer.id_entidad, record.id_expediente, issued, body.moneda, body.subtotal,
-        body.impuestos, body.total, exchange?.venta ?? null, retry ? 'n8n_demo' : 'lector',
+        body.impuestos, body.total, exchange?.venta ?? null, source,
         validation.estado === 'encontrado' && (body.moneda === 'CRC' || exchange) ? 'borrador' : 'pendiente_revision',
         validation.estado, exchange?.fecha ?? null, exchange?.fuente ?? null, validation.fuente],
     )

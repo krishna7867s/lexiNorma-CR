@@ -29,7 +29,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `022_recordatorios_contradicciones.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `023_facturas_correo.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
 
@@ -389,6 +389,12 @@ Aplicá [022_recordatorios_contradicciones.sql](backend/db/022_recordatorios_con
 Al publicarlo, el flujo corre a las 08:00 de Costa Rica. También podés ejecutarlo manualmente. `POST /api/automatizaciones/recordatorios-contractuales` registra un aviso interno para cada tarea abierta vencida o que vence a más tardar mañana. Devuelve el conteo `recordatorios_registrados`. Repetir la ejecución sin nuevas tareas elegibles devuelve cero. El responsable y el administrador ven el aviso en el detector. El flujo funciona sin correo y sin DeepSeek.
 
 RF-26 fija las 08:00 para el flujo independiente de sincronización BCCR. Reimportá o actualizá el horario si habías publicado la versión de las 07:15.
+
+### Recepción XML por correo (RF-25, HU-25)
+
+Aplicá `023_facturas_correo.sql` y configurá `N8N_INVOICE_EMAIL_TOKEN` (al menos 32 caracteres) y `N8N_INVOICE_EMAIL_CASE` (código del expediente receptor con Colaborador responsable activo). El receptor de Express requiere proveedores en modo real.
+
+`POST /api/automatizaciones/facturas-correo` acepta el XML binario de hasta 2 MiB con `Content-Type: application/xml`, `Authorization: Bearer <token>` e `Idempotency-Key` igual al SHA-256 hexadecimal del adjunto. Responde `201` con `{id, creada: true}` al registrar una factura o `200` con el mismo ID para un adjunto repetido. El disparador IMAP y el aviso al equipo quedan pendientes.
 
 ### Importar n8n y ensayar reintentos
 

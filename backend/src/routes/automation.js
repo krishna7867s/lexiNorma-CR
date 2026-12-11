@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { Router, json } from 'express'
+import { Router, json, raw } from 'express'
+import { invoiceXmlTypes } from '../services/invoiceXml.js'
 import { createAutomationController } from '../controllers/automationController.js'
 
 const digest = value => createHash('sha256').update(value).digest()
@@ -21,6 +22,11 @@ export function createAutomationRouter(pool, providers, env = process.env) {
       next()
     }
   }
+
+  router.post('/facturas-correo', authenticate('N8N_INVOICE_EMAIL_TOKEN'), (req, res, next) => {
+    if (!req.is(invoiceXmlTypes)) return res.status(415).json({ error: { message: 'Adjuntá una factura XML.' } })
+    next()
+  }, raw({ type: invoiceXmlTypes, limit: '2mb', inflate: false }), controller.receiveInvoiceEmail)
 
   router.post('/facturas', authenticate('N8N_INVOICE_TOKEN', true), json({ limit: '16kb' }), controller.receiveInvoice)
   router.post('/tipo-cambio', authenticate('N8N_EXCHANGE_TOKEN', false), json({ limit: '16kb' }), controller.syncExchange)

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { extractInvoiceXml } from '../services/invoiceXml.js'
 import { agentLog, fail, id, transaction } from '../services/agentAccess.js'
 import { readInvoice } from '../services/agentOperations.js'
 import { assignedCollaborator } from '../services/caseAccess.js'
@@ -51,6 +53,43 @@ export function createAutomationController(pool, providers, env = process.env) {
         return { recordatorios_registrados: rowCount }
       })
       res.json(result)
+    },
+
+    async receiveInvoiceEmail(req, res) {
+      if (providers.simulated) fail(503, 'Configurá proveedores reales para recibir facturas por correo.')
+      const code = env.N8N_INVOICE_EMAIL_CASE?.trim()
+      if (!code) fail(503, 'Configurá el expediente receptor de facturas.')
+      if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'Adjuntá el XML de la factura.')
+      const digest = createHash('sha256').update(req.body).digest('hex')
+      if (req.get('idempotency-key') !== digest) fail(400, 'La clave debe coincidir con el SHA-256 del adjunto.')
+
+      const outcome = await executeLogged('Recepción de factura por correo', async db => {
+        const { rows: [responsible] } = await db.query(`
+          SELECT u.id_usuario AS "userId", e.id_expediente
+          FROM public.expedientes e JOIN public.usuarios u ON u.id_usuario = e.id_abogado_responsable
+          WHERE e.codigo_caso = $1 AND u.estado = 'activo'
+            AND EXISTS (SELECT 1 FROM public.usuario_roles ur JOIN public.roles r USING (id_rol)
+                        WHERE ur.id_usuario = u.id_usuario AND r.nombre = 'Colaborador')
+          FOR UPDATE OF e`, [code])
+        if (!responsible) fail(503, 'El expediente receptor requiere un Colaborador responsable activo.')
+
+        const { rows: [previous] } = await db.query(`
+          SELECT f.id_factura::text AS id, f.id_expediente
+          FROM lexinorma_private.facturas_correo c JOIN public.facturas f USING (id_factura)
+          WHERE c.huella = $1`, [digest])
+        if (previous) {
+          if (String(previous.id_expediente) !== String(responsible.id_expediente)) fail(409, 'El adjunto ya está registrado.')
+          return { id: previous.id, creada: false }
+        }
+
+        const { campos } = extractInvoiceXml(req.body)
+        const actor = { userId: responsible.userId, role: 'Colaborador' }
+        const invoice = await readInvoice(db, actor, { ...campos, expediente: code }, providers,
+          { source: 'n8n_correo', aiClient: null })
+        await db.query('INSERT INTO lexinorma_private.facturas_correo (huella, id_factura) VALUES ($1, $2)', [digest, invoice.id])
+        return { id: invoice.id, creada: true }
+      })
+      res.status(outcome.creada ? 201 : 200).json(outcome)
     },
 
     async receiveInvoice(req, res) {

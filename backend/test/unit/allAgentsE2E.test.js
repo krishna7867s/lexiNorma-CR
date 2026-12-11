@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import http from 'node:http'
@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo']) {
     await loadSql(name)
   }
 
@@ -102,11 +102,15 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   const reminderToken = randomBytes(32).toString('hex')
   const originalReminderToken = process.env.N8N_CONTRACT_REMINDER_TOKEN
   process.env.N8N_CONTRACT_REMINDER_TOKEN = reminderToken
+  const invoiceEmailToken = randomBytes(32).toString('hex')
+  process.env.N8N_INVOICE_EMAIL_TOKEN = invoiceEmailToken
+  process.env.N8N_INVOICE_EMAIL_CASE = 'DEMO-001'
+  const providers = createProviders(pool, { LEXI_DEMO_PROVIDERS: 'true' })
   const app = createApp(createApiRouter({
     pool,
     accounts: createAccounts(pool),
     cases: createCases(pool),
-    providers: createProviders(pool, { LEXI_DEMO_PROVIDERS: 'true' }),
+    providers,
     aiClient: { isConfigured: () => false },
     secret: randomBytes(32).toString('hex'),
     ttl: 3600,
@@ -117,15 +121,17 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   if (originalReminderToken === undefined) delete process.env.N8N_CONTRACT_REMINDER_TOKEN
   else process.env.N8N_CONTRACT_REMINDER_TOKEN = originalReminderToken
 
+  delete process.env.N8N_INVOICE_EMAIL_TOKEN
+
   const clientAddresses = new Map()
-  const call = (path, { method = 'GET', body, cookie, contentType, token } = {}) => {
+  const call = (path, { method = 'GET', body, cookie, contentType, token, idempotencyKey } = {}) => {
     if (cookie && !clientAddresses.has(cookie)) {
       clientAddresses.set(cookie, `127.0.0.${clientAddresses.size + 2}`)
     }
     return invokeApp(app, {
       method,
       path: `/api/${path}`,
-      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}), ...(contentType ? { 'content-type': contentType } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}), ...(contentType ? { 'content-type': contentType } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
       body,
       address: clientAddresses.get(cookie),
     })
@@ -213,6 +219,24 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   })).json().estado, 'confirmada')
 
   const xml = await readFile(new URL('../../../frontend/src/assets/factura-demo.xml', import.meta.url))
+  const emailXml = Buffer.from(xml.toString().replace('00100001010000000001','00100001010000000087'))
+  const emailHash = createHash('sha256').update(emailXml).digest('hex')
+  const importEmail = (token, idempotencyKey = emailHash) => call('automatizaciones/facturas-correo', {
+    method: 'POST', token, idempotencyKey, contentType: 'application/xml', body: emailXml,
+  })
+  assert.equal((await importEmail('invalid')).status, 401)
+  providers.simulated = false
+  assert.equal((await importEmail(invoiceEmailToken, 'wrong')).status, 400)
+  const received = await importEmail(invoiceEmailToken)
+  assert.equal(received.status, 201)
+  const replayed = await importEmail(invoiceEmailToken)
+  providers.simulated = true
+  assert.equal(replayed.status, 200)
+  assert.deepEqual(replayed.json(), { id: received.json().id, creada: false })
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM lexinorma_private.facturas_correo')).rows[0].count, 1)
+  await db.query("DELETE FROM lexinorma_private.facturas_correo")
+  await db.query("DELETE FROM public.facturas WHERE numero_factura = '00100001010000000087'")
+
   const extract = (path, cookie, body = xml, contentType = 'application/xml') => call(path, {
     method: 'POST', cookie, body, contentType,
   })
