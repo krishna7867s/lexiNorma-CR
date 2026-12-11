@@ -12,7 +12,7 @@ En producción, Express valida esas opciones de sesión y comprueba la conexión
 
 Este repositorio contiene la demo y el avance solicitado del proyecto LexiNorma CR.
 
-Para usar DeepSeek, configurá `AI_PROVIDER=deepseek` y `DEEPSEEK_API_KEY` en `backend/.env`. Dejá `AI_MODEL` vacío para usar `deepseek-flash` y reiniciá Express.
+Para usar DeepSeek, configurá `AI_PROVIDER=deepseek` y `DEEPSEEK_API_KEY` en `backend/.env`. Dejá `AI_MODEL` vacío para usar `deepseek-flash` y reiniciá Express. El backend limita DeepSeek a 768 tokens de salida por consulta y a 30 intentos diarios por proceso (hora de Costa Rica). Ajustá `DEEPSEEK_DAILY_REQUEST_LIMIT` o usá `0` para pausar las llamadas y conservar las funciones locales. El contador se reinicia al reiniciar Express y cada instancia tiene su propio contador. El costo también depende del texto de entrada y del modelo.
 
 ## Configuración local en Windows
 

@@ -18,6 +18,17 @@ export function maskPersonalData(text) {
   return { masked, redactions }
 }
 
+const costaRicaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Costa_Rica' })
+let dailyUsage = { day: '', attempts: 0 }
+
+function reserveDeepSeekCall(limit) {
+  const day = costaRicaDay.format(new Date())
+  if (dailyUsage.day !== day) dailyUsage = { day, attempts: 0 }
+  if (dailyUsage.attempts >= limit) return false
+  dailyUsage.attempts += 1
+  return true
+}
+
 export function resolveAiConfig(env = process.env) {
   const mode = (env.AI_PROVIDER ?? 'auto').toLowerCase()
   if (mode === 'disabled' || mode === 'local') return null
@@ -25,11 +36,13 @@ export function resolveAiConfig(env = process.env) {
   const geminiKey = env.GEMINI_API_KEY?.trim()
   const deepseekKey = env.DEEPSEEK_API_KEY?.trim()
   if (mode === 'deepseek' && deepseekKey) {
+    const requestedLimit = Number(env.DEEPSEEK_DAILY_REQUEST_LIMIT?.trim() || 30)
     return {
       provider: 'deepseek',
       apiKey: deepseekKey,
       model: env.AI_MODEL?.trim() || 'deepseek-flash',
       baseUrl: 'https://api.deepseek.com',
+      dailyLimit: Number.isSafeInteger(requestedLimit) && requestedLimit >= 0 ? requestedLimit : 30,
     }
   }
 
@@ -61,6 +74,8 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
     if (!config) return null
     const safeSystem = maskPersonalData(systemPrompt).masked
     const safeUser = maskPersonalData(userPrompt).masked
+
+    if (config.provider === 'deepseek' && !reserveDeepSeekCall(config.dailyLimit)) return null
 
     try {
       if (config.provider === 'gemini') {
@@ -96,7 +111,7 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
         body: JSON.stringify({
           model: config.model,
           temperature: 0.2,
-          ...(config.provider === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
+          ...(config.provider === 'deepseek' ? { thinking: { type: 'disabled' }, max_tokens: 768 } : {}),
           ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
           messages: [
             { role: 'system', content: safeSystem },
@@ -106,7 +121,9 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
       })
       if (!response.ok) return null
       const data = await response.json()
-      const text = data?.choices?.[0]?.message?.content
+      const choice = data?.choices?.[0]
+      if (config.provider === 'deepseek' && choice?.finish_reason === 'length') return null
+      const text = choice?.message?.content
       return typeof text === 'string' && text.trim() ? { text: text.trim(), provider: config.provider, model: config.model } : null
     } catch {
       return null
