@@ -29,7 +29,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `020_ciclo_tickets.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/), desde `001_cuentas.sql` hasta `021_tareas_contradicciones.sql`. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
 
@@ -235,6 +235,16 @@ La consulta abre con la fecha actual de Costa Rica. Cambiá **Fecha de referenci
 ### Respuestas con respaldo parcial (RF-08, HU-08)
 
 La consulta contractual devuelve el nivel de `respaldo`, las `afirmaciones` con cita y extracto, y los puntos `sin_respaldo` cuando solo puede responder una parte. Conserva `cita` como acceso al primer fragmento. Para respuestas asistidas, Express acepta únicamente identificadores de fragmentos recuperados para ese rol, expediente y fecha, y comprueba que el extracto exista en la fuente. Cada cita se puede abrir en Rayos X. Sin evidencia documental, la respuesta contractual muestra «Evidencia documental insuficiente».
+
+### Tareas de revisión contractual
+
+Aplicá [021_tareas_contradicciones.sql](backend/db/021_tareas_contradicciones.sql). Compará una adenda, elegí una fecha límite y pulsá **Asignar revisión**. La tarea se registra para el responsable activo del expediente. El responsable o un Administrador pueden cerrarla. Cada folio admite una tarea.
+
+Los endpoints requieren sesión de Administrador o Colaborador con acceso al expediente.
+
+- `GET /api/juridico/:code/tareas-contradicciones` lista las tareas del expediente.
+- `POST /api/juridico/:code/contradicciones/:folio/tarea` recibe `{"vence":"AAAA-MM-DD"}` y devuelve `204`. Una asignación duplicada devuelve `409`.
+- `POST /api/juridico/:code/contradicciones/:folio/tarea/cerrar` devuelve `204` al cerrar la tarea.
 
 ### Borradores del detector de contradicciones (RF-09, HU-09)
 

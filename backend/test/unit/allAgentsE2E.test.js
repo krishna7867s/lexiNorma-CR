@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones']) {
     await loadSql(name)
   }
 
@@ -159,6 +159,23 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.deepEqual((await call(draftPath, { cookie: admin })).json().cita.id, r2.json().cita.id)
   assert.equal((await call(draftPath, { cookie: maria })).status, 403)
   assert.equal((await call(draftPath.replace('DEMO-001', 'DEMO-002'), { cookie: colab })).status, 404)
+
+  const taskPath = draftPath + '/tarea'
+  const tasksPath = 'juridico/DEMO-001/tareas-contradicciones'
+  const assign = (cookie, path = taskPath) => call(path, {
+    method: 'POST', cookie, body: { vence: '2099-03-01' },
+  })
+  assert.equal((await assign(maria)).status, 403)
+  assert.equal((await assign(colab, taskPath.replace('DEMO-001', 'DEMO-002'))).status, 404)
+  assert.equal((await assign(colab)).status, 204)
+  assert.equal((await assign(colab)).status, 409)
+  const tasks = await call(tasksPath, { cookie: colab })
+  assert.equal(tasks.status, 200)
+  assert.equal(tasks.json()[0].folio, r2.json().folio)
+  assert.equal(tasks.json()[0].cerrada, false)
+  assert.equal(tasks.json()[0].vence, '2099-03-01')
+  assert.equal((await call(taskPath + '/cerrar', { method: 'POST', cookie: colab, body: {} })).status, 204)
+  assert.equal((await call(tasksPath, { cookie: colab })).json()[0].cerrada, true)
 
   const r3 = await call('agentes/facturas', {
     method: 'POST', cookie: colab,

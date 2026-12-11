@@ -4,6 +4,7 @@ import { requireRoles } from '../middlewares/authMiddleware.js'
 import { contractLimit, contractMedia, listContractSeries, publishContract, retryContractIndex, uploadContract } from '../services/contractUploads.js'
 import { scopedCase } from '../services/agentOperations.js'
 import { fail, staff } from '../services/agentAccess.js'
+import { assignContradictionTask, closeContradictionTask, listContradictionTasks } from '../services/contradictionTasks.js'
 import { changeContractValidity, listContractHistory } from '../services/contractValidity.js'
 
 export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
@@ -17,6 +18,17 @@ export function createLegalRouter(pool, requireSession, sameOrigin, aiClient) {
   router.post('/:code/contradicciones', requireRoles(staff), sameOrigin, parse, controller.contradictions)
   router.get('/:code/contradicciones', requireRoles(staff), controller.contradictionDrafts)
   router.get('/:code/contradicciones/:folio', requireRoles(staff), controller.contradictionDraft)
+  router.get('/:code/tareas-contradicciones', requireRoles(staff), async (req, res) => {
+    res.json(await listContradictionTasks(pool, res.locals.actor, req.params.code))
+  })
+  router.post('/:code/contradicciones/:folio/tarea', requireRoles(staff), sameOrigin, parse, async (req, res) => {
+    await assignContradictionTask(pool, res.locals.actor, req.params.code, req.params.folio, req.body ?? {})
+    res.status(204).end()
+  })
+  router.post('/:code/contradicciones/:folio/tarea/cerrar', requireRoles(staff), sameOrigin, async (req, res) => {
+    await closeContradictionTask(pool, res.locals.actor, req.params.code, req.params.folio)
+    res.status(204).end()
+  })
   router.get('/:code/citas/:fragment', requireRoles(readers), controller.citation)
   router.get('/:code/citas/:fragment/vigencia-actual', requireRoles(readers), controller.currentValidity)
 

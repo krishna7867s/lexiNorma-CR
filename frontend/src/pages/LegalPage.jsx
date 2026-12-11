@@ -119,6 +119,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
       }} />
       : <ContractAnswer result={result} base={base} canAudit={roles.includes('Administrador')}
       followUp={roles.includes('Cliente') && state.question ? { code, question: state.question } : null} />)}
+    {detector && <ContradictionTasks code={code} base={base} currentFolio={result?.folio} />}
     {detector && <ContradictionDrafts code={code} base={base} currentFolio={result?.folio} />}
     {result?.referencias_normativas?.length > 0 && <section className="work-card work-stack" aria-labelledby="normative-sources">
       <h2 id="normative-sources" className="work-heading">Referencias normativas</h2>
@@ -246,6 +247,69 @@ function ConsoleLoading() {
     <p className="font-semibold">Consultando fuentes autorizadas…</p>
     <span className="legal-loading-bar" aria-hidden="true" />
     <span className="legal-loading-bar short" aria-hidden="true" />
+  </section>
+}
+
+function ContradictionTasks({ code, base, currentFolio }) {
+  const [state, setState] = useState({})
+  const [revision, setRevision] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState({})
+  const prefix = `juridico/${encodeURIComponent(code)}`
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest(`${prefix}/tareas-contradicciones`, { signal: controller.signal })
+      .then(items => { if (!controller.signal.aborted) setState({ items }) })
+      .catch(error => { if (!controller.signal.aborted) setState({ error: error.message }) })
+    return () => controller.abort()
+  }, [prefix, revision])
+
+  async function update(folio, closing, body) {
+    setBusy(true)
+    setMessage({})
+    try {
+      await apiRequest(`${prefix}/contradicciones/${encodeURIComponent(folio)}/tarea${closing ? '/cerrar' : ''}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      setMessage({ text: closing ? 'Tarea cerrada.' : 'Tarea asignada.' })
+      setRevision(value => value + 1)
+    } catch (error) {
+      setMessage({ text: error.message, error: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="work-card work-stack" aria-labelledby="contradiction-tasks">
+    <h2 id="contradiction-tasks" className="work-heading">Tareas del expediente</h2>
+    {state.error && <p role="alert">{state.error}</p>}
+    {!state.items && !state.error && <p role="status">Cargando tareas&hellip;</p>}
+    {state.items?.length === 0 && <p>Todavía no hay tareas registradas.</p>}
+    {currentFolio && state.items && !state.items.some(task => task.folio === currentFolio) &&
+      <form className="work-form" onSubmit={event => {
+        event.preventDefault()
+        void update(currentFolio, false, Object.fromEntries(new FormData(event.currentTarget)))
+      }}>
+        <p>Asigná la revisión del hallazgo #{currentFolio} al responsable del expediente.</p>
+        <label className="grid gap-1">Fecha límite
+          <input className={control} type="date" name="vence" min={costaRicaDate.format(new Date())} required />
+        </label>
+        <button className={mainButton} disabled={busy}>Asignar revisión</button>
+      </form>}
+    {message.text && <p role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+    {state.items?.length > 0 && <ul className="work-stack">
+      {state.items.map(task => <li key={task.folio} className="work-inset flex flex-wrap items-center justify-between gap-3 p-3">
+        <div>
+          {task.puede_abrir ? <Link className="text-focus underline" to={draftLink(base, task)}>Hallazgo #{task.folio}</Link>
+            : <p>Hallazgo #{task.folio}</p>}
+          <p>{task.responsable} &middot; Vence {task.vence}</p>
+          <p className="text-sm text-silver">{task.cerrada ? 'Cerrada' : 'Pendiente'}</p>
+        </div>
+        {!task.cerrada && task.puede_cerrar &&
+          <button type="button" className={mainButton} disabled={busy} onClick={() => update(task.folio, true, {})}>Cerrar tarea</button>}
+      </li>)}
+    </ul>}
   </section>
 }
 

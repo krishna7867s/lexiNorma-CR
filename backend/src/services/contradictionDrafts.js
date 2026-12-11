@@ -3,7 +3,10 @@ import { scopedCase } from './agentOperations.js'
 
 const scope = `FROM lexinorma_private.borradores_contradicciones d
   JOIN public.bitacoras_agentes b USING (id_bitacora)
-  WHERE d.id_expediente = $1 AND ($2 = 'Administrador' OR b.id_usuario = $3)`
+  WHERE d.id_expediente = $1 AND ($2 = 'Administrador' OR b.id_usuario = $3 OR EXISTS (
+    SELECT 1 FROM lexinorma_private.tareas_contradicciones t
+    WHERE t.id_bitacora = d.id_bitacora AND t.asignado_a = $3
+  ))`
 
 export async function saveContradictionDraft(db, actor, caseId, result, citation) {
   const { rows: [draft] } = await db.query(
