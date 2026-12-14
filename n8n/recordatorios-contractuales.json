@@ -43,7 +43,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:3000/api/automatizaciones/recordatorios-contractuales",
+        "url": "={{ $env.LEXINORMA_API_URL || 'http://127.0.0.1:3000' }}/api/automatizaciones/recordatorios-contractuales",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,

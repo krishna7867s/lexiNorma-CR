@@ -95,7 +95,7 @@ function LegalForm({ code, date, base, draft, initialMode }) {
       {detector && <p className="detector-editor-hint text-sm text-silver">Ingresá el pasaje de la adenda que establece el plazo de preaviso, pago o entrega.</p>}
       <label className="grid gap-1" key={mode}>{detector ? 'Borrador de adenda' : 'Pregunta'}
         <textarea ref={detector ? proposalInput : undefined} className={control} rows={detector ? 6 : 3} name={detector ? 'adenda' : 'pregunta'}
-          maxLength={detector ? 4000 : 500} required
+          maxLength={detector ? 4000 : 2000} required
           {...(detector ? { value: proposal, onChange: event => { setProposal(event.target.value); setApplied(false) } }
             : { placeholder: 'Escribí tu pregunta sobre el expediente' })} />
       </label>

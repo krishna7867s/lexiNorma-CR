@@ -42,7 +42,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:3000/api/automatizaciones/facturas-correo",
+        "url": "={{ $env.LEXINORMA_API_URL || 'http://127.0.0.1:3000' }}/api/automatizaciones/facturas-correo",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,

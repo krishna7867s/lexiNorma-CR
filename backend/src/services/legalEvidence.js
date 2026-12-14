@@ -264,7 +264,7 @@ export async function compareCitationValidity(db, actor, code, at, fragmentId) {
 export async function legalOperation(db, actor, code, body, detector, aiClient = createAiClient()) {
   const record = await scopedCase(db, actor, code)
   const at = date(body.fecha)
-  const input = field(detector ? body.adenda : body.pregunta, detector ? 4000 : 500,
+  const input = field(detector ? body.adenda : body.pregunta, detector ? 4000 : 2000,
     detector ? 'adenda' : 'pregunta')
   if (detector) {
     const proposal = compact(normalize(input))
