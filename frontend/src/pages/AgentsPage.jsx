@@ -314,6 +314,7 @@ function AgentForm({ agent, roles, followUp }) {
   const [revision, setRevision] = useState(0)
   const path = withCase && code ? `${agent}/${encodeURIComponent(code)}` : agent === 'comunicados' ? agent : null
   const { data: items, error: listError } = useRead(path, revision)
+  const { data: approvals, error: approvalsError } = useRead(agent === 'reportes' ? 'aprobaciones' : null, revision)
   const [result, setResult] = useState()
   const [invoice, setInvoice] = useState({ fields: {}, revision: 0 })
   const [status, setStatus] = useState({ busy: false })
@@ -467,6 +468,7 @@ function AgentForm({ agent, roles, followUp }) {
     </ul>}
     {(status.busy || status.message) && <p role="status">{status.busy ? 'Procesando…' : status.message}</p>}
     {result && agent === 'reportes' && <ReportResult report={result} />}
+    {agent === 'reportes' && <ApprovalArchive data={approvals} error={approvalsError} />}
     {result && agent === 'privacidad' && <PrivacyFindings result={result} />}
     {result && agent === 'conversion' && <ConversionResult result={result} />}
     {result && !['reportes', 'privacidad', 'conversion'].includes(agent) && <Result data={result} />}
@@ -482,6 +484,34 @@ function AgentForm({ agent, roles, followUp }) {
 }
 
 const invoiceStates = ['pendiente_revision', 'borrador', 'confirmada', 'anulada']
+
+const approvalLabels = {
+  confirmar_factura: 'Factura confirmada',
+  aprobar_comunicado: 'Comunicado aprobado',
+  descartar_comunicado: 'Comunicado descartado',
+}
+
+function ApprovalArchive({ data, error }) {
+  return <section className="work-card grid gap-3" aria-labelledby="approval-history-title">
+    <div>
+      <h2 className="work-heading" id="approval-history-title">Registro de decisiones humanas</h2>
+      <p className="text-sm text-silver">Hasta 100 decisiones de facturas y comunicados.</p>
+    </div>
+    {error && <p role="alert" className="text-focus">No se pudo cargar el registro de decisiones.</p>}
+    {!data && !error && <p role="status" className="text-silver">Cargando decisiones…</p>}
+    {data?.length === 0 && <p role="status" className="text-silver">Todavía no hay decisiones registradas.</p>}
+    {data?.length > 0 && <ol className="grid gap-2">
+      {data.map(item => <li key={item.folio} className="work-inset grid gap-1 p-3">
+        <p className="font-semibold">{approvalLabels[item.decision] ?? item.decision}</p>
+        <p className="text-sm">{item.tipo === 'factura'
+          ? `Factura ${item.numero_factura ?? item.recurso_id} · ${item.emisor ?? 'Emisor no disponible'}${item.codigo_caso ? ` · ${item.codigo_caso}` : ''}`
+          : `Comunicado #${item.recurso_id}`}</p>
+        <p className="text-sm text-silver">{item.responsable ?? 'Cuenta anterior'} · {ticketTime.format(new Date(item.fecha))}</p>
+        {item.comentario && <p className="text-sm"><strong>Justificación:</strong> {item.comentario}</p>}
+      </li>)}
+    </ol>}
+  </section>
+}
 
 function InvoiceQueue({ invoices, canConfirm, canVoid, busy, onSubmit }) {
   const [state, setState] = useState('')
@@ -523,6 +553,7 @@ function InvoiceQueue({ invoices, canConfirm, canVoid, busy, onSubmit }) {
           {item.fecha_anulacion && <p className="text-sm text-silver">Anulada el {ticketTime.format(new Date(item.fecha_anulacion))}</p>}
           {item.estado === 'borrador' && canConfirm &&
             <form onSubmit={event => onSubmit(event, 'facturas/confirmar', { id: item.id })}>
+              <Input spec={['comentario', 'Justificación de revisión', '', 'textarea', 500]} />
               <Confirm name="confirmar" label="Revisé los importes" button="Confirmar factura" busy={busy} />
             </form>}
           {canVoid && item.estado !== 'anulada' && <details>

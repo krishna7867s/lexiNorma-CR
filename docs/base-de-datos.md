@@ -23,6 +23,17 @@ El esquema está normalizado en tercera forma normal (3FN) y se ejecuta íntegra
 19. `018_revision_comunicados.sql`
 20. `019_anulacion_facturas.sql`
 21. `020_ciclo_tickets.sql`
+22. `021_hitos_firmas_expediente.sql`
+23. `021_tareas_contradicciones.sql`
+24. `022_recordatorios_contradicciones.sql`
+25. `023_facturas_correo.sql`
+26. `024_auditoria_general.sql`
+27. `025_auditoria_decisiones.sql`
+28. `026_catalogo_normativo.sql`
+29. `027_bitacora_seguridad_solo_insercion.sql`
+30. `028_hash_prompt_bitacora.sql`
+31. `029_historial_respuestas_tickets.sql`
+32. `030_aprobaciones_humanas.sql`
 
 ## Diagrama Entidad-Relación
 
@@ -41,6 +52,9 @@ erDiagram
     usuarios ||--o{ documentos : "sube"
     usuarios ||--o{ comunicados : "redacta"
     usuarios ||--o{ bitacoras_agentes : "ejecuta"
+    usuarios ||--o{ aprobaciones : "decide"
+    facturas ||--o{ aprobaciones : "se confirma"
+    comunicados ||--o{ aprobaciones : "se revisa"
     expedientes ||--o{ documentos : "contiene"
     documentos ||--o{ fragmentos_rag : "divide_en"
     expedientes ||--o{ facturas : "asocia"
@@ -71,6 +85,7 @@ erDiagram
 | `public.facturas` | Facturas estructuradas asociadas a expediente, validación Hacienda y tipo de cambio aplicado. | `id_factura` | FK `id_entidad`, `id_expediente`, `confirmado_por` |
 | `public.tickets_consultas` | Consultas de clientes con clasificación interna, borrador sugerido y respuesta publicada. | `id_ticket` | FK `id_usuario_cliente`, `id_expediente`, `respondido_por` |
 | `public.respuestas_tickets` | Historial de respuestas publicadas de solo inserción, accesible mediante la autorización del expediente. | `id_respuesta` | FK `id_ticket` -> `tickets_consultas`, `id_usuario` -> `usuarios` |
+| `public.aprobaciones` | Registro inmutable de confirmaciones de factura y decisiones de aprobación o descarte de comunicados, con justificación y actor. | `id_aprobacion` | FK opcional `id_factura` -> `facturas`, `id_comunicado` -> `comunicados`, `id_usuario` -> `usuarios` |
 | `public.comunicados` | Borradores institucionales editables y su aprobación humana (con RLS). | `id_comunicado` | FK `autor` -> `usuarios` |
 | `public.bitacoras_agentes` | Trazabilidad de ejecuciones de los 8 agentes (rol, estado, citas RAG y semáforo). | `id_bitacora` | FK `id_usuario` -> `usuarios` |
 | `public.bitacoras_integraciones` | Auditoría HTTP de llamadas a Hacienda, BCCR y webhooks de n8n. | `id_bitacora_integracion` | Independiente |

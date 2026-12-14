@@ -117,5 +117,9 @@ export function createAgentsController({ pool, providers, agentsModel, aiClient 
     async auditLog(req, res) {
       res.json(await agentsModel.listAuditLog(req.validatedQuery))
     },
+
+    async listApprovals(_req, res) {
+      res.json(await agentsModel.listApprovals())
+    },
   }
 }

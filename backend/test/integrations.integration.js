@@ -32,6 +32,6 @@ test('5B · proveedores simulados, fallback y factura pendiente', async () => {
   assert.equal(pending.fuente_validacion, 'Hacienda simulada')
   assert.equal(pending.estado, 'pendiente_revision')
   await check('agentes/facturas/confirmar', 409, {
-    cookie: staff, body: { expediente: bill.expediente, id: pending.id, confirmar: true },
+    cookie: staff, body: { expediente: bill.expediente, id: pending.id, confirmar: true, comentario: 'Revisión de proveedor fallida.' },
   })
 })

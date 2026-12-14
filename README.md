@@ -343,6 +343,12 @@ Aplicá [029_historial_respuestas_tickets.sql](backend/db/029_historial_respuest
 
 Después de publicar una respuesta, el personal puede cerrar el ticket o elegir **Continuar atención y agregar respuesta**. El nuevo mensaje se añade al historial y el anterior se conserva. El recorrido se verifica en `node --test backend/test/unit/allAgentsE2E.test.js`.
 
+### Registro de decisiones humanas
+
+Aplicá [030_aprobaciones_humanas.sql](backend/db/030_aprobaciones_humanas.sql) después de la migración 029. Crea un registro de solo inserción para confirmaciones de facturas y aprobación o descarte de comunicados, conserva las decisiones existentes como historial inicial y bloquea cambios o eliminaciones ordinarias. Confirmar una factura ahora requiere una justificación escrita.
+
+El historial se consulta desde **Agentes → Analista de reportes** y está disponible solo para Administración y Auditoría. La API `GET /api/agentes/aprobaciones` aplica el mismo permiso en Express. Cada entrada identifica el recurso, responsable, fecha y justificación; los Clientes y Colaboradores reciben `403`. El recorrido de permisos, la justificación y el bloqueo de edición se comprueban en `node --test backend/test/unit/allAgentsE2E.test.js`.
+
 ### Reportes con indicadores verificables (RF-13, HU-13)
 
 En **Agentes → Analista de reportes**, Administración y Auditoría eligen un período y los indicadores que quieren incluir. Cada cifra del resumen enlaza al indicador, que muestra su criterio de cálculo. **Recalcular indicador** repite la misma consulta para el mismo período. Si el registro cambió desde que se generó el reporte, la pantalla muestra el nuevo valor junto al original.

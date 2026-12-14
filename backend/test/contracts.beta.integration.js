@@ -54,6 +54,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     await migration(name)
   }
   await migration('029_historial_respuestas_tickets.sql')
+  await migration('030_aprobaciones_humanas.sql')
   const password = 'ContratoBeta2026!'
   const hash = await bcrypt.hash(password, 10)
   await db.query(`INSERT INTO public.usuarios (nombre_completo, correo, password_hash)

@@ -39,10 +39,10 @@ test('5A · seis agentes, confirmaciones y alcance por rol en Express', async ()
   await act('facturas', bill, staff, 409)
   const confirm = { expediente: 'DEMO-001', id: draft.id }
   await act('facturas/confirmar', confirm, staff, 400)
-  await act('facturas/confirmar', { ...confirm, confirmar: true }, admin, 403)
+  await act('facturas/confirmar', { ...confirm, confirmar: true, comentario: 'Revisión completa.' }, admin, 403)
   const list = cookie => check('agentes/facturas' + own, 200, { cookie })
   assert.ok(!(await list(client)).some(item => item.id === draft.id))
-  await act('facturas/confirmar', { ...confirm, confirmar: true })
+  await act('facturas/confirmar', { ...confirm, confirmar: true, comentario: 'Importes y comprobante revisados.' })
   assert.ok((await list(client)).some(item => item.id === draft.id))
   await check('agentes/facturas/DEMO-002', 404, { cookie: client })
 

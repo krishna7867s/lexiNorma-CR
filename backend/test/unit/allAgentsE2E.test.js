@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas']) {
     await loadSql(name)
   }
 
@@ -249,7 +249,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal((await lookupTax(colab, '0000000002', 'nite')).status, 503)
   assert.equal((await call('agentes/facturas/confirmar', {
     method: 'POST', cookie: colab,
-    body: { expediente: 'DEMO-001', id: r3.json().id, confirmar: true },
+    body: { expediente: 'DEMO-001', id: r3.json().id, confirmar: true, comentario: 'Revisé importes e identificación del emisor.' },
   })).json().estado, 'confirmada')
 
   const xml = await readFile(new URL('../../../frontend/src/assets/factura-demo.xml', import.meta.url))
@@ -500,6 +500,18 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(discarded.json().estado, 'descartado')
   assert.equal(discarded.json().texto, second.json().texto)
   assert.ok(discarded.json().fecha_revision)
+
+  assert.equal((await call('agentes/aprobaciones', { cookie: maria })).status, 403)
+  assert.equal((await call('agentes/aprobaciones', { cookie: colab })).status, 403)
+  const approvals = await call('agentes/aprobaciones', { cookie: auditor })
+  assert.equal(approvals.status, 200)
+  assert.deepEqual(approvals.json().map(item => item.decision).sort(), [
+    'aprobar_comunicado', 'confirmar_factura', 'descartar_comunicado',
+  ].sort())
+  assert.equal(approvals.json().find(item => item.decision === 'confirmar_factura').comentario,
+    'Revisé importes e identificación del emisor.')
+  assert.equal((await call('agentes/aprobaciones', { cookie: admin })).status, 200)
+  await assert.rejects(db.query('DELETE FROM public.aprobaciones'), /solo admite inserciones/)
 
   const audit = await call('agentes/bitacora', { cookie: auditor })
   assert.equal(audit.status, 200)

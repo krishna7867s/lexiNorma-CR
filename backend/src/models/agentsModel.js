@@ -44,5 +44,22 @@ export function createAgentsModel(pool) {
       )
       return rows
     },
+
+    async listApprovals() {
+      const { rows } = await pool.query(
+        `SELECT a.id_aprobacion::text AS folio, a.decision,
+           CASE WHEN a.id_factura IS NOT NULL THEN 'factura' ELSE 'comunicado' END AS tipo,
+           COALESCE(a.id_factura::text, a.id_comunicado::text) AS recurso_id,
+           e.codigo_caso, f.numero_factura, p.nombre_razon_social AS emisor,
+           u.nombre_completo AS responsable, a.comentario, a.creado_en AS fecha
+         FROM public.aprobaciones a
+         LEFT JOIN public.facturas f ON f.id_factura = a.id_factura
+         LEFT JOIN public.proveedores_clientes_hacienda p USING (id_entidad)
+         LEFT JOIN public.expedientes e ON e.id_expediente = f.id_expediente
+         LEFT JOIN public.usuarios u ON u.id_usuario = a.id_usuario
+         ORDER BY a.id_aprobacion DESC LIMIT 100`,
+      )
+      return rows
+    },
   }
 }

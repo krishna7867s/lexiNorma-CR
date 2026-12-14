@@ -6,6 +6,7 @@ import {
   validateGeneralAuditQuery,
   validateBody,
   validateConversionBody,
+  validateInvoiceApprovalBody,
   validateIdBody,
   validatePrivacyBody,
   validateQuery,
@@ -39,7 +40,7 @@ export function createAgentsRouter({ pool, providers, requireSession, sameOrigin
     res.json(await extractInvoice(req.body, req.is(invoiceTypes)))
   })
   router.post('/facturas', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), controller.readInvoice)
-  router.post('/facturas/confirmar', requireRoles(['Colaborador']), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.confirmInvoice)
+  router.post('/facturas/confirmar', requireRoles(['Colaborador']), sameOrigin, json({ limit: '16kb' }), validateBody(validateInvoiceApprovalBody), controller.confirmInvoice)
   router.post('/facturas/anular', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.voidInvoice)
   router.post('/conversion', requireRoles(agents[1].roles), sameOrigin, json({ limit: '16kb' }), validateBody(validateConversionBody), controller.convert)
   router.get('/conversion/resumen', requireRoles(agents[1].roles), async (req, res) => {
@@ -59,6 +60,7 @@ export function createAgentsRouter({ pool, providers, requireSession, sameOrigin
   router.post('/comunicados/guardar', requireRoles(staff), sameOrigin, json({ limit: '16kb' }), validateBody(validateIdBody), controller.saveAnnouncement)
   router.get('/auditoria-general', requireRoles(review), validateQuery(validateGeneralAuditQuery), controller.generalAudit)
   router.get('/bitacora', requireRoles(review), validateQuery(validateAuditQuery), controller.auditLog)
+  router.get('/aprobaciones', requireRoles(review), controller.listApprovals)
 
   return router
 }

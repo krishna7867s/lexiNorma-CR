@@ -212,7 +212,9 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
   assert.equal(inv.estado, 'borrador')
   assert.equal(inv.analisis_ia, 'Resumen IA simulado.')
 
-  const confirmed = await confirmInvoice(mockDb, staff, { expediente: 'DEMO-001', id: '77', confirmar: true }, providers)
+  const confirmed = await confirmInvoice(mockDb, staff, {
+    expediente: 'DEMO-001', id: '77', confirmar: true, comentario: 'Importes y comprobante revisados.',
+  }, providers)
   assert.equal(confirmed.estado, 'confirmada')
 
   const conv = await convert(mockDb, providers, { monto: '113.00', operacion: 'venta', fecha: '2026-06-01' }, ai)

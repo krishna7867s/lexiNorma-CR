@@ -111,3 +111,8 @@ export function validateIdBody(body) {
   id(body?.id)
   return body
 }
+
+export function validateInvoiceApprovalBody(body) {
+  const validated = validateIdBody(body)
+  return { ...validated, comentario: field(body?.comentario, 500, 'comentario de aprobación') }
+}

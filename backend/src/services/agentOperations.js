@@ -126,6 +126,7 @@ export async function readInvoice(db, actor, body, providers, { retry = false, s
 export async function confirmInvoice(db, actor, body, providers) {
   const record = await scopedCase(db, actor, body.expediente, { edit: true })
   if (body.confirmar !== true) fail(400, 'Marcá la confirmación humana.')
+  const comment = field(body.comentario, 500, 'comentario de aprobación')
   const { rows: [invoice] } = await db.query(
     `UPDATE public.facturas SET estado_revision = 'confirmada', confirmado_por = $3, confirmado_en = now()
      WHERE id_expediente = $1 AND id_factura = $2 AND estado_revision = 'borrador'
@@ -134,6 +135,11 @@ export async function confirmInvoice(db, actor, body, providers) {
     [record.id_expediente, id(body.id), actor.userId, providers.simulated ? 'Hacienda simulada' : 'Hacienda'],
   )
   if (!invoice) fail(409, 'La factura no está disponible para confirmación.')
+  await db.query(
+    `INSERT INTO public.aprobaciones (id_factura, id_usuario, decision, comentario)
+     VALUES ($1, $2, 'confirmar_factura', $3)`,
+    [invoice.id, actor.userId, comment],
+  )
   return invoice
 }
 

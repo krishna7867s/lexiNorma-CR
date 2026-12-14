@@ -102,6 +102,13 @@ export async function saveAnnouncement(db, actor, body) {
     [actor.userId, id(body.id), text, status[action], comment, previous],
   )
   if (!draft) fail(409, 'El comunicado ya cambió o no está disponible para edición. Actualizá el listado.')
+  if (action !== 'guardar') {
+    await db.query(
+      `INSERT INTO public.aprobaciones (id_comunicado, id_usuario, decision, comentario)
+       VALUES ($1, $2, $3, $4)`,
+      [draft.id, actor.userId, action === 'aprobar' ? 'aprobar_comunicado' : 'descartar_comunicado', comment],
+    )
+  }
   return draft
 }
 
