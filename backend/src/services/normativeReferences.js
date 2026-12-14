@@ -10,6 +10,13 @@ const themes = [
   ['8968-1', /\bproteccion de datos personales\b/],
 ]
 
+export function hasExplicitNormativeArticle(question) {
+  const law = '(?:ley[^0-9]{0,15}\\d+|\\bcodigo de trabajo\\b)'
+  const article = '(?:articulo|art\\.)\\s*\\d+\\b'
+  return new RegExp(`\\b${law}[,\\s]+(?:el\\s+)?${article}`).test(question) ||
+    new RegExp(`\\b${article}\\s+(?:de la|del)\\s+${law}`).test(question)
+}
+
 export async function findNormativeReferences(db, normalizedQuestion) {
   const law = '(?:ley[^0-9]{0,15}(\\d+)|\\b(codigo de trabajo)\\b)'
   const article = '(?:articulo|art\\.)\\s*(\\d+)\\b'
@@ -62,4 +69,47 @@ export async function findNormativeReferences(db, normalizedQuestion) {
     [refs.map(ref => ref.number), refs.map(ref => ref.article)],
   )
   return rows
+}
+
+const commonQueryWords = new Set([
+  'ayuda', 'como', 'cual', 'cuales', 'cuando', 'cuanto', 'cuantos', 'debe', 'deben', 'deberia', 'dice',
+  'donde', 'explica', 'existen', 'existe', 'legal', 'legales', 'ley', 'leyes', 'norma', 'normas',
+  'normativa', 'obligacion', 'obligaciones', 'para', 'podria', 'puede', 'puedo', 'que', 'requisitos',
+  'segun', 'sobre', 'tiene', 'tienen', 'una', 'un',
+])
+
+export async function retrieveNormativeFragments(db, question) {
+  const query = question.trim().slice(0, 2000)
+  if (!query) return []
+  const terms = [...new Set(query.match(/\p{L}{3,}/gu) ?? [])]
+    .filter(term => !commonQueryWords.has(term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()))
+    .slice(0, 12)
+  if (!terms.length) return []
+  const strictQuery = terms.join(' ')
+  const select = `SELECT 'norma:' || l.scij_id::text || ':' || a.orden::text AS id,
+      l.scij_id::text AS catalog_id, regexp_replace(l.identificador, '\\D', '', 'g') AS numero_ley,
+      l.titulo AS documento, a.etiqueta AS clausula,
+      COALESCE(l.version, 'SCIJ ' || l.scij_id::text) AS version,
+      left(a.texto, 6000) AS texto, char_length(a.texto) > 6000 AS contenido_recortado,
+      'normativa' AS origen, l.estado AS estado_normativo,
+      l.fuente_url, l.fecha_extraccion::text AS fecha_extraccion,
+      ts_rank(a.busqueda, $1) AS rank
+    FROM public.catalogo_leyes l
+    JOIN public.catalogo_articulos a USING (scij_id)
+    WHERE l.estado = 'vigente' AND a.busqueda @@ $1
+    ORDER BY rank DESC, l.fecha_extraccion DESC, l.scij_id, a.orden
+    LIMIT 4`
+  const strict = await db.query(
+    `WITH search AS (SELECT websearch_to_tsquery('spanish', $1) AS terms)
+     ${select.replaceAll('$1', 'search.terms').replace('FROM public.catalogo_leyes l', 'FROM public.catalogo_leyes l CROSS JOIN search')}`,
+    [strictQuery],
+  )
+  if (strict.rows.length) return strict.rows
+
+  const fallback = await db.query(
+    `WITH search AS (SELECT websearch_to_tsquery('spanish', $1) AS terms)
+     ${select.replaceAll('$1', 'search.terms').replace('FROM public.catalogo_leyes l', 'FROM public.catalogo_leyes l CROSS JOIN search')}`,
+    [terms.map(term => `"${term.replaceAll('"', '')}"`).join(' OR ')],
+  )
+  return fallback.rows
 }

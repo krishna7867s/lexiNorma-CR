@@ -60,19 +60,25 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     VALUES (8968, 'Ley 8968', 'Ley de prueba para consulta normativa', 'ley', '2011-08-05', 'vigente',
       'fixture vigente', 'https://example.test/ley-8968', '2026-12-01', 'fixture/8968.md')`)
   await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
-    VALUES (8968, 5, 'Artículo 5', 'Texto de prueba del artículo cinco, guardado en el catálogo normativo aislado.')`)
+    VALUES (8968, 5, 'Artículo 5', 'El consentimiento informado protege los datos personales antes de iniciar el tratamiento.')`)
   await db.query(`INSERT INTO public.catalogo_leyes
       (scij_id, identificador, titulo, tipo, fecha_norma, estado, version, fuente_url, fecha_extraccion, ruta_origen)
     VALUES (8969, 'Ley 8968', 'Edición anterior de prueba', 'ley', '2011-08-05', 'derogada', 'fixture anterior',
       'https://example.test/ley-8968-anterior', '2026-12-02', 'fixture/8968-anterior.md')`)
   await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
-    VALUES (8969, 5, 'Artículo 5', 'Texto derogado de prueba que no debe ser la fuente preferida.')`)
+    VALUES (8969, 5, 'Artículo 5', 'La cooperativa puede convocar la asamblea mediante un aviso digital bajo esta edición derogada.')`)
   await db.query(`INSERT INTO public.catalogo_leyes
       (scij_id, identificador, titulo, tipo, fecha_norma, estado, version, fuente_url, fecha_extraccion, ruta_origen)
     VALUES (2, '2', 'Código de Trabajo', 'código', '1943-08-27', 'vigente', 'fixture vigente',
       'https://example.test/codigo-trabajo', '2026-12-01', 'fixture/codigo-trabajo.md')`)
   await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
     VALUES (2, 28, 'Artículo 28', 'Texto de prueba del artículo veintiocho, guardado en el catálogo normativo aislado.')`)
+  await db.query(`INSERT INTO public.catalogo_leyes
+      (scij_id, identificador, titulo, tipo, fecha_norma, estado, version, fuente_url, fecha_extraccion, ruta_origen)
+    VALUES (4179, 'Ley 4179', 'Ley de Asociaciones Cooperativas de prueba', 'ley', '1982-08-22', 'vigente',
+      'fixture vigente', 'https://example.test/ley-4179', '2026-12-01', 'fixture/4179.md')`)
+  await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
+    VALUES (4179, 50, 'Artículo 50', 'La cooperativa puede convocar la asamblea mediante un aviso digital y conservar la constancia de sus acuerdos.')`)
   const password = 'ContratoBeta2026!'
   const hash = await bcrypt.hash(password, 10)
   await db.query(`INSERT INTO public.usuarios (nombre_completo, correo, password_hash)
@@ -98,10 +104,30 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
     else process.env.LOGIN_RATE_LIMIT_MAX = previousLoginLimit
   })
   const ragInputs = []
+  const normativeRagInputs = []
   const aiClient = {
     isConfigured: () => true,
     async generateJson({ userPrompt }) {
       const data = JSON.parse(userPrompt)
+      if (data.pregunta?.includes('aviso digital')) {
+        normativeRagInputs.push(data.fragmentos)
+        const source = data.fragmentos.find(fragment => fragment.id.startsWith('norma:'))
+        if (!source) return null
+        return { provider: 'prueba', model: 'catalogo', data: {
+          afirmaciones: [{ texto: 'La norma de prueba contempla convocatoria por aviso digital.',
+            citaId: source.id, extracto: 'convocar la asamblea mediante un aviso digital' }],
+          sin_respaldo: [],
+        } }
+      }
+      if (data.pregunta?.includes('consentimiento informado sobre datos personales')) {
+        const source = data.fragmentos.find(fragment => fragment.id.startsWith('norma:'))
+        if (!source) return null
+        return { provider: 'prueba', model: 'catalogo', data: {
+          afirmaciones: [{ texto: 'El artículo vincula el consentimiento informado con los datos personales.',
+            citaId: source.id, extracto: 'El consentimiento informado protege los datos personales' }],
+          sin_respaldo: [],
+        } }
+      }
       if (!data.pregunta?.includes('indemnización especial')) return null
       ragInputs.push(data.fragmentos)
       const source = data.fragmentos.find(fragment => fragment.etiqueta.includes('Cláusula 5'))
@@ -266,6 +292,41 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal((await request('/juridico/DEMO-001/consulta', { ...openQuestion, cookie: diego })).status, 404)
   assert.equal(ragInputs.length, 1)
 
+  const normativeOpen = await request('/juridico/DEMO-001/consulta', {
+    ...mixedRequest, address: '192.0.2.45',
+    body: { ...mixedRequest.body, pregunta: '¿Cómo convoca una cooperativa una asamblea mediante aviso digital?' },
+  })
+  assert.equal(normativeOpen.status, 200)
+  const normativeAnswer = await normativeOpen.json()
+  assert.equal(normativeAnswer.estado, 'respuesta_con_cita')
+  assert.equal(normativeAnswer.afirmaciones[0].cita.origen, 'normativa')
+  assert.equal(normativeAnswer.afirmaciones[0].cita.id, 'norma:4179:50')
+  assert.equal(normativeAnswer.afirmaciones[0].cita.estado_normativo, 'vigente')
+  assert.equal(normativeAnswer.afirmaciones[0].cita.fuente_url, 'https://example.test/ley-4179')
+  assert.equal(normativeRagInputs.length, 1)
+  assert.ok(normativeRagInputs[0][0].etiqueta.includes('Estado vigente'))
+  assert.ok(normativeRagInputs[0][0].etiqueta.includes('Fuente https://example.test/ley-4179'))
+  assert.deepEqual(normativeAnswer.trazabilidad.fragmentos.map(fragment => fragment.origen), ['normativa'])
+  const normativeRagLog = await db.query(
+    'SELECT contexto_rag_ids FROM public.bitacoras_agentes WHERE id_bitacora = $1', [normativeAnswer.folio],
+  )
+  assert.deepEqual(normativeRagLog.rows[0].contexto_rag_ids, ['norma:4179:50'])
+
+  const openNormative = await request('/juridico/DEMO-001/consulta', {
+    ...mixedRequest, address: '192.0.2.46',
+    body: { ...mixedRequest.body, pregunta: '¿Qué dice el consentimiento informado sobre datos personales?' },
+  })
+  assert.equal(openNormative.status, 200)
+  const openNormativeAnswer = await openNormative.json()
+  assert.equal(openNormativeAnswer.modelo_ia, 'prueba:catalogo')
+  assert.equal(openNormativeAnswer.afirmaciones[0].cita.id, 'norma:8968:5')
+  assert.equal(openNormativeAnswer.afirmaciones[0].cita.origen, 'normativa')
+  assert.equal(openNormativeAnswer.referencias_normativas, undefined)
+  const openNormativeLog = await db.query(
+    'SELECT contexto_rag_ids FROM public.bitacoras_agentes WHERE id_bitacora = $1', [openNormativeAnswer.folio],
+  )
+  assert.deepEqual(openNormativeLog.rows[0].contexto_rag_ids, ['norma:8968:5'])
+
   const normativeResponse = await request('/juridico/DEMO-001/consulta', {
     ...mixedRequest, body: { ...mixedRequest.body, pregunta: '¿Qué dice la Ley 8968, artículo 5?' },
   })
@@ -279,7 +340,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.deepEqual(normative.referencias_normativas.map(reference => reference.id), ['8968-5'])
   assert.equal(normative.referencias_normativas[0].catalogo, true)
   assert.equal(normative.referencias_normativas[0].quote,
-    'Texto de prueba del artículo cinco, guardado en el catálogo normativo aislado.')
+    'El consentimiento informado protege los datos personales antes de iniciar el tratamiento.')
   assert.equal(normative.referencias_normativas[0].status, 'vigente')
   assert.equal(normative.referencias_normativas[0].source, 'https://example.test/ley-8968')
   const normativeLog = await db.query(

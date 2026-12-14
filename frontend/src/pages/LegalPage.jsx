@@ -161,10 +161,15 @@ function ContractAnswer({ result, base, followUp, canAudit }) {
         {assertions.map((claim, index) => <li className="work-inset p-4" key={index}>
           {claim.texto !== result.mensaje && claim.texto !== claim.extracto && <p className="mb-2">{claim.texto}</p>}
           <Quote title="Pasaje de respaldo" text={claim.extracto} />
-          <Link className="mt-2 inline-block text-focus underline"
-            {...citationLink(base, claim.cita.id, result)}>
-            Cláusula {claim.cita.clausula} · Versión {claim.cita.version}
-          </Link>
+          {claim.cita.origen === 'normativa'
+            ? <a className="mt-2 inline-block text-focus underline" href={claim.cita.fuente_url}
+              target="_blank" rel="noopener noreferrer">
+              Fuente oficial · {claim.cita.clausula} · Ley {claim.cita.numero_ley}
+            </a>
+            : <Link className="mt-2 inline-block text-focus underline"
+              {...citationLink(base, claim.cita.id, result)}>
+              Cláusula {claim.cita.clausula} · Versión {claim.cita.version}
+            </Link>}
         </li>)}
       </ul>}
       {result.sin_respaldo?.length > 0 && <section aria-labelledby="unsupported-evidence">
@@ -200,10 +205,14 @@ function ContractAnswer({ result, base, followUp, canAudit }) {
       </>}
       <ul className="grid gap-3">
         {sources.map(citation => <li key={citation.id} className="work-source grid gap-2">
-          <p className="work-kicker">Cláusula {citation.clausula} · Versión {citation.version}</p>
+          <p className="work-kicker">{citation.origen === 'normativa'
+            ? `${citation.clausula} · Estado ${legalStatus[citation.estado_normativo] ?? 'sin estado confirmado'} · extracción ${citation.fecha_extraccion}`
+            : `Cláusula ${citation.clausula} · Versión ${citation.version}`}</p>
           <p className="font-semibold">{citation.documento}</p>
           {trace && <p className="text-sm text-silver">{trace.citados.includes(citation.id) ? 'Citado en la respuesta' : 'Recuperado para revisión'}</p>}
-          <Link className="work-secondary w-fit" {...citationLink(base, citation.id, result)}>Abrir fragmento <span aria-hidden="true">→</span></Link>
+          {citation.origen === 'normativa'
+            ? <a className="work-secondary w-fit" href={citation.fuente_url} target="_blank" rel="noopener noreferrer">Abrir norma en SINALEVI</a>
+            : <Link className="work-secondary w-fit" {...citationLink(base, citation.id, result)}>Abrir fragmento</Link>}
         </li>)}
       </ul>
       {trace?.normativa?.length > 0 && <section className="work-stack" aria-labelledby="trace-normative-sources">
@@ -227,7 +236,7 @@ const traceMethods = {
   lectura_directa: 'Se buscó el número de cláusula dentro de los documentos autorizados para esa fecha. Si coinciden varias fuentes, se muestran para revisión.',
   biblioteca: 'Se consultó la biblioteca normativa de LexiNorma.',
   busqueda_documental: 'Se buscaron fragmentos autorizados y vigentes para esa fecha. La consulta no obtuvo fuentes para enviar al modelo.',
-  modelo_con_fuentes: 'El prompt incluyó la directiva del rol, la pregunta, la fecha y fragmentos etiquetados por documento, cláusula y versión. El modelo recibió una regla de abstención.',
+  modelo_con_fuentes: 'Se recuperaron fragmentos autorizados del contrato y art\u00edculos vigentes del cat\u00e1logo. Cada afirmaci\u00f3n exige una cita textual y una fuente verificable.',
   abstencion: 'No se generó una interpretación. Podés pedir una cláusula por número, por ejemplo «¿Qué dice la cláusula 4?».',
 }
 

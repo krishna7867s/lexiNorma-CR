@@ -63,11 +63,11 @@ La actualización del catálogo no es automática: importá un archivo oficial n
 
 ### Referencias normativas en la consola jurídica
 
-`POST /api/juridico/:code/consulta` conserva la cita contractual en `cita` y busca el artículo pedido en `catalogo_leyes` y `catalogo_articulos`, con consultas SQL parametrizadas. Devuelve el fragmento exacto, estado, versión, fuente oficial y fecha de extracción. No manda esos artículos a la IA para interpretarlos; la persona puede revisar el texto y abrir la ficha oficial. La bitácora incluye el identificador de catálogo usado. El campo `estado` puede ser `referencia_normativa` cuando la consulta produce solo referencias legales. La fecha de referencia sigue aplicándose al contrato.
+`POST /api/juridico/:code/consulta` conserva la cita contractual en `cita` y busca los artículos pedidos en `catalogo_leyes` y `catalogo_articulos` con consultas parametrizadas. La consulta exacta de ley y artículo devuelve el texto, estado, versión, fuente oficial y fecha de extracción sin enviarlo a la IA para interpretarlo.
 
 En Rayos X, el resultado muestra el rol, la fecha, el folio y las fuentes autorizadas recuperadas. Distingue cuáles respaldaron una afirmación y explica el método empleado. Para recuperar texto sin un modelo externo, preguntá «¿Qué dice la cláusula 4?». Si el número coincide con varias fuentes vigentes para esa fecha, se muestran para revisión. El resumen del prompt describe los componentes usados en la consulta con modelo, y la bitácora conserva los IDs recuperados.
 
-En preguntas abiertas con un modelo configurado, PostgreSQL intenta primero una coincidencia con todos los términos de búsqueda. Si queda vacía, ordena las coincidencias por términos parciales dentro del conjunto autorizado para la fecha y recupera hasta cuatro fragmentos. El asistente puede responder parcialmente e indicar qué parte de la pregunta quedó sin respaldo.
+En preguntas abiertas con un modelo configurado, el RAG recupera hasta dos fragmentos contractuales permitidos para el usuario y la fecha, y hasta dos artículos del catálogo marcados vigentes. PostgreSQL busca primero todos los términos y luego puede ampliar a coincidencias parciales. El estado, fecha de extracción y enlace SINALEVI viajan con cada artículo; las afirmaciones de IA deben citar un pasaje literal. Si no hay fragmentos que respalden la pregunta, el sistema se abstiene. La fecha de vigencia legal es la de la extracción del catálogo, no una consulta en vivo ni una reconstrucción histórica.
 
 Si una respuesta al Cliente tiene respaldo parcial o insuficiente, elegí **Preparar consulta**. Se abre el Triaje con la pregunta, la fecha y el folio en un borrador editable del mismo expediente. El ticket se registra al pulsar **Registrar consulta**.
 
