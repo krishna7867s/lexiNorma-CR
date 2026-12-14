@@ -47,8 +47,11 @@ function NormativaCatalog({ query, law, update, suffix }) {
     <header className="work-hero">
       <div>
         <h1 id="normativa-title" className="work-title">Normativa costarricense</h1>
-        <p className="mt-2 text-silver">Selección de artículos con referencia oficial de SINALEVI.</p>
+        <p className="mt-2 text-silver">Buscá en los artículos incorporados a LexiNorma o consultá el catálogo oficial de SINALEVI.</p>
       </div>
+      <a className="work-secondary" href="https://www.pgr.go.cr/servicios/sinalevi/" target="_blank" rel="noreferrer">
+        Buscar en SINALEVI (PGR)
+      </a>
     </header>
     <div className="work-card grid gap-3 md:grid-cols-2">
       <label className="grid gap-2">
@@ -65,7 +68,7 @@ function NormativaCatalog({ query, law, update, suffix }) {
       </label>
       <p role="status" className="text-sm text-silver md:col-span-2">{entries.length
         ? `${entries.length} ${entries.length === 1 ? 'artículo encontrado' : 'artículos encontrados'}`
-        : 'No hay coincidencias en la selección de artículos.'}</p>
+        : 'No encontramos coincidencias en LexiNorma. Buscá la norma en SINALEVI.'}</p>
     </div>
     {entries.length > 0 && <ul className="grid gap-3 lg:grid-cols-2">
       {entries.map(entry => <li key={entry.id} className="work-card work-stack">

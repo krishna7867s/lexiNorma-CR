@@ -111,7 +111,8 @@ export default function AgentsPage() {
   const auditFolio = new URLSearchParams(location.search).get('folio')
   const { roles } = useOutletContext()
   const isStaff = roles.some(role => ['Administrador', 'Colaborador'].includes(role))
-  const canConsult = isStaff || roles.includes('Cliente')
+  const isClient = roles.includes('Cliente') && !isStaff
+  const canConsult = isStaff || isClient
   const { data: agents, error } = useRead('')
   const { data: legalCases, error: legalCasesError } = useRead(!agentId && canConsult ? 'expedientes' : null)
   const [legalCase, setLegalCase] = useState('')
@@ -129,7 +130,8 @@ export default function AgentsPage() {
         <div>
           {agentId && <Link className="agent-back" to="/panel/agentes">← Centro de agentes</Link>}
           <h1>{agent?.name ?? 'Centro de agentes'}</h1>
-          {!agentId && <p>Explorá las ocho herramientas y abrí las disponibles para tu rol activo.</p>}
+          {!agentId && <p>{isClient ? 'Consultá documentos de tu expediente o enviá una consulta al equipo.'
+            : 'Explorá las herramientas disponibles para tu rol activo.'}</p>}
         </div>
         {!agentId && available && <p className="agent-count"><strong>{available.length}</strong>
           <span>{available.length === 1 ? 'Herramienta disponible' : 'Herramientas disponibles'}</span></p>}
@@ -149,10 +151,13 @@ export default function AgentsPage() {
           {legalCasesError || (legalCases ? 'No hay expedientes disponibles para las herramientas jurídicas.' : 'Cargando expedientes…')}
         </p>}
         {agentGroups.map(({ title, tools }) => {
+          const entries = Object.entries(tools).filter(([id]) =>
+            !isClient || available.some(item => item.id === id))
+          if (!entries.length) return null
           return <section className="agent-group" key={title}>
             <h2>{title}</h2>
             <ul className="agent-grid">
-              {Object.entries(tools).map(([id, details]) => (
+              {entries.map(([id, details]) => (
                 <AgentCard key={id} details={details} guide={agentGuide[id]}
                   to={available.find(item => item.id === id)?.to}
                   needsCase={canConsult && (id === 'juridico' || (id === 'contradicciones' && isStaff))} />
