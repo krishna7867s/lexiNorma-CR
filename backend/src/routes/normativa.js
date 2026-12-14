@@ -17,7 +17,7 @@ export function createNormativaRouter(pool, requireSession) {
     }
     const { rows } = await pool.query(
       `SELECT l.scij_id::text AS id, l.identificador, l.titulo, l.estado, l.fuente_url,
-              to_char(l.fecha_extraccion, 'YYYY-MM-DD') AS fecha_verificacion,
+              to_char(l.fecha_extraccion, 'YYYY-MM-DD') AS fecha_extraccion,
               a.orden, a.etiqueta,
               CASE WHEN $1 <> '' THEN ts_headline('spanish', a.texto, websearch_to_tsquery('spanish', $1),
                 'MaxFragments=1, MaxWords=45, MinWords=15') ELSE left(a.texto, 300) END AS fragmento

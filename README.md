@@ -49,13 +49,21 @@ Aplicá [019_anulacion_facturas.sql](backend/db/019_anulacion_facturas.sql) desp
 
 ## Biblioteca de normativa costarricense
 
-En el panel, abrí **Normativa**. Buscá por número de ley, artículo o tema y seleccioná **Abrir en Rayos X**. La selección incluye 14 artículos de la Ley 4179, el Código de Trabajo y la Ley 8968. Cada ficha identifica la edición o el pronunciamiento consultado, indica la fecha de revisión y enlaza a SINALEVI. Las fichas distinguen el resumen editorial del fragmento textual cuando hay uno.
+En el panel, abrí **Normativa** y buscá una ley o un tema en el catálogo importado de SINALEVI. Cada resultado muestra el fragmento coincidente, su estado según la extracción, la fecha de extracción y el enlace a la fuente oficial. Esa fecha no significa que SINALEVI se haya consultado en vivo; comprobá cambios posteriores en la ficha oficial.
 
-Los registros editoriales están en `shared/normativa-cr.js`. Para incorporar otro artículo, cotejá el artículo en la fuente oficial y registrá el enlace, la versión y la fecha de consulta. El catálogo es estático y no envía las búsquedas a servicios externos. La vigencia histórica y la actualización automática quedan pendientes.
+`backend/db/026_catalogo_normativo.sql` crea las tablas. El importador acepta el ZIP de LawCodex/SINALEVI en Markdown. Primero validalo sin escribir en la base y luego aplicalo:
+
+```sh
+cd backend
+node --env-file-if-exists=.env scripts/importarCatalogoLeyes.js "RUTA_AL_ZIP"
+node --env-file-if-exists=.env scripts/importarCatalogoLeyes.js "RUTA_AL_ZIP" --aplicar
+```
+
+La actualización del catálogo no es automática: importá un archivo oficial nuevo cuando esté disponible y conservá la fecha de extracción visible.
 
 ### Referencias normativas en la consola jurídica
 
-`POST /api/juridico/:code/consulta` conserva la cita contractual en `cita` y, cuando encuentra coincidencias en la biblioteca, agrega `referencias_normativas`. Cada elemento contiene `id`, `number`, `article`, `title`, `topic` y `summary`. El campo `estado` puede ser `referencia_normativa` cuando la consulta produce solo referencias del catálogo. La fecha de referencia se aplica al contrato. La ficha de cada norma indica la edición consultada y la fecha de revisión para que se pueda verificar su vigencia por separado.
+`POST /api/juridico/:code/consulta` conserva la cita contractual en `cita` y busca el artículo pedido en `catalogo_leyes` y `catalogo_articulos`, con consultas SQL parametrizadas. Devuelve el fragmento exacto, estado, versión, fuente oficial y fecha de extracción. No manda esos artículos a la IA para interpretarlos; la persona puede revisar el texto y abrir la ficha oficial. La bitácora incluye el identificador de catálogo usado. El campo `estado` puede ser `referencia_normativa` cuando la consulta produce solo referencias legales. La fecha de referencia sigue aplicándose al contrato.
 
 En Rayos X, el resultado muestra el rol, la fecha, el folio y las fuentes autorizadas recuperadas. Distingue cuáles respaldaron una afirmación y explica el método empleado. Para recuperar texto sin un modelo externo, preguntá «¿Qué dice la cláusula 4?». Si el número coincide con varias fuentes vigentes para esa fecha, se muestran para revisión. El resumen del prompt describe los componentes usados en la consulta con modelo, y la bitácora conserva los IDs recuperados.
 

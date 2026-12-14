@@ -5,6 +5,7 @@ import ContractUpload from './ContractUpload.jsx'
 
 const control = 'rounded-md border border-line bg-obsidiana px-3 py-2'
 const mainButton = 'work-primary disabled:opacity-60'
+const legalStatus = { vigente: 'vigente', derogada: 'derogada', sin_confirmar: 'vigencia sin confirmar' }
 const costaRicaDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit',
 })
@@ -128,10 +129,19 @@ function LegalForm({ code, date, base, draft, initialMode }) {
         {result.referencias_normativas.map(reference => <li key={reference.id} className="work-inset grid gap-2">
           <p className="work-kicker">Ley {reference.number} · Artículo {reference.article}</p>
           <h3 className="font-semibold">{reference.title}</h3>
-          <p>{reference.summary}</p>
-          <Link className="work-secondary w-fit" to={`/panel/normativa/${encodeURIComponent(reference.id)}`}>
-            Abrir artículo {reference.article} en Rayos X
-          </Link>
+          {reference.catalogo ? <>
+            <p className="text-sm text-silver">{reference.topic} · Estado en catálogo: {legalStatus[reference.status] ?? 'sin estado confirmado'} ·
+              {' '}edición {reference.version ?? 'sin versión registrada'} · extracción del {reference.checkedAt}</p>
+            <blockquote className="work-source work-citation">{reference.quote}</blockquote>
+            <a className="work-secondary w-fit" href={reference.source} target="_blank" rel="noopener noreferrer">
+              Ver ficha oficial de esta edición en SINALEVI
+            </a>
+          </> : <>
+            <p>{reference.summary}</p>
+            <Link className="work-secondary w-fit" to={`/panel/normativa/${encodeURIComponent(reference.id)}`}>
+              Abrir artículo {reference.article} en Rayos X
+            </Link>
+          </>}
         </li>)}
       </ul>
     </section>}
@@ -196,6 +206,18 @@ function ContractAnswer({ result, base, followUp, canAudit }) {
           <Link className="work-secondary w-fit" {...citationLink(base, citation.id, result)}>Abrir fragmento <span aria-hidden="true">→</span></Link>
         </li>)}
       </ul>
+      {trace?.normativa?.length > 0 && <section className="work-stack" aria-labelledby="trace-normative-sources">
+        <h3 id="trace-normative-sources" className="font-semibold">Fuentes del catálogo normativo</h3>
+        <ul className="grid gap-2">
+          {trace.normativa.map(reference => <li key={reference.catalog_id} className="work-inset grid gap-1 p-3">
+            <p>Ley {reference.number} · artículo {reference.article} · {legalStatus[reference.status] ?? 'sin estado confirmado'}</p>
+            <p className="text-sm text-silver">Extracción {reference.checkedAt}</p>
+            <a className="text-focus underline" href={reference.source} target="_blank" rel="noopener noreferrer">
+              Abrir fuente oficial
+            </a>
+          </li>)}
+        </ul>
+      </section>}
     </aside>}
   </div>
 }

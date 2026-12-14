@@ -52,7 +52,7 @@ function NormativaCatalog({ query, law, update, suffix }) {
     <header className="work-hero">
       <div>
         <h1 id="normativa-title" className="work-title">Normativa costarricense</h1>
-        <p className="mt-2 text-silver">Catálogo oficial de SINALEVI (Procuraduría General de la República), con enlace a cada norma y fecha de verificación.</p>
+        <p className="mt-2 text-silver">Catálogo de leyes y artículos de SINALEVI (Procuraduría General de la República). La fecha indica cuándo se extrajo la ficha del catálogo.</p>
       </div>
       <a className="work-secondary" href="https://sinalevi.go.cr/" target="_blank" rel="noreferrer">
         Abrir SINALEVI
@@ -84,7 +84,7 @@ function NormativaCatalog({ query, law, update, suffix }) {
           <h2 className="work-heading mt-1">{row.titulo}</h2>
           <p className="mt-2 break-words">{highlight(row.fragmento)}</p>
         </div>
-        <p className="text-sm text-silver">Verificado en SINALEVI el <time dateTime={row.fecha_verificacion}>{row.fecha_verificacion}</time>. Confirmá la vigencia en la ficha oficial.</p>
+        <p className="text-sm text-silver">Ficha extraída el <time dateTime={row.fecha_extraccion}>{row.fecha_extraccion}</time>. El estado corresponde a esa extracción; comprobá cambios posteriores en la fuente oficial.</p>
         <a className="work-primary w-fit" href={row.fuente_url} target="_blank" rel="noopener noreferrer">Ver norma en SINALEVI</a>
       </li>)}
     </ul>}

@@ -55,6 +55,24 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   }
   await migration('029_historial_respuestas_tickets.sql')
   await migration('030_aprobaciones_humanas.sql')
+  await db.query(`INSERT INTO public.catalogo_leyes
+      (scij_id, identificador, titulo, tipo, fecha_norma, estado, version, fuente_url, fecha_extraccion, ruta_origen)
+    VALUES (8968, 'Ley 8968', 'Ley de prueba para consulta normativa', 'ley', '2011-08-05', 'vigente',
+      'fixture vigente', 'https://example.test/ley-8968', '2026-12-01', 'fixture/8968.md')`)
+  await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
+    VALUES (8968, 5, 'Artículo 5', 'Texto de prueba del artículo cinco, guardado en el catálogo normativo aislado.')`)
+  await db.query(`INSERT INTO public.catalogo_leyes
+      (scij_id, identificador, titulo, tipo, fecha_norma, estado, version, fuente_url, fecha_extraccion, ruta_origen)
+    VALUES (8969, 'Ley 8968', 'Edición anterior de prueba', 'ley', '2011-08-05', 'derogada', 'fixture anterior',
+      'https://example.test/ley-8968-anterior', '2026-12-02', 'fixture/8968-anterior.md')`)
+  await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
+    VALUES (8969, 5, 'Artículo 5', 'Texto derogado de prueba que no debe ser la fuente preferida.')`)
+  await db.query(`INSERT INTO public.catalogo_leyes
+      (scij_id, identificador, titulo, tipo, fecha_norma, estado, version, fuente_url, fecha_extraccion, ruta_origen)
+    VALUES (2, '2', 'Código de Trabajo', 'código', '1943-08-27', 'vigente', 'fixture vigente',
+      'https://example.test/codigo-trabajo', '2026-12-01', 'fixture/codigo-trabajo.md')`)
+  await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
+    VALUES (2, 28, 'Artículo 28', 'Texto de prueba del artículo veintiocho, guardado en el catálogo normativo aislado.')`)
   const password = 'ContratoBeta2026!'
   const hash = await bcrypt.hash(password, 10)
   await db.query(`INSERT INTO public.usuarios (nombre_completo, correo, password_hash)
@@ -253,9 +271,21 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   })
   assert.equal(normativeResponse.status, 200)
   const normative = await normativeResponse.json()
+  const catalogSearch = await (await request('/normativa/buscar?ley=8968', { cookie: maria, address: '192.0.2.44' })).json()
+  assert.equal(catalogSearch[0].fecha_extraccion, '2026-12-01')
+  assert.equal(catalogSearch[0].fecha_verificacion, undefined)
   assert.equal(normative.estado, 'referencia_normativa')
   assert.equal(normative.cita, undefined)
   assert.deepEqual(normative.referencias_normativas.map(reference => reference.id), ['8968-5'])
+  assert.equal(normative.referencias_normativas[0].catalogo, true)
+  assert.equal(normative.referencias_normativas[0].quote,
+    'Texto de prueba del artículo cinco, guardado en el catálogo normativo aislado.')
+  assert.equal(normative.referencias_normativas[0].status, 'vigente')
+  assert.equal(normative.referencias_normativas[0].source, 'https://example.test/ley-8968')
+  const normativeLog = await db.query(
+    'SELECT contexto_rag_ids FROM public.bitacoras_agentes WHERE id_bitacora = $1', [normative.folio],
+  )
+  assert.deepEqual(normativeLog.rows[0].contexto_rag_ids, ['norma:8968:5'])
 
   const absentResponse = await request('/juridico/DEMO-001/consulta', {
     ...mixedRequest, body: { ...mixedRequest.body, pregunta: '¿Qué dice la Ley 8968, artículo 999?' },
