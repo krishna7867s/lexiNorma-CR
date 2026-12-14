@@ -1,0 +1,898 @@
+{
+  "id": "704882f29db54467",
+  "name": "LexiNorma CR - Facturas por correo (borrador avanzado)",
+  "nodes": [
+    {
+      "parameters": {
+        "format": "resolved",
+        "dataPropertyAttachmentsPrefixName": "adjunto_",
+        "options": {}
+      },
+      "id": "22381854-bc72-4f36-9fe8-d2cd7c0ccdd2",
+      "name": "Leer buzón de facturas",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-url",
+              "name": "config.urlExpress",
+              "type": "string",
+              "value": "http://127.0.0.1:3000"
+            },
+            {
+              "id": "cfg-from",
+              "name": "config.remitente",
+              "type": "string",
+              "value": "facturas@example.invalid"
+            },
+            {
+              "id": "cfg-to",
+              "name": "config.destinatarios",
+              "type": "string",
+              "value": "equipo@example.invalid"
+            },
+            {
+              "id": "cfg-ia",
+              "name": "config.iaActivada",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "cfg-model",
+              "name": "config.modeloIA",
+              "type": "string",
+              "value": "deepseek-flash"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "stripBinary": false
+        }
+      },
+      "id": "34cc3201-4048-4a79-8a3d-cf1340f89e4c",
+      "name": "Configuración",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Un item por adjunto. Un adjunto inválido no detiene a los demás.\nconst { createHash } = require('crypto');\nconst MAX_BYTES = 2 * 1024 * 1024; // 2 MiB\nconst salida = [];\nconst correos = $input.all();\n\nfor (let i = 0; i < correos.length; i++) {\n  const correo = correos[i];\n  const j = correo.json || {};\n  const cabeceras = j.headers || {};\n  const idBase = String(j.messageId || cabeceras['message-id'] || (String(j.date || '') + '|' + i + '|' + $execution.id));\n  const correoRef = createHash('sha256').update(idBase).digest('hex').slice(0, 12);\n  const fecha = j.date ? new Date(j.date) : new Date();\n  const recibido = isNaN(fecha.getTime()) ? new Date().toISOString() : fecha.toISOString();\n  const adjuntos = Object.entries(correo.binary || {});\n  const total = adjuntos.length;\n\n  if (total === 0) {\n    salida.push({ json: { correoRef, recibido, adjunto: 0, totalAdjuntos: 0, estado: 'ignorado', motivo: 'El correo no trae adjuntos' }, pairedItem: { item: i } });\n    continue;\n  }\n\n  for (let n = 0; n < total; n++) {\n    const clave = adjuntos[n][0];\n    const adj = adjuntos[n][1];\n    const base = { correoRef, recibido, adjunto: n + 1, totalAdjuntos: total };\n    const nombre = String(adj.fileName || '').toLowerCase();\n\n    if (!nombre.endsWith('.xml')) {\n      salida.push({ json: { ...base, estado: 'ignorado', motivo: 'No es un archivo .xml' }, pairedItem: { item: i } });\n      continue;\n    }\n    let buffer;\n    try {\n      buffer = await this.helpers.getBinaryDataBuffer(i, clave);\n    } catch (e) {\n      salida.push({ json: { ...base, estado: 'omitido', motivo: 'No se pudo leer el adjunto XML' }, pairedItem: { item: i } });\n      continue;\n    }\n    if (!buffer.length) {\n      salida.push({ json: { ...base, estado: 'omitido', motivo: 'XML vacío' }, pairedItem: { item: i } });\n      continue;\n    }\n    if (buffer.length > MAX_BYTES) {\n      salida.push({ json: { ...base, estado: 'omitido', motivo: 'XML supera 2 MiB (' + (buffer.length / 1048576).toFixed(2) + ' MiB)' }, pairedItem: { item: i } });\n      continue;\n    }\n    // Huella sobre los bytes originales: es la clave de idempotencia.\n    const sha256 = createHash('sha256').update(buffer).digest('hex');\n    salida.push({\n      json: { ...base, estado: 'pendiente', sha256, huella: sha256.slice(0, 12), bytes: buffer.length },\n      binary: { xml: { ...adj, mimeType: 'application/xml' } },\n      pairedItem: { item: i },\n    });\n  }\n}\nreturn salida;"
+      },
+      "id": "710fabc6-2192-43bd-bd2e-0465ae3f0cbe",
+      "name": "Validar adjuntos y calcular huella",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "pendiente",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "187f1bea-e493-46b9-862b-3dafdf62372b",
+      "name": "¿Adjunto XML registrable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuración').first().json.config.urlExpress }}/api/automatizaciones/facturas-correo",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.sha256 }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/xml"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "xml",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "f6ce996a-a179-4abc-b7bc-2d21d2e90aa6",
+      "name": "Registrar en Express (intento 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1936,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const FUENTE = '¿Adjunto XML registrable?';\nconst SALIDA_FUENTE = 0;\nconst INTENTO = 1;\nconst MAX_INTENTOS = 3;\nconst entradas = $(FUENTE).all(SALIDA_FUENTE);\nconst respuestas = $input.all();\nconst folioValido = (v) => (typeof v === 'string' || typeof v === 'number') && /^[A-Za-z0-9_-]{1,40}$/.test(String(v));\n\nreturn respuestas.map((r, idx) => {\n  const pi = Array.isArray(r.pairedItem) ? r.pairedItem[0] : r.pairedItem;\n  const k = pi && typeof pi.item === 'number' ? pi.item : idx;\n  const orig = entradas[k] || entradas[idx];\n  const o = orig.json;\n  const res = r.json || {};\n  const status = typeof res.statusCode === 'number' ? res.statusCode : null;\n  const body = res.body && typeof res.body === 'object' ? res.body : {};\n  const codigo = typeof body.codigo === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(body.codigo) ? body.codigo : null;\n  let estado; let motivo; let folio = null;\n\n  if (status === null) { estado = 'temporal'; motivo = 'Sin respuesta de Express (red o tiempo de espera)'; }\n  else if (status === 201 && body.creada !== false && folioValido(body.id)) { estado = 'registrada'; folio = String(body.id); motivo = 'Factura nueva registrada'; }\n  else if (status === 201) { estado = 'revision'; motivo = 'Express respondió 201 sin folio válido'; }\n  else if (status === 200 && body.creada === false) { estado = 'duplicada'; folio = folioValido(body.id) ? String(body.id) : null; motivo = 'Adjunto ya registrado antes'; }\n  else if (status === 200) { estado = 'revision'; motivo = 'Express respondió 200 sin creada:false (contrato inesperado)'; }\n  else if (status === 401 || status === 403) { estado = 'revision'; motivo = 'Express rechazó la credencial de n8n (HTTP ' + status + ')'; }\n  else if (status === 409) { estado = 'revision'; motivo = 'Conflicto de idempotencia en Express (HTTP 409)'; }\n  else if (status === 408 || status === 425 || status === 429 || status >= 500) { estado = 'temporal'; motivo = 'Express no disponible temporalmente (HTTP ' + status + ')'; }\n  else if (status >= 400) { estado = 'rechazada'; motivo = 'Express rechazó el XML (HTTP ' + status + (codigo ? ', ' + codigo : '') + ')'; }\n  else { estado = 'revision'; motivo = 'Respuesta inesperada de Express (HTTP ' + status + ')'; }\n\n  if (estado === 'temporal' && INTENTO >= MAX_INTENTOS) {\n    estado = 'fallo_temporal';\n    motivo = motivo + '; se agotaron ' + MAX_INTENTOS + ' intentos';\n  }\n\n  const json = { correoRef: o.correoRef, recibido: o.recibido, adjunto: o.adjunto, totalAdjuntos: o.totalAdjuntos, huella: o.huella, estado, folio, motivo, intentos: INTENTO, httpStatus: status };\n  if (estado === 'temporal') {\n    // Se conserva la misma clave de idempotencia y los bytes originales para el reintento.\n    json.sha256 = o.sha256;\n    return { json, binary: orig.binary, pairedItem: { item: k } };\n  }\n  return { json, pairedItem: { item: k } };\n});"
+      },
+      "id": "57bb73e7-4b01-4c0a-8474-fad18b389c66",
+      "name": "Clasificar respuesta (intento 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2192,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "temporal",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f7b9c19d-17f3-4607-b385-1436ad5e0cbd",
+      "name": "¿Fallo temporal? (intento 1)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2416,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "e7cbf8c7-c54d-41c8-9a9a-ccc46e183941",
+      "name": "Esperar 30 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2608,
+        0
+      ],
+      "webhookId": "6a4a0857-3801-450e-8dda-cb615f5f7584"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuración').first().json.config.urlExpress }}/api/automatizaciones/facturas-correo",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.sha256 }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/xml"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "xml",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "699bd462-ddb3-41a4-a5c7-2a97b036bb17",
+      "name": "Registrar en Express (intento 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2832,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const FUENTE = 'Esperar 30 s';\nconst SALIDA_FUENTE = 0;\nconst INTENTO = 2;\nconst MAX_INTENTOS = 3;\nconst entradas = $(FUENTE).all(SALIDA_FUENTE);\nconst respuestas = $input.all();\nconst folioValido = (v) => (typeof v === 'string' || typeof v === 'number') && /^[A-Za-z0-9_-]{1,40}$/.test(String(v));\n\nreturn respuestas.map((r, idx) => {\n  const pi = Array.isArray(r.pairedItem) ? r.pairedItem[0] : r.pairedItem;\n  const k = pi && typeof pi.item === 'number' ? pi.item : idx;\n  const orig = entradas[k] || entradas[idx];\n  const o = orig.json;\n  const res = r.json || {};\n  const status = typeof res.statusCode === 'number' ? res.statusCode : null;\n  const body = res.body && typeof res.body === 'object' ? res.body : {};\n  const codigo = typeof body.codigo === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(body.codigo) ? body.codigo : null;\n  let estado; let motivo; let folio = null;\n\n  if (status === null) { estado = 'temporal'; motivo = 'Sin respuesta de Express (red o tiempo de espera)'; }\n  else if (status === 201 && body.creada !== false && folioValido(body.id)) { estado = 'registrada'; folio = String(body.id); motivo = 'Factura nueva registrada'; }\n  else if (status === 201) { estado = 'revision'; motivo = 'Express respondió 201 sin folio válido'; }\n  else if (status === 200 && body.creada === false) { estado = 'duplicada'; folio = folioValido(body.id) ? String(body.id) : null; motivo = 'Adjunto ya registrado antes'; }\n  else if (status === 200) { estado = 'revision'; motivo = 'Express respondió 200 sin creada:false (contrato inesperado)'; }\n  else if (status === 401 || status === 403) { estado = 'revision'; motivo = 'Express rechazó la credencial de n8n (HTTP ' + status + ')'; }\n  else if (status === 409) { estado = 'revision'; motivo = 'Conflicto de idempotencia en Express (HTTP 409)'; }\n  else if (status === 408 || status === 425 || status === 429 || status >= 500) { estado = 'temporal'; motivo = 'Express no disponible temporalmente (HTTP ' + status + ')'; }\n  else if (status >= 400) { estado = 'rechazada'; motivo = 'Express rechazó el XML (HTTP ' + status + (codigo ? ', ' + codigo : '') + ')'; }\n  else { estado = 'revision'; motivo = 'Respuesta inesperada de Express (HTTP ' + status + ')'; }\n\n  if (estado === 'temporal' && INTENTO >= MAX_INTENTOS) {\n    estado = 'fallo_temporal';\n    motivo = motivo + '; se agotaron ' + MAX_INTENTOS + ' intentos';\n  }\n\n  const json = { correoRef: o.correoRef, recibido: o.recibido, adjunto: o.adjunto, totalAdjuntos: o.totalAdjuntos, huella: o.huella, estado, folio, motivo, intentos: INTENTO, httpStatus: status };\n  if (estado === 'temporal') {\n    // Se conserva la misma clave de idempotencia y los bytes originales para el reintento.\n    json.sha256 = o.sha256;\n    return { json, binary: orig.binary, pairedItem: { item: k } };\n  }\n  return { json, pairedItem: { item: k } };\n});"
+      },
+      "id": "89e4d3a5-9bba-4075-8bd3-5b68b160cb90",
+      "name": "Clasificar respuesta (intento 2)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3056,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "temporal",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f8f80f73-be78-4050-841c-8f2995f83570",
+      "name": "¿Fallo temporal? (intento 2)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "minutes"
+      },
+      "id": "d23c2a4d-69fd-4c8b-b3b8-cc8f91fbc744",
+      "name": "Esperar 2 min",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3504,
+        -80
+      ],
+      "webhookId": "d4b72e05-cd19-49dc-add3-0339b6f14e4f"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuración').first().json.config.urlExpress }}/api/automatizaciones/facturas-correo",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.sha256 }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/xml"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "xml",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "8f7ba291-e898-437f-87bd-0471e58fd744",
+      "name": "Registrar en Express (intento 3)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3728,
+        -80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const FUENTE = 'Esperar 2 min';\nconst SALIDA_FUENTE = 0;\nconst INTENTO = 3;\nconst MAX_INTENTOS = 3;\nconst entradas = $(FUENTE).all(SALIDA_FUENTE);\nconst respuestas = $input.all();\nconst folioValido = (v) => (typeof v === 'string' || typeof v === 'number') && /^[A-Za-z0-9_-]{1,40}$/.test(String(v));\n\nreturn respuestas.map((r, idx) => {\n  const pi = Array.isArray(r.pairedItem) ? r.pairedItem[0] : r.pairedItem;\n  const k = pi && typeof pi.item === 'number' ? pi.item : idx;\n  const orig = entradas[k] || entradas[idx];\n  const o = orig.json;\n  const res = r.json || {};\n  const status = typeof res.statusCode === 'number' ? res.statusCode : null;\n  const body = res.body && typeof res.body === 'object' ? res.body : {};\n  const codigo = typeof body.codigo === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(body.codigo) ? body.codigo : null;\n  let estado; let motivo; let folio = null;\n\n  if (status === null) { estado = 'temporal'; motivo = 'Sin respuesta de Express (red o tiempo de espera)'; }\n  else if (status === 201 && body.creada !== false && folioValido(body.id)) { estado = 'registrada'; folio = String(body.id); motivo = 'Factura nueva registrada'; }\n  else if (status === 201) { estado = 'revision'; motivo = 'Express respondió 201 sin folio válido'; }\n  else if (status === 200 && body.creada === false) { estado = 'duplicada'; folio = folioValido(body.id) ? String(body.id) : null; motivo = 'Adjunto ya registrado antes'; }\n  else if (status === 200) { estado = 'revision'; motivo = 'Express respondió 200 sin creada:false (contrato inesperado)'; }\n  else if (status === 401 || status === 403) { estado = 'revision'; motivo = 'Express rechazó la credencial de n8n (HTTP ' + status + ')'; }\n  else if (status === 409) { estado = 'revision'; motivo = 'Conflicto de idempotencia en Express (HTTP 409)'; }\n  else if (status === 408 || status === 425 || status === 429 || status >= 500) { estado = 'temporal'; motivo = 'Express no disponible temporalmente (HTTP ' + status + ')'; }\n  else if (status >= 400) { estado = 'rechazada'; motivo = 'Express rechazó el XML (HTTP ' + status + (codigo ? ', ' + codigo : '') + ')'; }\n  else { estado = 'revision'; motivo = 'Respuesta inesperada de Express (HTTP ' + status + ')'; }\n\n  if (estado === 'temporal' && INTENTO >= MAX_INTENTOS) {\n    estado = 'fallo_temporal';\n    motivo = motivo + '; se agotaron ' + MAX_INTENTOS + ' intentos';\n  }\n\n  const json = { correoRef: o.correoRef, recibido: o.recibido, adjunto: o.adjunto, totalAdjuntos: o.totalAdjuntos, huella: o.huella, estado, folio, motivo, intentos: INTENTO, httpStatus: status };\n  if (estado === 'temporal') {\n    // Se conserva la misma clave de idempotencia y los bytes originales para el reintento.\n    json.sha256 = o.sha256;\n    return { json, binary: orig.binary, pairedItem: { item: k } };\n  }\n  return { json, pairedItem: { item: k } };\n});"
+      },
+      "id": "c0ca4a20-485f-4015-b568-63c5264ceaec",
+      "name": "Clasificar respuesta (intento 3)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3952,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "b6dbc68e-e1d2-466f-b624-2faf164df2ed",
+      "name": "Unir resultados de adjuntos",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        4176,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Un item por correo con conteos, folios, próximos pasos y plantilla local.\nconst LF = String.fromCharCode(10);\nconst cfg = $('Configuración').first().json.config || {};\nconst grupos = {};\nfor (const it of $input.all()) {\n  const r = it.json;\n  if (!r || !r.correoRef) continue;\n  if (!grupos[r.correoRef]) grupos[r.correoRef] = { correoRef: r.correoRef, recibido: r.recibido, totalAdjuntos: r.totalAdjuntos, resultados: [] };\n  grupos[r.correoRef].resultados.push({ adjunto: r.adjunto, huella: r.huella || null, estado: r.estado, folio: r.folio || null, motivo: r.motivo, intentos: r.intentos || 0 });\n}\n\nconst PASOS = {\n  rechazada: 'Pedí al emisor un XML corregido; Express no lo registró.',\n  revision: 'Revisá la respuesta de Express y la credencial de n8n antes de reenviar el adjunto.',\n  fallo_temporal: 'Reenviá el correo al buzón cuando Express esté disponible; la huella evita duplicados.',\n  omitido: 'Solicitá una versión válida del XML (no vacía y de hasta 2 MiB).',\n};\nconst ETIQUETA = { rechazada: 'Rechazado', revision: 'Requiere revisión', fallo_temporal: 'Fallo temporal', omitido: 'Omitido' };\n\nreturn Object.values(grupos).map((g) => {\n  const res = g.resultados.sort((a, b) => a.adjunto - b.adjunto);\n  const de = (e) => res.filter((x) => x.estado === e);\n  const nuevas = de('registrada');\n  const duplicadas = de('duplicada');\n  const excepciones = res.filter((x) => ['rechazada', 'revision', 'fallo_temporal', 'omitido'].includes(x.estado));\n  const ignorados = de('ignorado');\n  const conteo = { nuevas: nuevas.length, duplicadas: duplicadas.length, rechazadas: de('rechazada').length, revision: de('revision').length, fallosTemporales: de('fallo_temporal').length, omitidos: de('omitido').length, ignorados: ignorados.length };\n  const fecha = new Date(g.recibido).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });\n  const ref = 'adjunto ';\n\n  const lineas = [];\n  lineas.push('Correo recibido: ' + fecha + ' (ref. ' + g.correoRef + ')');\n  lineas.push('Resultado: ' + conteo.nuevas + ' nuevas, ' + conteo.duplicadas + ' duplicadas, ' + conteo.rechazadas + ' rechazadas, ' + conteo.revision + ' por revisar, ' + conteo.fallosTemporales + ' fallos temporales, ' + conteo.omitidos + ' omitidos, ' + conteo.ignorados + ' no XML.');\n  lineas.push('');\n  lineas.push('Facturas nuevas registradas:');\n  for (const x of nuevas) lineas.push('- Folio ' + x.folio + ' (' + ref + x.adjunto + ' de ' + g.totalAdjuntos + ')');\n  lineas.push('');\n  lineas.push('Qué revisar:');\n  lineas.push('- Abrí cada folio nuevo en LexiNorma CR y confirmá el expediente receptor, montos e impuestos que validó Express.');\n  for (const x of excepciones) {\n    lineas.push('- ' + ETIQUETA[x.estado] + ': ' + ref + x.adjunto + (x.huella ? ' (huella ' + x.huella + ')' : '') + '. ' + x.motivo + '. ' + PASOS[x.estado]);\n  }\n  if (duplicadas.length) {\n    lineas.push('');\n    lineas.push('Duplicados (sin acción): ' + duplicadas.map((x) => (x.folio ? 'folio ' + x.folio : ref + x.adjunto)).join(', ') + '.');\n  }\n\n  const resumenLocal = excepciones.length\n    ? excepciones.length + ' adjunto(s) requieren atención: ' + conteo.rechazadas + ' rechazado(s), ' + conteo.revision + ' por revisar, ' + conteo.fallosTemporales + ' con fallo temporal y ' + conteo.omitidos + ' omitido(s). Seguí los próximos pasos indicados arriba.'\n    : '';\n\n  // Entrada saneada para la IA: solo estados y motivos generados por este flujo.\n  const entradaIA = excepciones.map((x) => ({ estado: x.estado, motivo: x.motivo }));\n  const alertaSinNuevas = excepciones.length && !nuevas.length\n    ? 'Correo ' + g.correoRef + ': ' + excepciones.length + ' adjunto(s) requieren revisión y no se registró ninguna factura nueva (' + excepciones.map((x) => ETIQUETA[x.estado] + ' ' + ref + x.adjunto).join('; ') + ')'\n    : '';\n\n  return {\n    json: {\n      correoRef: g.correoRef,\n      recibido: g.recibido,\n      conteo,\n      folios: nuevas.map((x) => x.folio),\n      resultados: res,\n      hayNuevas: nuevas.length > 0,\n      requiereAtencion: excepciones.length > 0 && nuevas.length === 0,\n      usarIA: cfg.iaActivada === true && excepciones.length > 0 && nuevas.length > 0,\n      entradaIA,\n      asunto: '[LexiNorma CR] ' + nuevas.length + ' factura(s) nueva(s)' + (excepciones.length ? ' y ' + excepciones.length + ' adjunto(s) por revisar' : '') + ' - ref. ' + g.correoRef,\n      cuerpoBase: lineas.join(LF),\n      resumenLocal,\n      alertaSinNuevas,\n      estadoRegistro: nuevas.length ? 'registrada' : 'sin_registros_nuevos',\n      estadoAviso: nuevas.length ? 'pendiente_envio' : 'no_aplica',\n    },\n  };\n});"
+      },
+      "id": "60289ac3-d24a-4f43-8a91-93a1b29f07fe",
+      "name": "Consolidar resultados por correo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hayNuevas }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "03dde5a2-9a19-4174-a02f-1b2391d1b0c6",
+      "name": "¿Hay facturas nuevas?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.usarIA }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2430130-5d2b-4f56-a8c0-835280d8735f",
+      "name": "¿Redactar excepciones con IA?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2688,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.deepseek.com/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "deepSeekApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Configuración').first().json.config.modeloIA, max_tokens: 200, temperature: 0.2, messages: [ { role: 'system', content: 'Redactás en español de Costa Rica un resumen interno de máximo 3 oraciones sobre excepciones en la recepción de facturas. Usá solo los estados y motivos recibidos. No inventés montos, nombres, folios, correos ni enlaces. No aprobés gastos ni indiqués destinatarios.' }, { role: 'user', content: JSON.stringify($json.entradaIA) } ] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "a07f9ecb-6da6-42c6-84c9-b603bedda105",
+      "name": "Redactar resumen de excepciones (DeepSeek, opcional)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2912,
+        -80
+      ],
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Usa el texto de la IA solo si pasa la validación; si no, la plantilla local.\nconst LF = String.fromCharCode(10);\nconst base = $('Consolidar resultados por correo').item.json;\nconst r = $json || {};\nconst choices = Array.isArray(r.choices) ? r.choices : [];\nconst candidato = choices.length && choices[0].message && typeof choices[0].message.content === 'string' ? choices[0].message.content.trim() : '';\nconst prohibido = /(@|https?:|www[.]|<|>|[0-9]{6,}|aprob|autoriz|pag[aá]|transfer)/i;\nconst iaValida = base.usarIA && candidato.length >= 20 && candidato.length <= 800 && !prohibido.test(candidato);\nconst resumen = iaValida ? candidato : base.resumenLocal;\nconst origen = iaValida ? 'redactado con IA a partir de estados saneados' : 'plantilla local';\nconst partes = [base.cuerpoBase];\nif (resumen) {\n  partes.push('');\n  partes.push('Resumen de excepciones (' + origen + '):');\n  partes.push(resumen);\n}\npartes.push('');\npartes.push('Aviso automático interno de n8n. No responde al remitente ni reenvía los adjuntos.');\nreturn { json: { correoRef: base.correoRef, folios: base.folios, asunto: base.asunto, cuerpo: partes.join(LF), resumenOrigen: origen, estadoRegistro: base.estadoRegistro, estadoAviso: 'pendiente_envio' } };"
+      },
+      "id": "8913aeea-293f-4437-85ee-9063430b8538",
+      "name": "Componer aviso interno",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Configuración').first().json.config.remitente }}",
+        "toEmail": "={{ $('Configuración').first().json.config.destinatarios }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "text",
+        "text": "={{ $json.cuerpo }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "01351156-4585-42b3-87ba-d256f60d26c9",
+      "name": "Enviar aviso al equipo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3392,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "webhookId": "fc4902f6-e817-4ec7-aab7-b41f7c5d0931",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.requiereAtencion }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "980c6b32-4f45-46fa-844a-4201be7e92bb",
+      "name": "¿Excepciones sin facturas nuevas?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2688,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $input.all().map(i => i.json.alertaSinNuevas).join(' | ') }}"
+      },
+      "id": "936ad0c9-4fc4-43db-aafe-e4e5edb37a0e",
+      "name": "Marcar ejecución para revisión",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2912,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Leer buzón de facturas": {
+      "main": [
+        [
+          {
+            "node": "Configuración",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuración": {
+      "main": [
+        [
+          {
+            "node": "Validar adjuntos y calcular huella",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar adjuntos y calcular huella": {
+      "main": [
+        [
+          {
+            "node": "¿Adjunto XML registrable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Adjunto XML registrable?": {
+      "main": [
+        [
+          {
+            "node": "Registrar en Express (intento 1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unir resultados de adjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar en Express (intento 1)": {
+      "main": [
+        [
+          {
+            "node": "Clasificar respuesta (intento 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar respuesta (intento 1)": {
+      "main": [
+        [
+          {
+            "node": "¿Fallo temporal? (intento 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Fallo temporal? (intento 1)": {
+      "main": [
+        [
+          {
+            "node": "Esperar 30 s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unir resultados de adjuntos",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Esperar 30 s": {
+      "main": [
+        [
+          {
+            "node": "Registrar en Express (intento 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar en Express (intento 2)": {
+      "main": [
+        [
+          {
+            "node": "Clasificar respuesta (intento 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar respuesta (intento 2)": {
+      "main": [
+        [
+          {
+            "node": "¿Fallo temporal? (intento 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Fallo temporal? (intento 2)": {
+      "main": [
+        [
+          {
+            "node": "Esperar 2 min",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unir resultados de adjuntos",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Esperar 2 min": {
+      "main": [
+        [
+          {
+            "node": "Registrar en Express (intento 3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar en Express (intento 3)": {
+      "main": [
+        [
+          {
+            "node": "Clasificar respuesta (intento 3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar respuesta (intento 3)": {
+      "main": [
+        [
+          {
+            "node": "Unir resultados de adjuntos",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Unir resultados de adjuntos": {
+      "main": [
+        [
+          {
+            "node": "Consolidar resultados por correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar resultados por correo": {
+      "main": [
+        [
+          {
+            "node": "¿Hay facturas nuevas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay facturas nuevas?": {
+      "main": [
+        [
+          {
+            "node": "¿Redactar excepciones con IA?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Excepciones sin facturas nuevas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Redactar excepciones con IA?": {
+      "main": [
+        [
+          {
+            "node": "Redactar resumen de excepciones (DeepSeek, opcional)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Componer aviso interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redactar resumen de excepciones (DeepSeek, opcional)": {
+      "main": [
+        [
+          {
+            "node": "Componer aviso interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Componer aviso interno": {
+      "main": [
+        [
+          {
+            "node": "Enviar aviso al equipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Excepciones sin facturas nuevas?": {
+      "main": [
+        [
+          {
+            "node": "Marcar ejecución para revisión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "America/Costa_Rica",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "nodeGroups": [
+    {
+      "id": "f98e7203-a247-4102-9f56-5dafe0058b16",
+      "name": "Validar adjuntos recibidos",
+      "nodeIds": [
+        "34cc3201-4048-4a79-8a3d-cf1340f89e4c",
+        "710fabc6-2192-43bd-bd2e-0465ae3f0cbe"
+      ],
+      "description": "Cada adjunto del correo se evalúa por separado: XML de hasta 2 MiB pasa con su huella; el resto queda omitido con su motivo"
+    },
+    {
+      "id": "6fa1ced2-e1d1-425e-a095-c344a36f7899",
+      "name": "Registrar facturas",
+      "nodeIds": [
+        "187f1bea-e493-46b9-862b-3dafdf62372b",
+        "f6ce996a-a179-4abc-b7bc-2d21d2e90aa6",
+        "57bb73e7-4b01-4c0a-8474-fad18b389c66",
+        "f7b9c19d-17f3-4607-b385-1436ad5e0cbd",
+        "e7cbf8c7-c54d-41c8-9a9a-ccc46e183941",
+        "699bd462-ddb3-41a4-a5c7-2a97b036bb17",
+        "89e4d3a5-9bba-4075-8bd3-5b68b160cb90",
+        "f8f80f73-be78-4050-841c-8f2995f83570",
+        "d23c2a4d-69fd-4c8b-b3b8-cc8f91fbc744",
+        "8f7ba291-e898-437f-87bd-0471e58fd744",
+        "c0ca4a20-485f-4015-b568-63c5264ceaec",
+        "b6dbc68e-e1d2-466f-b624-2faf164df2ed"
+      ],
+      "description": "Envía cada XML al backend con la misma clave; reintenta hasta 3 veces solo fallos temporales y clasifica nuevas, duplicadas y rechazos"
+    },
+    {
+      "id": "b612c76f-bc12-4be5-a9c4-0e26302aa501",
+      "name": "Resumir y avisar al equipo",
+      "nodeIds": [
+        "60289ac3-d24a-4f43-8a91-93a1b29f07fe",
+        "03dde5a2-9a19-4174-a02f-1b2391d1b0c6",
+        "980c6b32-4f45-46fa-844a-4201be7e92bb",
+        "936ad0c9-4fc4-43db-aafe-e4e5edb37a0e",
+        "c2430130-5d2b-4f56-a8c0-835280d8735f",
+        "a07f9ecb-6da6-42c6-84c9-b603bedda105",
+        "8913aeea-293f-4437-85ee-9063430b8538",
+        "01351156-4585-42b3-87ba-d256f60d26c9"
+      ],
+      "description": "Un aviso interno por correo con folios y próximos pasos si hubo facturas nuevas; si solo hubo excepciones, la ejecución queda marcada"
+    }
+  ]
+}
