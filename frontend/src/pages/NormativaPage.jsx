@@ -1,10 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { apiRequest } from '../authApi.js'
 import { normativaCR } from '../../../shared/normativa-cr.js'
 
 const base = '/panel/normativa'
-const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-const laws = [...new Map(normativaCR.map(entry => [entry.number, entry.title]))]
-const words = text => normalize(text).match(/[a-z0-9]+/g) ?? []
 
 export default function NormativaPage() {
   const { reference } = useParams()
@@ -28,59 +27,75 @@ export default function NormativaPage() {
 }
 
 function NormativaCatalog({ query, law, update, suffix }) {
-  const normalized = normalize(query)
-  const lawPattern = /\bley\s+(?:(?:n[.°ºo]*|numero)\s*)?(\d+)\b/u
-  const articlePattern = /\b(?:articulo|art\.?)\s+(\d+)\b/u
-  const requestedLaw = normalized.match(lawPattern)?.[1]
-  const requestedArticle = normalized.match(articlePattern)?.[1]
-  const terms = words(normalized.replace(lawPattern, ' ').replace(articlePattern, ' '))
-  const entries = normativaCR.filter(entry => {
-    if ((law && law !== entry.number) || (requestedLaw && requestedLaw !== entry.number) ||
-        (requestedArticle && requestedArticle !== entry.article)) return false
-    const index = words(
-      `ley ${entry.number} artículo ${entry.article} ${entry.title} ${entry.topic} ${entry.summary}`,
-    )
-    return terms.every(term => index.some(word => /^\d+$/.test(term) ? word === term : word.startsWith(term)))
-  })
+  const [state, setState] = useState({})
+  const search = query.trim()
+  const number = law.trim()
+  const hasCriteria = Boolean(search || number)
+
+  useEffect(() => {
+    if (!hasCriteria) return
+    const controller = new AbortController()
+    const params = new URLSearchParams()
+    if (search) params.set('q', search)
+    if (number) params.set('ley', number)
+    apiRequest(`normativa/buscar?${params}`, { signal: controller.signal })
+      .then(rows => { if (!controller.signal.aborted) setState({ key: params.toString(), rows }) })
+      .catch(error => { if (!controller.signal.aborted) setState({ key: params.toString(), error: error.message }) })
+    return () => controller.abort()
+  }, [search, number, hasCriteria])
+
+  const currentKey = new URLSearchParams([...(search ? [['q', search]] : []), ...(number ? [['ley', number]] : [])]).toString()
+  const current = state.key === currentKey ? state : {}
+  const rows = current.rows ?? []
 
   return <section className="work-stack" aria-labelledby="normativa-title">
     <header className="work-hero">
       <div>
         <h1 id="normativa-title" className="work-title">Normativa costarricense</h1>
-        <p className="mt-2 text-silver">Buscá en los artículos incorporados a LexiNorma o consultá el catálogo oficial de SINALEVI.</p>
+        <p className="mt-2 text-silver">Catálogo oficial de SINALEVI (Procuraduría General de la República), con enlace a cada norma y fecha de verificación.</p>
       </div>
-      <a className="work-secondary" href="https://www.pgr.go.cr/servicios/sinalevi/" target="_blank" rel="noreferrer">
-        Buscar en SINALEVI (PGR)
+      <a className="work-secondary" href="https://sinalevi.go.cr/" target="_blank" rel="noreferrer">
+        Abrir SINALEVI
       </a>
     </header>
     <div className="work-card grid gap-3 md:grid-cols-2">
       <label className="grid gap-2">
-        Buscar por norma, artículo o tema
-        <input className="rounded-md border border-line bg-obsidiana px-3 py-2" type="search" maxLength={160}
-          value={query} onChange={event => update('q', event.target.value)} placeholder="Ejemplo: Ley 8968" />
+        Buscar por tema, palabra o artículo
+        <input className="rounded-md border border-line bg-obsidiana px-3 py-2" type="search" maxLength={200}
+          value={query} onChange={event => update('q', event.target.value)} placeholder="Ejemplo: preaviso laboral" />
       </label>
-      <label className="grid min-w-0 gap-2">Norma
-        <select className="min-w-0 rounded-md border border-line bg-obsidiana px-3 py-2"
-          value={law} onChange={event => update('ley', event.target.value)}>
-          <option value="">Todas las normas</option>
-          {laws.map(([number, title]) => <option key={number} value={number}>{number} · {title}</option>)}
-        </select>
+      <label className="grid gap-2">
+        Número de ley
+        <input className="rounded-md border border-line bg-obsidiana px-3 py-2" type="text" inputMode="numeric"
+          maxLength={9} pattern="[1-9][0-9]{0,8}" value={law} onChange={event => update('ley', event.target.value.replace(/\D/g, ''))}
+          placeholder="Ejemplo: 8968" />
       </label>
-      <p role="status" className="text-sm text-silver md:col-span-2">{entries.length
-        ? `${entries.length} ${entries.length === 1 ? 'artículo encontrado' : 'artículos encontrados'}`
-        : 'No encontramos coincidencias en LexiNorma. Buscá la norma en SINALEVI.'}</p>
+      {!hasCriteria && <p className="text-sm text-silver md:col-span-2">Escribí un tema o un número de ley para buscar.</p>}
+      {hasCriteria && !current.rows && !current.error && <p role="status" className="text-sm text-silver md:col-span-2">Buscando…</p>}
+      {current.error && <p role="alert" className="text-sm text-focus md:col-span-2">{current.error}</p>}
+      {current.rows && <p role="status" className="text-sm text-silver md:col-span-2">{rows.length
+        ? `${rows.length} ${rows.length === 1 ? 'coincidencia' : 'coincidencias'}${rows.length === 50 ? ' (se muestran las 50 primeras)' : ''}`
+        : 'No encontramos coincidencias en el catálogo. Buscá la norma en SINALEVI.'}</p>}
     </div>
-    {entries.length > 0 && <ul className="grid gap-3 lg:grid-cols-2">
-      {entries.map(entry => <li key={entry.id} className="work-card work-stack">
+    {rows.length > 0 && <ul className="grid gap-3">
+      {rows.map(row => <li key={`${row.id}-${row.orden}`} className="work-card work-stack">
         <div>
-          <p className="work-kicker">Ley {entry.number} · Artículo {entry.article}</p>
-          <h2 className="work-heading mt-1">{entry.title}</h2>
-          <p className="mt-2 text-silver">{entry.topic}</p>
+          <p className="work-kicker">{row.identificador} · {row.etiqueta} · {row.estado === 'vigente' ? 'Vigente' : row.estado === 'derogada' ? 'Derogada' : 'Vigencia sin confirmar'}</p>
+          <h2 className="work-heading mt-1">{row.titulo}</h2>
+          <p className="mt-2 break-words">{highlight(row.fragmento)}</p>
         </div>
-        <Link className="work-secondary w-fit" to={`${base}/${entry.id}${suffix}`}>Abrir en Rayos X</Link>
+        <p className="text-sm text-silver">Verificado en SINALEVI el <time dateTime={row.fecha_verificacion}>{row.fecha_verificacion}</time>. Confirmá la vigencia en la ficha oficial.</p>
+        <a className="work-primary w-fit" href={row.fuente_url} target="_blank" rel="noopener noreferrer">Ver norma en SINALEVI</a>
       </li>)}
     </ul>}
   </section>
+}
+
+// ts_headline marca las coincidencias con <b>…</b>. Se renderiza como texto y no como HTML.
+function highlight(fragment = '') {
+  return fragment.split(/<\/?b>/).map((part, index) => index % 2
+    ? <mark key={index} className="bg-transparent font-semibold text-focus">{part}</mark>
+    : <span key={index}>{part}</span>)
 }
 
 function NormativaCitation({ entry, suffix }) {
