@@ -105,23 +105,32 @@ async function* markdownEntries(zipPath) {
   }
 }
 
-async function insertLaw(db, { law, articles }) {
+// Inserta un lote de leyes en una sola transacción: una consulta para las fichas y otra para los artículos.
+async function insertBatch(db, batch) {
+  const laws = batch.map(({ law }) => law)
   await db.query(`INSERT INTO public.catalogo_leyes (scij_id, identificador, titulo, tipo, fecha_norma, estado,
       version, fuente_url, fecha_extraccion, ruta_origen)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::date[], $6::text[],
+      $7::text[], $8::text[], $9::date[], $10::text[])
     ON CONFLICT (scij_id) DO UPDATE SET identificador = EXCLUDED.identificador, titulo = EXCLUDED.titulo,
       tipo = EXCLUDED.tipo, fecha_norma = EXCLUDED.fecha_norma, estado = EXCLUDED.estado,
       version = EXCLUDED.version, fuente_url = EXCLUDED.fuente_url,
-      fecha_extraccion = EXCLUDED.fecha_extraccion, ruta_origen = EXCLUDED.ruta_origen`,
-  [law.scij_id, law.identificador, law.titulo, law.tipo, law.fecha_norma, law.estado,
-    law.version, law.fuente_url, law.fecha_extraccion, law.ruta_origen])
-  await db.query('DELETE FROM public.catalogo_articulos WHERE scij_id = $1', [law.scij_id])
-  if (articles.length) {
+      fecha_extraccion = EXCLUDED.fecha_extraccion, ruta_origen = EXCLUDED.ruta_origen`, [
+    laws.map(l => l.scij_id), laws.map(l => l.identificador), laws.map(l => l.titulo), laws.map(l => l.tipo),
+    laws.map(l => l.fecha_norma), laws.map(l => l.estado), laws.map(l => l.version), laws.map(l => l.fuente_url),
+    laws.map(l => l.fecha_extraccion), laws.map(l => l.ruta_origen),
+  ])
+  const ids = [...new Set(laws.map(l => l.scij_id))]
+  await db.query('DELETE FROM public.catalogo_articulos WHERE scij_id = ANY($1::bigint[])', [ids])
+  const rows = batch.flatMap(({ law, articles }) => articles.map(a => ({ scij: law.scij_id, ...a })))
+  if (rows.length) {
     await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
-      SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[])`,
-    [law.scij_id, articles.map(a => a.orden), articles.map(a => a.etiqueta), articles.map(a => a.texto)])
+      SELECT * FROM unnest($1::bigint[], $2::int[], $3::text[], $4::text[])`,
+    [rows.map(r => r.scij), rows.map(r => r.orden), rows.map(r => r.etiqueta), rows.map(r => r.texto)])
   }
 }
+
+const batchSize = 100
 
 async function main() {
   const [zipArg, flag] = process.argv.slice(2)
@@ -131,6 +140,25 @@ async function main() {
   const fechaExtraccion = new Date().toISOString().slice(0, 10)
   const counts = { leyes: 0, articulos: 0, vigente: 0, derogada: 0, sin_confirmar: 0, errores: 0 }
   const pool = apply ? createDatabasePool() : null
+  let batch = []
+  const flush = async () => {
+    if (!batch.length) return
+    if (apply) {
+      const db = await pool.connect()
+      try {
+        await db.query('BEGIN')
+        await insertBatch(db, batch)
+        await db.query('COMMIT')
+      } catch (error) {
+        await db.query('ROLLBACK')
+        throw error
+      } finally {
+        db.release()
+      }
+    }
+    batch = []
+    if (apply) console.error(`Cargadas ${counts.leyes} leyes`)
+  }
   try {
     for await (const { path, markdown } of markdownEntries(zipPath)) {
       let parsed
@@ -144,20 +172,10 @@ async function main() {
       counts.leyes += 1
       counts.articulos += parsed.articles.length
       counts[parsed.law.estado] += 1
-      if (apply) {
-        const db = await pool.connect()
-        try {
-          await db.query('BEGIN')
-          await insertLaw(db, parsed)
-          await db.query('COMMIT')
-        } catch (error) {
-          await db.query('ROLLBACK')
-          throw error
-        } finally {
-          db.release()
-        }
-      }
+      batch.push(parsed)
+      if (batch.length >= batchSize) await flush()
     }
+    await flush()
   } finally {
     await pool?.end()
   }
