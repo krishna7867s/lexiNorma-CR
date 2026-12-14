@@ -163,9 +163,17 @@ export function createAccounts(pool) {
         return true
       })
     },
+    async updateContactProfile(userId, { name, phone }) {
+      const { rows: [user] } = await pool.query(
+        `UPDATE public.usuarios SET nombre_completo = $2, telefono = $3, actualizado_en = now()
+         WHERE id_usuario = $1 RETURNING id_usuario::text AS id, nombre_completo AS name, telefono AS phone`,
+        [userId, name, phone],
+      )
+      return user ?? null
+    },
     async getGovernanceProfile(userId) {
       const { rows: [user] } = await pool.query(
-        `SELECT id_usuario::text AS id, nombre_completo AS name, correo AS email, estado, creado_en AS "createdAt"
+        `SELECT id_usuario::text AS id, nombre_completo AS name, correo AS email, telefono AS phone, estado, creado_en AS "createdAt"
          FROM public.usuarios WHERE id_usuario = $1`,
         [userId],
       )

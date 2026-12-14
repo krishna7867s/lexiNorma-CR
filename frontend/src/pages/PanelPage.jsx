@@ -78,10 +78,13 @@ export default function PanelPage() {
 
     verify()
     const timer = setInterval(verify, 15000)
+    const updateProfile = event => setProfile(current => ({ ...current, ...event.detail }))
+    window.addEventListener('lexinorma:profile-updated', updateProfile)
     window.addEventListener('focus', verify)
     return () => {
       controller.abort()
       clearInterval(timer)
+      window.removeEventListener('lexinorma:profile-updated', updateProfile)
       window.removeEventListener('focus', verify)
     }
   }, [navigate])

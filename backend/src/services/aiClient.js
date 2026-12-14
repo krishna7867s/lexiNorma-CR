@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 const redactionPatterns = [
   [/\bCR\d{2}(?:\s?\d{4}){4}(?:\s?\d{2,4})?\b/gi, '[CUENTA_IBAN]'],
   [/\b[1-9]\d{8,11}\b/g, '[IDENTIFICACION]'],
@@ -74,6 +75,7 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
     if (!config) return null
     const safeSystem = maskPersonalData(systemPrompt).masked
     const safeUser = maskPersonalData(userPrompt).masked
+    const promptHash = createHash('sha256').update(safeSystem).update('\n').update(safeUser).digest('hex')
 
     if (config.provider === 'deepseek' && !reserveDeepSeekCall(config.dailyLimit)) return null
 
@@ -96,7 +98,9 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
         if (!response.ok) return null
         const data = await response.json()
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text
-        return typeof text === 'string' && text.trim() ? { text: text.trim(), provider: 'gemini', model: config.model } : null
+        return typeof text === 'string' && text.trim()
+          ? { text: text.trim(), provider: 'gemini', model: config.model, promptHash }
+          : null
       }
 
       const url = `${config.baseUrl.replace(/\/$/, '')}/chat/completions`
@@ -124,7 +128,9 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
       const choice = data?.choices?.[0]
       if (config.provider === 'deepseek' && choice?.finish_reason === 'length') return null
       const text = choice?.message?.content
-      return typeof text === 'string' && text.trim() ? { text: text.trim(), provider: config.provider, model: config.model } : null
+      return typeof text === 'string' && text.trim()
+        ? { text: text.trim(), provider: config.provider, model: config.model, promptHash }
+        : null
     } catch {
       return null
     }
@@ -142,7 +148,7 @@ export function createAiClient({ env = process.env, request = fetch } = {}) {
       if (!result) return null
       try {
         const cleaned = result.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim()
-        return { data: JSON.parse(cleaned), provider: result.provider, model: result.model }
+        return { data: JSON.parse(cleaned), provider: result.provider, model: result.model, promptHash: result.promptHash }
       } catch {
         return null
       }

@@ -181,6 +181,10 @@ function ContractAnswer({ result, base, followUp, canAudit }) {
           <div className="flex justify-between gap-2"><dt className="text-silver">Fecha consultada</dt><dd>{result.fecha}</dd></div>
           <div className="flex justify-between gap-2"><dt className="text-silver">Folio de bitácora</dt>
             <dd><AuditFolio folio={result.folio} canAudit={canAudit} /></dd></div>
+          {trace.hash_prompt && <div className="grid gap-1">
+            <dt className="text-silver">SHA-256 del prompt (texto anonimizado)</dt>
+            <dd className="break-all font-mono text-xs">{trace.hash_prompt}</dd>
+          </div>}
         </dl>
         <p className="work-inset p-3 text-sm">{traceMethods[trace.metodo]}</p>
       </>}
@@ -216,7 +220,8 @@ const draftLink = (base, draft) => `${base}?${new URLSearchParams({ fecha: draft
 const citationLink = (base, id, result) => ({
   to: `${base}/citas/${encodeURIComponent(id)}?${new URLSearchParams({ fecha: result.fecha })}`,
   state: { citationOrigin: { base, fragment: String(id), date: result.fecha, folio: result.folio,
-    rol: result.trazabilidad?.rol, metodo: result.trazabilidad?.metodo } },
+    rol: result.trazabilidad?.rol, metodo: result.trazabilidad?.metodo,
+    hash_prompt: result.trazabilidad?.hash_prompt } },
 })
 
 const statusBanners = {
@@ -453,6 +458,10 @@ function Citation({ code, fragment, date, base, trace, draft }) {
             <div><dt className="text-silver">Vigente desde</dt><dd>{citation.desde}</dd></div>
             <div><dt className="text-silver">Vigente hasta</dt><dd>{citation.hasta ?? 'Sin fecha de fin'}</dd></div>
             <div><dt className="text-silver">Fecha consultada</dt><dd>{date}</dd></div>
+            {citation.hash_documento && <div className="grid gap-1">
+              <dt className="text-silver">SHA-256 del archivo · versión {citation.version}</dt>
+              <dd className="break-all font-mono text-xs">{citation.hash_documento}</dd>
+            </div>}
           </dl>
           {citation.categoria === 'contrato' && <CurrentValidity code={code} fragment={fragment} date={date} base={base} />}
         </section>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { readdir, readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -268,6 +268,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const citation = `/juridico/DEMO-001/citas/${answer.cita.id}?fecha=${starts}`
   const opened = await (await request(citation, { cookie: maria })).json()
   assert.equal(opened.pagina, 2)
+  assert.equal(opened.hash_documento, createHash('sha256').update(pdf).digest('hex'))
   assert.equal(opened.texto, 'Cláusula 4. Para terminar el contrato, se exige un preaviso de 45 días.')
   assert.equal((await request(citation, { cookie: diego })).status, 404)
   const direct = await request('/juridico/DEMO-001/consulta', {

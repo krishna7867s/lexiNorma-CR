@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { createAiClient, maskPersonalData } from '../../src/services/aiClient.js'
 import { createMailer } from '../../src/services/mailer.js'
@@ -41,6 +42,8 @@ test('createAiClient enmascara PII y soporta Gemini, OpenAI y fallback sin clave
     userPrompt: 'Consulta de 112340567 y correo test@dom.cr',
   })
   assert.deepEqual(parsed.data, { ok: true })
+  assert.equal(parsed.promptHash, createHash('sha256')
+    .update('Sistema').update('\n').update('Consulta de [IDENTIFICACION] y correo [CORREO]').digest('hex'))
   assert.equal(capturedBody.contents[0].parts[0].text.includes('112340567'), false)
   assert.match(capturedBody.contents[0].parts[0].text, /\[IDENTIFICACION\]/)
 })

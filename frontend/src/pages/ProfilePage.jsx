@@ -8,6 +8,11 @@ export default function ProfilePage() {
   const navigate = useNavigate()
   const session = useOutletContext()
   const [profile, setProfile] = useState(null)
+  const [editName, setEditName] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [profilePending, setProfilePending] = useState(false)
+  const [profileMessage, setProfileMessage] = useState('')
+  const [profileError, setProfileError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState(null)
@@ -16,7 +21,12 @@ export default function ProfilePage() {
   useEffect(() => {
     const controller = new AbortController()
     apiRequest('cuenta/perfil', { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setProfile(data) })
+      .then(data => {
+        if (controller.signal.aborted) return
+        setProfile(data)
+        setEditName(data.name ?? '')
+        setEditPhone(data.phone ?? '')
+      })
       .catch(error => {
         if (controller.signal.aborted) return
         if (error.status === 401) navigate('/login', { replace: true })
@@ -24,6 +34,29 @@ export default function ProfilePage() {
       })
     return () => controller.abort()
   }, [navigate])
+
+  async function handleProfileSave(event) {
+    event.preventDefault()
+    setProfilePending(true)
+    setProfileMessage('')
+    setProfileError('')
+    try {
+      const updated = await apiRequest('cuenta/perfil', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: editName, phone: editPhone }),
+      })
+      setProfile(current => ({ ...current, ...updated }))
+      setEditName(updated.name)
+      setEditPhone(updated.phone ?? '')
+      setProfileMessage('Guardamos los cambios de tu perfil.')
+      window.dispatchEvent(new CustomEvent('lexinorma:profile-updated', { detail: updated }))
+    } catch (error) {
+      setProfileError(error.message)
+    } finally {
+      setProfilePending(false)
+    }
+  }
 
   async function handleDeactivate(event) {
     event.preventDefault()
@@ -69,11 +102,26 @@ export default function ProfilePage() {
         <div className="work-split">
           <section className="work-card grid gap-4">
             <h2 className="work-heading">Datos de la cuenta</h2>
+            <form className="grid gap-3" onSubmit={handleProfileSave}>
+              <label className="grid gap-1 font-semibold">
+                Nombre completo
+                <input className={control} name="name" autoComplete="name" maxLength={160} required
+                  value={editName} onChange={event => setEditName(event.target.value)} disabled={profilePending} />
+              </label>
+              <label className="grid gap-1 font-semibold">
+                Teléfono (opcional)
+                <input className={control} name="phone" type="tel" autoComplete="tel" maxLength={30}
+                  value={editPhone} onChange={event => setEditPhone(event.target.value)} disabled={profilePending}
+                  aria-describedby="profile-phone-help" />
+                <span id="profile-phone-help" className="text-sm text-silver">Podés usar el formato +506 8888-8888.</span>
+              </label>
+              <button className="work-primary justify-self-start" type="submit" disabled={profilePending}>
+                {profilePending ? 'Guardando…' : 'Guardar perfil'}
+              </button>
+              {profileMessage && <p className="text-silver" role="status">{profileMessage}</p>}
+              {profileError && <p className="text-focus" role="alert">{profileError}</p>}
+            </form>
             <dl className="grid gap-2">
-              <div className="work-inset p-3">
-                <dt className="text-sm text-silver">Nombre completo</dt>
-                <dd className="font-semibold">{profile.name}</dd>
-              </div>
               <div className="work-inset p-3">
                 <dt className="text-sm text-silver">Correo registrado</dt>
                 <dd className="font-semibold">{profile.email}</dd>

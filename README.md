@@ -449,3 +449,9 @@ Se verificó Express contra PostgreSQL en Supabase para documentos, permisos, co
 - **RF-16/HU-16 y RF-21/HU-21.** Centro según rol y bitácora de ejecución visible para Administrador y Auditor.
 - **RF-20/HU-20.** Validación tributaria con estado y fuente identificables.
 - **RF-25/HU-25, RF-26/HU-26 y RF-27/HU-27.** Flujos importables, autenticación independiente y reintentos sobre registros únicos.
+
+### Perfil y huellas de trazabilidad
+
+En **Mi perfil**, cada cuenta puede editar su nombre y teléfono. El correo y el rol se muestran como datos de solo lectura; Express limita la actualización a la cuenta de la sesión y valida el teléfono.
+
+Rayos X muestra el SHA-256 del PDF y la versión exacta cuando la fuente es un contrato subido. En respuestas generadas con IA, también conserva el SHA-256 del prompt con los datos personales enmascarados. Las consultas de reglas locales no tienen hash de prompt porque no se envía texto a un modelo. Antes de iniciar Express actualizado, aplicá `backend/db/028_hash_prompt_bitacora.sql`; la migración agrega una columna nullable a la bitácora.

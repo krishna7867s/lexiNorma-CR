@@ -24,12 +24,16 @@ const clause4 = {
 }
 
 test('legalOperation soporta preaviso determinista, abstención y RAG con IA simulada', async () => {
+  let storedPromptHash = 'unset'
   const mockDb = {
-    async query(sql) {
+    async query(sql, params) {
       if (sql.includes('FROM public.expedientes')) return { rows: [{ id_expediente: 1, id_cliente: 10 }] }
       if (sql.includes("numero_seccion = '4'")) return { rows: [clause4] }
       if (sql.includes('ts_rank')) return { rows: [clause4] }
-      if (sql.includes('INSERT INTO public.bitacoras_agentes')) return { rows: [{ folio: '99' }] }
+      if (sql.includes('INSERT INTO public.bitacoras_agentes')) {
+        storedPromptHash = params[8]
+        return { rows: [{ folio: '99' }] }
+      }
       return { rows: [] }
     },
   }
@@ -42,6 +46,7 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
   assert.equal(fixed.estado, 'respuesta_con_cita')
   assert.equal(fixed.dias, 30)
   assert.equal(fixed.folio, '99')
+  assert.equal(storedPromptHash, null)
 
   const mockAi = {
     isConfigured: () => true,
@@ -50,7 +55,7 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
         assert.match(prompt.systemPrompt, /titular del expediente/)
         assert.equal(JSON.parse(prompt.userPrompt).fragmentos[0].etiqueta, '[Contrato de servicios | Cláusula 4 | Versión 2]')
       }
-      return { provider: 'gemini', model: 'gemini-2.5-flash', data: {
+      return { provider: 'gemini', model: 'gemini-2.5-flash', promptHash: 'a'.repeat(64), data: {
         afirmaciones: [{ texto: 'El contrato exige 30 días.', citaId: '12', extracto: 'se exige un preaviso de 30 días.' }],
         sin_respaldo: [],
       } }
@@ -66,6 +71,8 @@ test('legalOperation soporta preaviso determinista, abstención y RAG con IA sim
   assert.equal(openRag.afirmaciones[0].extracto, 'se exige un preaviso de 30 días.')
   assert.equal(openRag.trazabilidad.metodo, 'modelo_con_fuentes')
   assert.equal(openRag.trazabilidad.rol, 'Cliente')
+  assert.equal(openRag.trazabilidad.hash_prompt, 'a'.repeat(64))
+  assert.equal(storedPromptHash, 'a'.repeat(64))
   assert.deepEqual(openRag.trazabilidad.citados, ['12'])
   assert.equal('texto' in openRag.trazabilidad.fragmentos[0], false)
 

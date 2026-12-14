@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs'
 import { cookieName } from '../middlewares/authMiddleware.js'
-import { fail } from '../services/agentAccess.js'
+import { field, fail } from '../services/agentAccess.js'
 import { legalDocuments } from '../services/governanceDocs.js'
 
 const defaultRetentionDetail =
@@ -22,6 +22,17 @@ export function createGovernanceController({ accounts, mailer, secure, env = pro
         roles: res.locals.session.profile.roles,
         emailNotificationsConfigured: Boolean(mailer?.isConfigured()),
       })
+    },
+
+    async updateProfile(req, res) {
+      const name = field(req.body?.name, 160, 'nombre')
+      const rawPhone = req.body?.phone ?? ''
+      if (typeof rawPhone !== 'string' || (rawPhone && !/^\+?[0-9][0-9 -]{6,28}[0-9]$/.test(rawPhone.trim()))) {
+        fail(400, 'Revisá el teléfono: usá entre 8 y 30 caracteres, solo números, espacios o guiones.')
+      }
+      const profile = await accounts.updateContactProfile(res.locals.session.userId, { name, phone: rawPhone.trim() || null })
+      if (!profile) fail(404, 'No se encontró el perfil de la cuenta.')
+      res.json(profile)
     },
 
     async deactivateAccount(req, res) {

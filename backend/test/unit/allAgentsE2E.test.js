@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '028_hash_prompt_bitacora']) {
     await loadSql(name)
   }
 
@@ -150,6 +150,16 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     login('auditor5@lexinorma.example'),
     login('admin5@lexinorma.example'),
   ])
+
+  const profilePath = 'cuenta/perfil'
+  assert.equal((await call(profilePath, { cookie: maria })).status, 200)
+  const profileUpdate = await call(profilePath, {
+    method: 'PATCH', cookie: maria, body: { name: 'María Demo', phone: '+506 8888-1122' },
+  })
+  assert.equal(profileUpdate.status, 200)
+  assert.deepEqual(profileUpdate.json(), { id: '1', name: 'María Demo', phone: '+506 8888-1122' })
+  assert.equal((await call(profilePath, { method: 'PATCH', body: { name: 'Intruso' } })).status, 401)
+  assert.equal((await call(profilePath, { cookie: diego })).json().name, 'Diego Demo')
 
   const r1 = await call('juridico/DEMO-001/consulta', {
     method: 'POST', cookie: maria,
