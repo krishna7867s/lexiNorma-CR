@@ -333,9 +333,15 @@ En **Agentes → Triaje de consultas**, el Cliente selecciona su expediente y re
 
 `POST /api/agentes/consultas` crea el ticket en **Nuevo**. En **Agentes → Triaje de consultas**, el personal autorizado elige **Iniciar atención**, edita el borrador y confirma antes de publicar. Después puede **Cerrar ticket**. El Cliente ve los estados y la respuesta publicada en sus propios tickets. La prioridad, la categoría y el borrador son internos.
 
-`POST /api/agentes/consultas/estado` recibe `expediente`, `id` y `accion` (`iniciar` o `cerrar`). Requiere sesión de Administrador o Colaborador asignado y origen permitido. Las transiciones fuera de orden devuelven 409. `POST /api/agentes/consultas/responder` publica desde **En atención** y exige confirmación explícita.
+`POST /api/agentes/consultas/estado` recibe `expediente`, `id` y `accion` (`iniciar`, `continuar` o `cerrar`). Requiere sesión de Administrador o Colaborador asignado y origen permitido. Las transiciones fuera de orden devuelven 409. `POST /api/agentes/consultas/responder` publica desde **En atención** y exige confirmación explícita.
 
-Probá crear tres consultas como Cliente con un vencimiento inmediato, una solicitud ordinaria y una consulta sin prisa. Abrí la bandeja con el Colaborador asignado y verificá el orden. Después publicá una respuesta editada y volvé a la cuenta del Cliente para comprobar que solo aparece la versión publicada.
+Probá crear tres consultas como Cliente con un vencimiento inmediato, una solicitud ordinaria y una consulta sin prisa. Abrí la bandeja con el Colaborador asignado y verificá el orden. Después publicá una respuesta, continuá la atención para agregar otra y revisá el historial desde la cuenta del Cliente.
+
+### Historial de respuestas de tickets
+
+Aplicá [029_historial_respuestas_tickets.sql](backend/db/029_historial_respuestas_tickets.sql). La migración traslada la última respuesta ya registrada y crea un historial de solo inserción. El Cliente solo consulta los mensajes de sus propios expedientes; prioridad y borradores continúan visibles únicamente para personal autorizado.
+
+Después de publicar una respuesta, el personal puede cerrar el ticket o elegir **Continuar atención y agregar respuesta**. El nuevo mensaje se añade al historial y el anterior se conserva. El recorrido se verifica en `node --test backend/test/unit/allAgentsE2E.test.js`.
 
 ### Reportes con indicadores verificables (RF-13, HU-13)
 

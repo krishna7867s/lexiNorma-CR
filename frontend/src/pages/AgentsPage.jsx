@@ -703,12 +703,18 @@ function TicketCard({ ticket, canReply, busy, onReply, onAdvance }) {
     {canReply && <p className="text-sm text-silver">
       Prioridad <strong>{ticket.prioridad}</strong> · {ticketCategories[ticket.categoria] ?? 'General'}
     </p>}
-    {ticket.respuesta_enviada && <section className="border-t border-line pt-3">
-      <h4 className="font-semibold">Respuesta publicada</h4>
-      {ticket.fecha_respuesta && <time className="text-sm text-silver" dateTime={ticket.fecha_respuesta}>
-        {ticketTime.format(new Date(ticket.fecha_respuesta))}
-      </time>}
-      <p className="mt-1 whitespace-pre-wrap">{ticket.respuesta_enviada}</p>
+    {(ticket.historial_respuestas?.length > 0 || ticket.respuesta_enviada) && <section className="border-t border-line pt-3">
+      <h4 className="font-semibold">Historial de respuestas</h4>
+      <ol className="mt-2 grid gap-3">
+        {(ticket.historial_respuestas?.length ? ticket.historial_respuestas : [{
+          texto: ticket.respuesta_enviada, fecha: ticket.fecha_respuesta,
+        }]).map((reply, index) => <li key={`${reply.fecha}-${index}`} className="work-inset p-3">
+          {reply.fecha && <time className="text-sm text-silver" dateTime={reply.fecha}>
+            Respuesta {index + 1} · {ticketTime.format(new Date(reply.fecha))}
+          </time>}
+          <p className="mt-1 whitespace-pre-wrap">{reply.texto}</p>
+        </li>)}
+      </ol>
     </section>}
     {canReply && ticket.estado === 'nuevo' && <form onSubmit={event => onAdvance(event, 'iniciar')}>
       <button className={action} disabled={busy}>Iniciar atención</button>
@@ -719,6 +725,9 @@ function TicketCard({ ticket, canReply, busy, onReply, onAdvance }) {
     </form>}
     {canReply && ticket.estado === 'respondido' && <form onSubmit={event => onAdvance(event, 'cerrar')}>
       <button className="work-secondary" disabled={busy}>Cerrar ticket</button>
+    </form>}
+    {canReply && ticket.estado === 'respondido' && <form onSubmit={event => onAdvance(event, 'continuar')}>
+      <button className="work-secondary" disabled={busy}>Continuar atención y agregar respuesta</button>
     </form>}
   </article>
 }

@@ -212,7 +212,20 @@ export async function tickets(db, actor, code) {
        CASE prioridad WHEN 'alta' THEN 0 WHEN 'baja' THEN 2 ELSE 1 END ELSE 3 END, id_ticket DESC LIMIT 100`,
     [record.id_expediente, actor.role, actor.userId],
   )
-  return rows
+  if (!rows.length) return rows
+  const { rows: replies } = await db.query(
+    `SELECT id_ticket::text AS ticket_id, respuesta AS texto, creada_en AS fecha
+     FROM public.respuestas_tickets WHERE id_ticket = ANY($1::bigint[])
+     ORDER BY creada_en, id_respuesta`,
+    [rows.map(ticket => ticket.id)],
+  )
+  const byTicket = new Map()
+  for (const reply of replies) {
+    const history = byTicket.get(reply.ticket_id) ?? []
+    history.push({ texto: reply.texto, fecha: reply.fecha })
+    byTicket.set(reply.ticket_id, history)
+  }
+  return rows.map(ticket => ({ ...ticket, historial_respuestas: byTicket.get(ticket.id) ?? [] }))
 }
 
 export async function submitTicket(db, actor, body, aiClient = createAiClient()) {
@@ -264,11 +277,20 @@ export async function sendTicket(db, actor, body) {
     [record.id_expediente, id(body.id), field(body.respuesta, 3000, 'respuesta'), actor.userId],
   )
   if (!ticket) fail(409, 'El ticket no está disponible para responder.')
+  await db.query(
+    `INSERT INTO public.respuestas_tickets (id_ticket, id_usuario, respuesta, creada_en)
+     VALUES ($1, $2, $3, $4) ON CONFLICT (id_ticket, creada_en) DO NOTHING`,
+    [ticket.id, actor.userId, ticket.respuesta_enviada, ticket.fecha_respuesta ?? new Date().toISOString()],
+  )
   return ticket
 }
 
 export async function advanceTicket(db, actor, body) {
-  const transitions = { iniciar: ['nuevo', 'en_atencion'], cerrar: ['respondido', 'cerrado'] }
+  const transitions = {
+    iniciar: ['nuevo', 'en_atencion'],
+    continuar: ['respondido', 'en_atencion'],
+    cerrar: ['respondido', 'cerrado'],
+  }
   if (typeof body.accion !== 'string' || !Object.hasOwn(transitions, body.accion)) {
     fail(400, 'Elegí iniciar la atención o cerrar el ticket.')
   }

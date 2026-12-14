@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '028_hash_prompt_bitacora']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets']) {
     await loadSql(name)
   }
 
@@ -361,11 +361,24 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(published.estado, 'respondido')
   assert.equal(published.respuesta_enviada, 'Enviada.')
   assert.ok(published.fecha_respuesta)
+  assert.deepEqual(published.historial_respuestas.map(item => item.texto), ['Enviada.'])
+  assert.ok(published.historial_respuestas[0].fecha)
   assert.equal('respuesta_sugerida_ia' in published, false)
+  assert.equal((await advanceTicket('continuar')).json().estado, 'en_atencion')
+  assert.equal((await call('agentes/consultas/responder', {
+    method: 'POST', cookie: colab,
+    body: { expediente: 'DEMO-001', id: r5.json().id, respuesta: 'Agrego el detalle solicitado.', confirmar: true },
+  })).json().estado, 'respondido')
+  const history = (await call(ticketsPath, { cookie: maria })).json().find(ticket => ticket.id === r5.json().id)
+  assert.deepEqual(history.historial_respuestas.map(item => item.texto), ['Enviada.', 'Agrego el detalle solicitado.'])
+  await assert.rejects(
+    db.query('DELETE FROM public.respuestas_tickets WHERE id_ticket = $1', [r5.json().id]),
+    /solo admite inserciones/,
+  )
   assert.equal((await advanceTicket('cerrar')).json().estado, 'cerrado')
   const closed = (await call(ticketsPath, { cookie: maria })).json().find(ticket => ticket.id === r5.json().id)
   assert.equal(closed.estado, 'cerrado')
-  assert.equal(closed.respuesta_enviada, published.respuesta_enviada)
+  assert.deepEqual(closed.historial_respuestas, history.historial_respuestas)
 
   const r6 = await call('agentes/reportes', {
     method: 'POST', cookie: auditor,

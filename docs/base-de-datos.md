@@ -70,6 +70,7 @@ erDiagram
 | `public.tipos_cambio_bccr` | Lecturas diarias de compra/venta USD→CRC del BCCR (única por `fecha`). | `id_tipo_cambio` | Consultada por conversión y facturas USD |
 | `public.facturas` | Facturas estructuradas asociadas a expediente, validación Hacienda y tipo de cambio aplicado. | `id_factura` | FK `id_entidad`, `id_expediente`, `confirmado_por` |
 | `public.tickets_consultas` | Consultas de clientes con clasificación interna, borrador sugerido y respuesta publicada. | `id_ticket` | FK `id_usuario_cliente`, `id_expediente`, `respondido_por` |
+| `public.respuestas_tickets` | Historial de respuestas publicadas de solo inserción, accesible mediante la autorización del expediente. | `id_respuesta` | FK `id_ticket` -> `tickets_consultas`, `id_usuario` -> `usuarios` |
 | `public.comunicados` | Borradores institucionales editables y su aprobación humana (con RLS). | `id_comunicado` | FK `autor` -> `usuarios` |
 | `public.bitacoras_agentes` | Trazabilidad de ejecuciones de los 8 agentes (rol, estado, citas RAG y semáforo). | `id_bitacora` | FK `id_usuario` -> `usuarios` |
 | `public.bitacoras_integraciones` | Auditoría HTTP de llamadas a Hacienda, BCCR y webhooks de n8n. | `id_bitacora_integracion` | Independiente |
