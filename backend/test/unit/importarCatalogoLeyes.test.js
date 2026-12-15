@@ -68,3 +68,11 @@ test('estados repealed y status desconocido se clasifican', () => {
   const incierta = sample.replace('status: in_force', 'status: otro')
   assert.equal(toLaw('x.md', incierta, '2026-12-14').law.estado, 'sin_confirmar')
 })
+
+test('el Código Penal de 1880 conserva su estado histórico derogado aunque el ZIP diga in_force', () => {
+  const codigo1880 = sample
+    .replace('scij_id: 70975', 'scij_id: 7306')
+    .replace('identifier: Ley NÂ° 8968', 'identifier: Ley NÂ° 0')
+    .replace('title: Ley NÂ° 8968 â€” ProtecciÃ³n de datos', 'title: Ley NÂ° 0 â€” Código Penal (1880)')
+  assert.equal(toLaw('x.md', codigo1880, '2026-12-14').law.estado, 'derogada')
+})

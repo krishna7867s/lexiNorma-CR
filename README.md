@@ -61,6 +61,10 @@ node --env-file-if-exists=.env scripts/importarCatalogoLeyes.js "RUTA_AL_ZIP" --
 
 La actualización del catálogo no es automática: importá un archivo oficial nuevo cuando esté disponible y conservá la fecha de extracción visible.
 
+**Estado revisado el 15 de diciembre de 2026:** el inventario cargado coincide en cantidad con LawCodex/SINALEVI extraído el 13 de octubre de 2026 (21.263 fichas y 137.366 fragmentos), pero no incluye actualizaciones posteriores a esa extracción. Las leyes 10979 (publicada el 30 de octubre) y 10982 y 10983 (publicadas el 17 de noviembre) son posteriores; consultá sus textos en [La Gaceta del 30 de octubre](https://www.imprentanacional.go.cr/pub/2026/10/30/ALCA144_30_10_2026.pdf) y [La Gaceta del 17 de noviembre](https://www.imprentanacional.go.cr/pub/2026/11/17/ALCA153_17_11_2026.pdf). No se agregan manualmente como si fueran textos consolidados del SINALEVI. La carpeta compartida de Drive no tiene una colección normativa y la app todavía no sincroniza Drive.
+
+La migración [029_corregir_estado_codigo_penal_1880.sql](backend/db/029_corregir_estado_codigo_penal_1880.sql) clasifica la ficha SCIJ 7306 como derogada según la colección oficial NOVIGEN de SINALEVI. El texto se conserva para consultas históricas. Esta corrección ya fue aplicada en Supabase.
+
 ### Referencias normativas en la consola jurídica
 
 `POST /api/juridico/:code/consulta` conserva la cita contractual en `cita` y busca los artículos pedidos en `catalogo_leyes` y `catalogo_articulos` con consultas parametrizadas. La consulta exacta de ley y artículo devuelve el texto, estado, versión, fuente oficial y fecha de extracción sin enviarlo a la IA para interpretarlo.

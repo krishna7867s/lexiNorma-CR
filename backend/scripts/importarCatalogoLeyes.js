@@ -12,6 +12,9 @@ const estados = new Map([
   ['in_force', 'vigente'], ['vigente', 'vigente'],
   ['repealed', 'derogada'], ['derogada', 'derogada'], ['derogado', 'derogada'],
 ])
+// SINALEVI ubica el SCIJ 7306 en su colección oficial NOVIGEN, aunque la ficha
+// exportada por LawCodex lo marca in_force. Evita reintroducir esa clasificación errónea.
+const estadoCorregidoPorScij = new Map([[7306, 'derogada']])
 const articleHeading = /^#{1,6}\s+Art[ií]culo\s+(\S+)/i
 
 export function parseFrontMatter(markdown) {
@@ -55,7 +58,7 @@ export function toLaw(path, markdown, fechaExtraccion) {
   if (!Number.isSafeInteger(scij) || !meta.identifier || !meta.title || !meta.source) {
     throw new Error(`Ficha incompleta en ${path}`)
   }
-  const estado = estados.get(meta.status) ?? 'sin_confirmar'
+  const estado = estadoCorregidoPorScij.get(scij) ?? estados.get(meta.status) ?? 'sin_confirmar'
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(meta.date ?? '') ? meta.date : null
   return {
     law: {
