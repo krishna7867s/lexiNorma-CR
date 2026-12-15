@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { validateLawArchiveInspection } from '../../scripts/importarCatalogoLeyes.js'
 
@@ -28,4 +29,17 @@ test('rechaza fechas faltantes o archivos desactualizados', () => {
   assert.throws(() => validateLawArchiveInspection({ ...freshCatalog, fechaMasAntigua: '2026-10-13' }, {
     now: new Date('2026-12-15T12:00:00Z'),
   }), { status: 422 })
+})
+
+test('el workflow de Drive vigila ZIP creados y actualizados en la carpeta configurada', async () => {
+  const workflow = JSON.parse(await readFile(new URL('../../../n8n/sincronizacion-catalogo-normativo-drive.json', import.meta.url), 'utf8'))
+  const triggers = workflow.nodes.filter(node => node.type === 'n8n-nodes-base.googleDriveTrigger')
+  assert.equal(workflow.active, false)
+  assert.equal(triggers.length, 2)
+  assert.deepEqual(new Set(triggers.map(node => node.parameters.event)), new Set(['fileCreated', 'fileUpdated']))
+  for (const node of triggers) {
+    assert.equal(node.parameters.triggerOn, 'specificFolder')
+    assert.equal(node.parameters.folderToWatch.value, '1vbZg2ZCsBLKzo0Wi_yctb1uFM7goqB6b')
+    assert.ok(workflow.connections[node.name].main[0].some(connection => connection.node === 'Solo archivos ZIP'))
+  }
 })

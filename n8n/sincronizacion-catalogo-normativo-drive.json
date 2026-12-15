@@ -4,7 +4,8 @@
     {
       "parameters": {
         "pollTimes": { "item": [{ "mode": "everyFiveMinutes" }] },
-        "triggerOn": "fileCreated",
+        "triggerOn": "specificFolder",
+        "event": "fileCreated",
         "folderToWatch": { "__rl": true, "value": "1vbZg2ZCsBLKzo0Wi_yctb1uFM7goqB6b", "mode": "id" },
         "options": {}
       },
@@ -13,6 +14,20 @@
       "type": "n8n-nodes-base.googleDriveTrigger",
       "typeVersion": 1,
       "position": [0, 100]
+    },
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyFiveMinutes" }] },
+        "triggerOn": "specificFolder",
+        "event": "fileUpdated",
+        "folderToWatch": { "__rl": true, "value": "1vbZg2ZCsBLKzo0Wi_yctb1uFM7goqB6b", "mode": "id" },
+        "options": {}
+      },
+      "id": "6dfda207-c52d-4980-bbdd-55e1f9aef8c9",
+      "name": "Detectar actualización del catálogo en Drive",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [0, 260]
     },
     {
       "parameters": {
@@ -74,6 +89,9 @@
   ],
   "connections": {
     "Vigilar carpeta de normativa": {
+      "main": [[{ "node": "Solo archivos ZIP", "type": "main", "index": 0 }]]
+    },
+    "Detectar actualización del catálogo en Drive": {
       "main": [[{ "node": "Solo archivos ZIP", "type": "main", "index": 0 }]]
     },
     "Solo archivos ZIP": {
