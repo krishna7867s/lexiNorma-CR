@@ -28,11 +28,20 @@ export default function NormativaPage() {
 
 function NormativaCatalog({ query, law, update, suffix }) {
   const [state, setState] = useState({})
+  const [catalogStatus, setCatalogStatus] = useState({ loading: true })
   const [consultation, setConsultation] = useState({})
   const [question, setQuestion] = useState('')
   const search = query.trim()
   const number = law.trim()
   const hasCriteria = Boolean(search || number)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest('normativa/estado', { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setCatalogStatus({ data }) })
+      .catch(error => { if (!controller.signal.aborted) setCatalogStatus({ error: error.message }) })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     if (!hasCriteria) return
@@ -74,6 +83,25 @@ function NormativaCatalog({ query, law, update, suffix }) {
         Abrir SINALEVI
       </a>
     </header>
+    <section className="work-card work-stack" aria-labelledby="catalog-status-title">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><p className="work-kicker">Estado de la fuente</p><h2 id="catalog-status-title" className="work-heading">Catálogo SINALEVI</h2></div>
+        {catalogStatus.data && <span className="work-badge">{catalogStatus.data.estado === 'reciente' ? 'Extracción reciente'
+          : catalogStatus.data.estado === 'desactualizado' ? 'Requiere actualización' : 'Sin catálogo'}</span>}
+      </div>
+      {catalogStatus.loading && <p role="status" className="text-silver">Consultando fecha y cobertura del catálogo…</p>}
+      {catalogStatus.error && <p role="alert" className="text-focus">No se pudo leer el estado: {catalogStatus.error}</p>}
+      {catalogStatus.data && <>
+        <p className="text-silver">{catalogStatus.data.mensaje}</p>
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div><dt className="text-sm text-silver">Normas</dt><dd>{catalogStatus.data.catalogo.normas.toLocaleString('es-CR')}</dd></div>
+          <div><dt className="text-sm text-silver">Artículos</dt><dd>{catalogStatus.data.catalogo.articulos.toLocaleString('es-CR')}</dd></div>
+          <div><dt className="text-sm text-silver">Vigentes en la extracción</dt><dd>{catalogStatus.data.catalogo.vigentes.toLocaleString('es-CR')}</dd></div>
+          <div><dt className="text-sm text-silver">Extraído hasta</dt><dd>{catalogStatus.data.catalogo.extraccion_hasta ?? 'Sin datos'}</dd></div>
+        </dl>
+        {catalogStatus.data.ultima_importacion && <p className="text-sm text-silver">Último archivo: {catalogStatus.data.ultima_importacion.nombre_archivo} · importado {new Date(catalogStatus.data.ultima_importacion.importada_en).toLocaleString('es-CR')}</p>}
+      </>}
+    </section>
     <section className="work-card work-stack" aria-labelledby="normative-assistant-title">
       <div><p className="work-kicker">RAG de normativa · sin expediente</p>
         <h2 id="normative-assistant-title" className="work-heading">Consultá una pregunta jurídica general</h2>

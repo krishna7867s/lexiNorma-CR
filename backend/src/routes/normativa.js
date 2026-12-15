@@ -1,11 +1,41 @@
 import { Router, json } from 'express'
 import { consultNormativa } from '../services/normativeConsultation.js'
+import { normativeFragmentIsFresh } from '../services/normativeReferences.js'
 
 // Búsqueda sobre el catálogo normativo oficial (public.catalogo_leyes / catalogo_articulos).
 // Devuelve cada coincidencia con su ley, estado, enlace oficial y fecha de verificación.
 export function createNormativaRouter(pool, requireSession, sameOrigin, aiClient) {
   const router = Router()
   router.use(requireSession)
+
+  router.get('/estado', async (_req, res) => {
+    const [{ rows: [catalog] }, { rows: [latest] }] = await Promise.all([
+      pool.query(`SELECT count(*)::int AS normas,
+                         count(*) FILTER (WHERE estado = 'vigente')::int AS vigentes,
+                         (SELECT count(*)::int FROM public.catalogo_articulos) AS articulos,
+                         max(fecha_extraccion)::text AS extraccion_hasta
+                  FROM public.catalogo_leyes`),
+      pool.query(`SELECT sha256, nombre_archivo, cantidad_normas AS normas,
+                         cantidad_articulos AS articulos,
+                         fecha_extraccion_minima::text AS extraccion_desde,
+                         fecha_extraccion_maxima::text AS extraccion_hasta,
+                         importada_en::text AS importada_en
+                  FROM public.importaciones_catalogo_normativo
+                  ORDER BY id_importacion DESC LIMIT 1`),
+    ])
+    const disponible = Number(catalog.normas) > 0
+    const vigente = disponible && normativeFragmentIsFresh({ fecha_extraccion: catalog.extraccion_hasta })
+    res.json({
+      estado: !disponible ? 'vacio' : vigente ? 'reciente' : 'desactualizado',
+      catalogo: { normas: catalog.normas, vigentes: catalog.vigentes, articulos: catalog.articulos,
+        extraccion_hasta: catalog.extraccion_hasta },
+      ultima_importacion: latest ?? null,
+      antiguedad_maxima_dias: Number(process.env.LAW_CATALOG_MAX_AGE_DAYS ?? 45),
+      mensaje: !disponible ? 'Todavía no hay un catálogo importado.'
+        : vigente ? 'La última extracción está dentro del límite configurado.'
+          : 'La extracción superó el límite configurado. Las respuestas generativas con esta fuente quedan detenidas.',
+    })
+  })
 
   router.post('/consulta', sameOrigin, json({ limit: '8kb' }), async (req, res) => {
     const { userId, profile } = res.locals.session

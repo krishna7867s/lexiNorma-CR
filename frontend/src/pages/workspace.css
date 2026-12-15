@@ -99,6 +99,18 @@
   letter-spacing: .095em;
   text-transform: uppercase;
 }
+.work-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  border: 1px solid var(--work-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--work-rail);
+  color: var(--color-focus);
+  font-size: .8rem;
+  font-weight: 700;
+}
 .work-title, .work-heading { font-family: var(--font-editorial); font-weight: 500; line-height: 1.13; }
 .work-title { font-size: clamp(2rem, 3vw, 2.7rem); }
 .work-heading { font-size: 1.6rem; }

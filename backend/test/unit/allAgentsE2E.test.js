@@ -156,6 +156,12 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     login('admin5@lexinorma.example'),
   ])
 
+  assert.equal((await call('normativa/estado')).status, 401)
+  const normativeStatus = await call('normativa/estado', { cookie: maria })
+  assert.equal(normativeStatus.status, 200)
+  assert.equal(normativeStatus.json().estado, 'vacio')
+  assert.equal(normativeStatus.json().catalogo.articulos, 0)
+
   assert.equal((await call('normativa/consulta', { method: 'POST', body: {
     pregunta: '¿Qué regula la Ley 8968 sobre los datos personales?',
   } })).status, 401)
