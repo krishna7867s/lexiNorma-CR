@@ -40,7 +40,7 @@ function selectablePdf(pages) {
 test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL aislado', async t => {
   const db = new PGlite()
   t.after(() => db.close())
-  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;')
+  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;')
   const migrations = new URL('../db/', import.meta.url)
   const migration = async name => {
     const sql = await readFile(new URL(name, migrations), 'utf8')
@@ -64,7 +64,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   await db.query(`INSERT INTO public.catalogo_leyes
       (scij_id, identificador, titulo, tipo, fecha_norma, estado, version, fuente_url, fecha_extraccion, ruta_origen)
     VALUES (8969, 'Ley 8968', 'Edición anterior de prueba', 'ley', '2011-08-05', 'derogada', 'fixture anterior',
-      'https://example.test/ley-8968-anterior', '2026-12-02', 'fixture/8968-anterior.md')`)
+      'https://example.test/ley-8968-anterior', '2026-10-01', 'fixture/8968-anterior.md')`)
   await db.query(`INSERT INTO public.catalogo_articulos (scij_id, orden, etiqueta, texto)
     VALUES (8969, 5, 'Artículo 5', 'La cooperativa puede convocar la asamblea mediante un aviso digital bajo esta edición derogada.')`)
   await db.query(`INSERT INTO public.catalogo_leyes
@@ -334,6 +334,8 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   const normative = await normativeResponse.json()
   const catalogSearch = await (await request('/normativa/buscar?ley=8968', { cookie: maria, address: '192.0.2.44' })).json()
   assert.equal(catalogSearch[0].fecha_extraccion, '2026-12-01')
+  assert.equal(catalogSearch[0].extraccion_reciente, true)
+  assert.equal(catalogSearch.find(row => row.id === '8969').extraccion_reciente, false)
   assert.equal(catalogSearch[0].fecha_verificacion, undefined)
   assert.equal(normative.estado, 'referencia_normativa')
   assert.equal(normative.cita, undefined)
@@ -342,6 +344,7 @@ test('Beta: carga privada atómica, historial por fecha y Rayos X con PostgreSQL
   assert.equal(normative.referencias_normativas[0].quote,
     'El consentimiento informado protege los datos personales antes de iniciar el tratamiento.')
   assert.equal(normative.referencias_normativas[0].status, 'vigente')
+  assert.equal(normative.referencias_normativas[0].extraccion_reciente, true)
   assert.equal(normative.referencias_normativas[0].source, 'https://example.test/ley-8968')
   const normativeLog = await db.query(
     'SELECT contexto_rag_ids FROM public.bitacoras_agentes WHERE id_bitacora = $1', [normative.folio],

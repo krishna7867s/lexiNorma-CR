@@ -66,7 +66,10 @@ export function createNormativaRouter(pool, requireSession, sameOrigin, aiClient
        LIMIT 50`,
       [q, ley],
     )
-    res.json(rows)
+    res.json(rows.map(row => ({
+      ...row,
+      extraccion_reciente: normativeFragmentIsFresh({ fecha_extraccion: row.fecha_extraccion }),
+    })))
   })
 
   return router

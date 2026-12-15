@@ -143,7 +143,9 @@ function NormativaCatalog({ query, law, update, suffix }) {
           <h2 className="work-heading mt-1">{row.titulo}</h2>
           <p className="mt-2 break-words">{highlight(row.fragmento)}</p>
         </div>
-        <p className="text-sm text-silver">Ficha extraída el <time dateTime={row.fecha_extraccion}>{row.fecha_extraccion}</time>. El estado corresponde a esa extracción; comprobá cambios posteriores en la fuente oficial.</p>
+        <p className="text-sm text-silver">Ficha extraída el <time dateTime={row.fecha_extraccion}>{row.fecha_extraccion}</time>. {row.extraccion_reciente
+          ? 'La extracción está dentro del límite de antigüedad configurado; verificá cambios posteriores en la fuente oficial.'
+          : 'La extracción excede el límite configurado; este estado no confirma la vigencia actual. Consultá la fuente oficial.'}</p>
         <a className="work-primary w-fit" href={row.fuente_url} target="_blank" rel="noopener noreferrer">Ver norma en SINALEVI</a>
       </li>)}
     </ul>}

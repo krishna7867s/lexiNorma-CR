@@ -132,6 +132,9 @@ function LegalForm({ code, date, base, draft, initialMode }) {
           {reference.catalogo ? <>
             <p className="text-sm text-silver">{reference.topic} · Estado en catálogo: {legalStatus[reference.status] ?? 'sin estado confirmado'} ·
               {' '}edición {reference.version ?? 'sin versión registrada'} · extracción del {reference.checkedAt}</p>
+            <p className={reference.extraccion_reciente ? 'text-sm text-silver' : 'text-sm text-focus'}>{reference.extraccion_reciente
+              ? 'Extracción dentro del límite configurado; confirmá cambios posteriores en SINALEVI.'
+              : 'Extracción desactualizada: el estado no confirma la vigencia actual. Consultá SINALEVI.'}</p>
             <blockquote className="work-source work-citation">{reference.quote}</blockquote>
             <a className="work-secondary w-fit" href={reference.source} target="_blank" rel="noopener noreferrer">
               Ver ficha oficial de esta edición en SINALEVI
