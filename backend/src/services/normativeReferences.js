@@ -1,3 +1,5 @@
+import { todayCR } from './agentAccess.js'
+
 const themes = [
   ['4179-3', /\b(?:voto|voz) de (?:los )?asociados\b/],
   ['4179-44', /\b(?:cuorum|quorum)\b/],
@@ -112,4 +114,10 @@ export async function retrieveNormativeFragments(db, question) {
     [terms.map(term => `"${term.replaceAll('"', '')}"`).join(' OR ')],
   )
   return fallback.rows
+}
+export function normativeFragmentIsFresh(fragment, today = todayCR(), maxAgeDays = Number(process.env.LAW_CATALOG_MAX_AGE_DAYS ?? 45)) {
+  const extracted = fragment?.fecha_extraccion
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(extracted ?? '') || !Number.isInteger(maxAgeDays) || maxAgeDays < 1 || maxAgeDays > 365) return false
+  const age = Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${extracted}T00:00:00Z`)) / 86_400_000)
+  return age >= 0 && age <= maxAgeDays
 }

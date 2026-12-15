@@ -1,10 +1,16 @@
-import { Router } from 'express'
+import { Router, json } from 'express'
+import { consultNormativa } from '../services/normativeConsultation.js'
 
 // Búsqueda sobre el catálogo normativo oficial (public.catalogo_leyes / catalogo_articulos).
 // Devuelve cada coincidencia con su ley, estado, enlace oficial y fecha de verificación.
-export function createNormativaRouter(pool, requireSession) {
+export function createNormativaRouter(pool, requireSession, sameOrigin, aiClient) {
   const router = Router()
   router.use(requireSession)
+
+  router.post('/consulta', sameOrigin, json({ limit: '8kb' }), async (req, res) => {
+    const { userId, profile } = res.locals.session
+    res.json(await consultNormativa(pool, { userId, role: profile.roles[0] }, req.body ?? {}, aiClient))
+  })
 
   router.get('/buscar', async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : ''

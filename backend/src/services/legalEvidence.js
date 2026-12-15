@@ -1,7 +1,7 @@
 import { date, field, id, todayCR } from './agentAccess.js'
 import { scopedCase } from './agentOperations.js'
 import { createAiClient } from './aiClient.js'
-import { findNormativeReferences, hasExplicitNormativeArticle, retrieveNormativeFragments } from './normativeReferences.js'
+import { findNormativeReferences, hasExplicitNormativeArticle, normativeFragmentIsFresh, retrieveNormativeFragments } from './normativeReferences.js'
 import { assignedCollaborator } from './caseAccess.js'
 import { historicalContractStates } from './contractValidity.js'
 import { saveContradictionDraft } from './contradictionDrafts.js'
@@ -56,9 +56,10 @@ const roleDirectives = {
   Cliente: 'Respondé con lenguaje accesible para el titular del expediente.',
   Colaborador: 'Dale al colaborador evidencia para revisión contractual.',
   Administrador: 'Dale al administrador evidencia para supervisión del expediente.',
+  Auditor: 'Dale al auditor una explicación neutral con referencias verificables.',
 }
 
-const sourceMetadata = ({ id, documento, clausula, version, pagina, desde, hasta, hash_documento,
+export const sourceMetadata = ({ id, documento, clausula, version, pagina, desde, hasta, hash_documento,
   origen, catalog_id, numero_ley, estado_normativo, fuente_url, fecha_extraccion, contenido_recortado }) =>
   ({ id, documento, clausula, version, pagina, desde, hasta, hash_documento,
     origen, catalog_id, numero_ley, estado_normativo, fuente_url, fecha_extraccion, contenido_recortado })
@@ -96,7 +97,7 @@ function compareNoticePeriod(input, at, evidence) {
   }
 }
 
-function evidenceResponse(data, fragments) {
+export function evidenceResponse(data, fragments) {
   if (!Array.isArray(data?.afirmaciones) || !Array.isArray(data.sin_respaldo)) return null
   const assertions = []
   const uncovered = data.sin_respaldo.slice(0, 5)
@@ -340,7 +341,7 @@ export async function legalOperation(db, actor, code, body, detector, aiClient =
       retrieveGeneralFragments(db, actor, code, at, input),
       retrieveNormativeFragments(db, input),
     ])
-    fragments = [...contractFragments.slice(0, 2), ...normativeFragments.slice(0, 2)]
+    fragments = [...contractFragments.slice(0, 2), ...normativeFragments.filter(item => normativeFragmentIsFresh(item)).slice(0, 2)]
     if (fragments.length) {
       method = 'modelo_con_fuentes'
       const ai = await aiClient.generateJson({

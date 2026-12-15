@@ -78,7 +78,7 @@ export function createApiRouter({
   router.use('/', createGovernanceRouter({ accounts, mailer, requireSession, sameOrigin, secure }))
   router.use('/expedientes', createCasesRouter(cases, requireSession))
   router.use('/gestion/expedientes', createCaseManagementRouter(cases, requireSession, sameOrigin))
-  if (pool) router.use('/normativa', createNormativaRouter(pool, requireSession))
+  if (pool) router.use('/normativa', createNormativaRouter(pool, requireSession, sameOrigin, aiClient))
   if (pool) router.use('/juridico', createLegalRouter(pool, requireSession, sameOrigin, aiClient, audit))
   if (pool) router.use('/agentes', createAgentsRouter({ pool, providers, requireSession, sameOrigin, aiClient }))
   if (providers) router.use('/integraciones', createIntegrationsRouter({ providers, requireSession, sameOrigin }))

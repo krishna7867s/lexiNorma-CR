@@ -156,6 +156,16 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     login('admin5@lexinorma.example'),
   ])
 
+  assert.equal((await call('normativa/consulta', { method: 'POST', body: {
+    pregunta: '¿Qué regula la Ley 8968 sobre los datos personales?',
+  } })).status, 401)
+  const generalLegal = await call('normativa/consulta', { method: 'POST', cookie: maria, body: {
+    pregunta: '¿Qué regula la Ley 8968 sobre los datos personales?',
+  } })
+  assert.equal(generalLegal.status, 200)
+  assert.equal(generalLegal.json().estado, 'evidencia_insuficiente')
+  assert.ok(generalLegal.json().folio)
+
   const profilePath = 'cuenta/perfil'
   assert.equal((await call(profilePath, { cookie: maria })).status, 200)
   const profileUpdate = await call(profilePath, {

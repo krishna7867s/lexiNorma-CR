@@ -12,6 +12,9 @@ import {
   submitTicket,
 } from '../../src/services/agentOperations.js'
 import { legalOperation, openCitation } from '../../src/services/legalEvidence.js'
+import { consultNormativa } from '../../src/services/normativeConsultation.js'
+import { normativeFragmentIsFresh } from '../../src/services/normativeReferences.js'
+import { todayCR } from '../../src/services/agentAccess.js'
 
 const clause4 = {
   id: '12',
@@ -147,6 +150,67 @@ test('El detector compara plazos localmente y guarda solo el pasaje mínimo', as
   }, true, ai)
   assert.equal(conditional.semaforo, 'amarillo')
   assert.equal(conditional.sugerencia, undefined)
+})
+
+test('La consulta normativa general cita fragmentos recientes y se abstiene ante un catálogo viejo', async () => {
+  const fragment = {
+    id: 'norma:8968:1', catalog_id: '8968', numero_ley: '8968', documento: 'Ley de Protección de la Persona frente al Tratamiento de sus Datos Personales',
+    clausula: 'Artículo 5', version: 'SCIJ 8968', texto: 'Artículo 5. El responsable deberá informar previamente a las personas titulares sobre la finalidad de la recolección de datos.',
+    contenido_recortado: false, origen: 'normativa', estado_normativo: 'vigente', fuente_url: 'https://sinalevi.go.cr/',
+    fecha_extraccion: todayCR(), rank: 1,
+  }
+  assert.equal(normativeFragmentIsFresh(fragment), true)
+  assert.equal(normativeFragmentIsFresh(fragment, '2026-12-15'), true)
+  assert.equal(normativeFragmentIsFresh({ ...fragment, fecha_extraccion: '2026-10-13' }, '2026-12-15'), false)
+  assert.equal(normativeFragmentIsFresh({ ...fragment, fecha_extraccion: '2027-01-01' }, '2026-12-15'), false)
+
+  const mockDb = {
+    async query(sql, params) {
+      if (sql.includes('FROM public.catalogo_leyes')) return { rows: [fragment] }
+      if (sql.includes('INSERT INTO public.bitacoras_agentes')) return { rows: [{ folio: '880' }] }
+      return { rows: [] }
+    },
+  }
+  let freshAiCalled = false
+  const ai = {
+    isConfigured: () => true,
+    async generateJson({ systemPrompt, userPrompt }) {
+      freshAiCalled = true
+      assert.match(systemPrompt, /únicamente usando los fragmentos de SINALEVI/)
+      const payload = JSON.parse(userPrompt)
+      assert.equal(payload.fragmentos.length, 1)
+      return { provider: 'deepseek', model: 'deepseek-flash', promptHash: 'b'.repeat(64), data: {
+        afirmaciones: [{ texto: 'Debe informarse la finalidad antes de recolectar datos.', citaId: fragment.id,
+          extracto: 'informar previamente a las personas titulares sobre la finalidad de la recolección de datos' }],
+        sin_respaldo: [],
+      } }
+    },
+  }
+  const answered = await consultNormativa(mockDb, { userId: '12', role: 'Auditor' }, {
+    pregunta: '¿Qué debe informar el responsable sobre la recolección de datos?',
+  }, ai)
+  assert.equal(freshAiCalled, true)
+  assert.equal(answered.estado, 'respuesta_con_cita')
+  assert.equal(answered.afirmaciones[0].cita.id, fragment.id)
+  assert.equal(answered.trazabilidad.rol, 'Auditor')
+  assert.equal(answered.trazabilidad.hash_prompt, 'b'.repeat(64))
+  assert.equal(answered.folio, '880')
+
+  let called = false
+  const stale = await consultNormativa({
+    async query(sql) {
+      if (sql.includes('FROM public.catalogo_leyes')) return { rows: [{ ...fragment, fecha_extraccion: '2000-01-01' }] }
+      if (sql.includes('INSERT INTO public.bitacoras_agentes')) return { rows: [{ folio: '881' }] }
+      return { rows: [] }
+    },
+  }, { userId: '12', role: 'Cliente' }, { pregunta: '¿Qué regula la ley sobre privacidad?' }, {
+    isConfigured: () => true,
+    async generateJson() { called = true; return null },
+  })
+  assert.equal(stale.estado, 'catalogo_desactualizado')
+  assert.equal(called, false)
+  assert.equal(stale.fuentes.length, 1)
+  assert.match(stale.mensaje, /No voy a generar una respuesta/)
 })
 
 test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simuladas', async () => {

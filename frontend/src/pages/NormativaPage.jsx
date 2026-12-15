@@ -28,6 +28,8 @@ export default function NormativaPage() {
 
 function NormativaCatalog({ query, law, update, suffix }) {
   const [state, setState] = useState({})
+  const [consultation, setConsultation] = useState({})
+  const [question, setQuestion] = useState('')
   const search = query.trim()
   const number = law.trim()
   const hasCriteria = Boolean(search || number)
@@ -48,6 +50,20 @@ function NormativaCatalog({ query, law, update, suffix }) {
   const current = state.key === currentKey ? state : {}
   const rows = current.rows ?? []
 
+  async function ask(event) {
+    event.preventDefault()
+    const questionText = new FormData(event.currentTarget).get('pregunta')
+    setQuestion(questionText)
+    setConsultation({ pending: true })
+    try {
+      const result = await apiRequest('normativa/consulta', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pregunta: questionText }),
+      })
+      setConsultation({ result })
+    } catch (error) { setConsultation({ error: error.message }) }
+  }
+
   return <section className="work-stack" aria-labelledby="normativa-title">
     <header className="work-hero">
       <div>
@@ -58,6 +74,21 @@ function NormativaCatalog({ query, law, update, suffix }) {
         Abrir SINALEVI
       </a>
     </header>
+    <section className="work-card work-stack" aria-labelledby="normative-assistant-title">
+      <div><p className="work-kicker">RAG de normativa · sin expediente</p>
+        <h2 id="normative-assistant-title" className="work-heading">Consultá una pregunta jurídica general</h2>
+        <p className="text-silver">La respuesta se genera solo con artículos recuperados del catálogo de SINALEVI. Cada afirmación debe enlazarse a un extracto verificable.</p></div>
+      <form className="work-form" onSubmit={ask} aria-busy={consultation.pending}>
+        <label className="grid gap-2" htmlFor="normative-question">Pregunta
+          <textarea id="normative-question" className="rounded-md border border-line bg-obsidiana px-3 py-2" name="pregunta" rows={3} maxLength={2000} required
+            placeholder="Ejemplo: ¿Qué indica la Ley 8968 sobre el consentimiento informado?" />
+        </label>
+        <button className="work-primary w-fit" type="submit" disabled={consultation.pending}>{consultation.pending ? 'Buscando fuentes…' : 'Consultar normativa'}</button>
+      </form>
+      {consultation.pending && <p role="status" className="text-silver">Buscando artículos en el catálogo y comprobando la fecha de extracción…</p>}
+      {consultation.error && <p role="alert" className="text-focus">{consultation.error}</p>}
+      {consultation.result && <NormativeAnswer result={consultation.result} question={question} />}
+    </section>
     <div className="work-card grid gap-3 md:grid-cols-2">
       <label className="grid gap-2">
         Buscar por tema, palabra o artículo
@@ -88,6 +119,38 @@ function NormativaCatalog({ query, law, update, suffix }) {
         <a className="work-primary w-fit" href={row.fuente_url} target="_blank" rel="noopener noreferrer">Ver norma en SINALEVI</a>
       </li>)}
     </ul>}
+  </section>
+}
+
+function NormativeAnswer({ result, question }) {
+  return <section className="work-inset work-stack p-4" aria-labelledby="normative-answer-title">
+    <p className="work-kicker">{result.estado === 'respuesta_con_cita' || result.estado === 'respuesta_parcial' ? 'Respuesta con citas'
+      : result.estado === 'catalogo_desactualizado' ? 'Consulta detenida por antigüedad de fuentes' : 'Fuentes y estado de la consulta'}</p>
+    <h3 id="normative-answer-title" className="font-semibold">Consulta: {question}</h3>
+    <p role="status" className="text-silver">{result.mensaje}</p>
+    {result.afirmaciones?.length > 0 && <ol className="work-stack">
+      {result.afirmaciones.map((claim, index) => <li className="work-card work-stack" key={`${claim.cita.id}-${index}`}>
+        <p>{claim.texto}</p>
+        <blockquote className="work-source work-citation">{claim.extracto}</blockquote>
+        <p className="text-sm text-silver">{claim.cita.documento} · {claim.cita.clausula} · Estado {claim.cita.estado_normativo} al {claim.cita.fecha_extraccion}</p>
+        <a className="work-secondary w-fit" href={claim.cita.fuente_url} target="_blank" rel="noopener noreferrer">Comprobar en SINALEVI</a>
+      </li>)}
+    </ol>}
+    {result.sin_respaldo?.length > 0 && <p className="text-sm text-silver">Parte sin respaldo: {result.sin_respaldo.join(' · ')}</p>}
+    {result.fuentes?.length > 0 && <div className="work-stack">
+      <h4 className="font-semibold">Fragmentos recuperados</h4>
+      {result.fuentes.map(source => <article className="work-card work-stack" key={source.id}>
+        <p className="work-kicker">{source.documento} · {source.clausula}</p>
+        <p className="text-sm text-silver">Estado {source.estado_normativo} en la extracción del {source.fecha_extraccion}. Esa fecha no confirma cambios posteriores.</p>
+        <blockquote className="work-source work-citation">{source.extracto}</blockquote>
+        <a className="work-secondary w-fit" href={source.fuente_url} target="_blank" rel="noopener noreferrer">Ver ficha oficial en SINALEVI</a>
+      </article>)}
+    </div>}
+    {result.trazabilidad && <details className="text-sm text-silver">
+      <summary className="cursor-pointer font-semibold">Trazabilidad · folio {result.folio}</summary>
+      <p className="mt-2">Rol: {result.trazabilidad.rol} · Método: {result.trazabilidad.metodo} · Fecha: {result.trazabilidad.fecha_consulta}</p>
+      <p>Fragmentos recuperados: {result.trazabilidad.fragmentos.length} · Proveedor: {result.modelo_ia ?? 'No utilizado'}</p>
+    </details>}
   </section>
 }
 
