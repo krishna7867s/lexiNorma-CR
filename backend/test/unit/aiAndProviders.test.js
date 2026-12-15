@@ -88,6 +88,10 @@ test('createProviders consulta Hacienda para datos tributarios y tipo de cambio 
     situacion: { estado: 'Inscrito', moroso: 'NO', omiso: 'NO' } })
   assert.deepEqual(await providers.hacienda('3101123456'), hacienda)
   assert.equal(taxRequests, 1, 'una identificación repetida usa la caché temporal')
+  const taxLogs = queries.filter(query => query.sql.includes('INSERT INTO public.bitacoras_integraciones'))
+  assert.ok(taxLogs.length > 0)
+  assert.ok(taxLogs.every(query => !query.params.some(value => String(value).includes('3101123456'))),
+    'la bitácora de Hacienda no persiste el número consultado')
   const beforeInvalid = queries.length
   await assert.rejects(providers.hacienda('000000001', undefined, 'fisica'), { status: 400 })
   await assert.rejects(providers.hacienda('1234567890', undefined, 'dimex'), { status: 400 })
