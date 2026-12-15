@@ -101,7 +101,7 @@ export function validateGeneralAuditQuery(query) {
   if (action !== null && !['inicio_sesion', 'acceso_fallido', 'cierre_sesion', 'apertura_cita',
     'cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario',
     'aprobacion_factura', 'aprobacion_comunicado', 'baja_cuenta', 'creacion_usuario', 'solicitud_registro',
-    'aprobacion_solicitud', 'rechazo_solicitud'].includes(action)) fail(400, 'Elegí una acción de la lista.')
+    'aprobacion_solicitud', 'rechazo_solicitud', 'restablecimiento_admin'].includes(action)) fail(400, 'Elegí una acción de la lista.')
   return { from, to, folio, action }
 }
 

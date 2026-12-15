@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "start": "node --env-file-if-exists=.env src/server.js",
+    "admin:reset-password": "node --env-file-if-exists=.env scripts/restablecer-admin.js",
     "test": "node --test test/unit/*.test.js"
   },
   "dependencies": {
