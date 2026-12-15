@@ -18,6 +18,9 @@ export function createProviders(pool, env = process.env, request = fetch) {
   const simulated = env.LEXI_DEMO_PROVIDERS === 'true'
   const rateSource = simulated ? 'Hacienda simulado' : 'Hacienda'
   const taxSource = simulated ? 'Hacienda simulada' : 'Hacienda'
+  const taxCache = new Map()
+  const taxCacheTtlMs = 15 * 60 * 1000
+  const taxCacheLimit = 500
 
   async function exchangeFor(reference, db = pool) {
     const { rows: [rate] } = await db.query(
@@ -32,6 +35,15 @@ export function createProviders(pool, env = process.env, request = fetch) {
     exchangeFor,
     async hacienda(value, db = pool, type) {
       const issuer = identification(value, type)
+      const cached = taxCache.get(issuer)
+      if (cached) {
+        if (cached.expiresAt > Date.now()) {
+          taxCache.delete(issuer)
+          taxCache.set(issuer, cached)
+          return cached.result
+        }
+        taxCache.delete(issuer)
+      }
       let status = null
       let state = 'error_proveedor'
       let situation
@@ -64,7 +76,12 @@ export function createProviders(pool, env = process.env, request = fetch) {
         ? `${state} · ${situation.estado} · moroso: ${situation.moroso ?? 'sin dato'} · omiso: ${situation.omiso ?? 'sin dato'}`
         : state === 'error_proveedor' ? 'pendiente · error_proveedor' : state
       const queriedAt = await integrationLog(db, 'Hacienda', 'Consulta de identificación', status, detail, taxSource)
-      return { estado: state, fuente: taxSource, fecha_consulta: queriedAt, situacion: situation ?? null }
+      const result = { estado: state, fuente: taxSource, fecha_consulta: queriedAt, situacion: situation ?? null }
+      if (state !== 'error_proveedor') {
+        if (taxCache.size >= taxCacheLimit) taxCache.delete(taxCache.keys().next().value)
+        taxCache.set(issuer, { result, expiresAt: Date.now() + taxCacheTtlMs })
+      }
+      return result
     },
 
     async refreshExchange(db = pool) {

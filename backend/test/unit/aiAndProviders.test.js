@@ -50,6 +50,7 @@ test('createAiClient enmascara PII y soporta Gemini, OpenAI y fallback sin clave
 
 test('createProviders consulta Hacienda para datos tributarios y tipo de cambio con bitácora', async () => {
   const queries = []
+  let taxRequests = 0
   const fakePool = {
     async query(sql, params) {
       queries.push({ sql, params })
@@ -70,6 +71,7 @@ test('createProviders consulta Hacienda para datos tributarios y tipo de cambio 
     LEXI_DEMO_PROVIDERS: 'false',
   }, async (url, options) => {
     if (String(url).includes('/fe/ae')) {
+      taxRequests += 1
       return { status: 200, async json() {
         return { nombre: 'Empresa Prueba S.A.', situacion: { estado: 'Inscrito', moroso: 'NO', omiso: 'NO' } }
       } }
@@ -84,6 +86,8 @@ test('createProviders consulta Hacienda para datos tributarios y tipo de cambio 
   const hacienda = await providers.hacienda('3101123456')
   assert.deepEqual(hacienda, { estado: 'encontrado', fuente: 'Hacienda', fecha_consulta: '2026-06-01T12:00:00Z',
     situacion: { estado: 'Inscrito', moroso: 'NO', omiso: 'NO' } })
+  assert.deepEqual(await providers.hacienda('3101123456'), hacienda)
+  assert.equal(taxRequests, 1, 'una identificación repetida usa la caché temporal')
   const beforeInvalid = queries.length
   await assert.rejects(providers.hacienda('000000001', undefined, 'fisica'), { status: 400 })
   await assert.rejects(providers.hacienda('1234567890', undefined, 'dimex'), { status: 400 })
@@ -96,6 +100,21 @@ test('createProviders consulta Hacienda para datos tributarios y tipo de cambio 
   assert.equal(exchange.compra, '502.1000')
   assert.equal(exchange.fuente, 'Hacienda')
   assert.ok(queries.some(q => q.sql.includes('bitacoras_integraciones')))
+})
+
+test('createProviders no almacena en caché los fallos de la API tributaria', async () => {
+  let taxRequests = 0
+  const database = { async query(sql) {
+    if (sql.includes('INSERT INTO public.bitacoras_integraciones')) return { rows: [{ fecha_consulta: null }] }
+    return { rows: [] }
+  } }
+  const provider = createProviders(database, {}, async () => {
+    taxRequests += 1
+    return { status: 503, async json() { return {} } }
+  })
+  assert.equal((await provider.hacienda('2100042005')).estado, 'error_proveedor')
+  assert.equal((await provider.hacienda('2100042005')).estado, 'error_proveedor')
+  assert.equal(taxRequests, 2)
 })
 
 test('Hacienda conserva la fecha y las tasas de la última lectura cuando falla la consulta', async () => {
