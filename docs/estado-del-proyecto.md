@@ -56,3 +56,16 @@ Los pendientes que impiden marcar otros requisitos como cerrados son:
 5. Repetir compilación y pruebas en CI y conservar evidencia del cierre.
 
 La carpeta de Drive contiene una fuente de catálogo, pero ni Google Drive ni un RAG garantizan por sí solos que estén incluidas y actualizadas todas las leyes. Cada importación debe conservar procedencia y fecha; una norma que no esté en el catálogo debe consultarse en SINALEVI antes de presentarla como vigente.
+
+## Verificación adicional de cierre (15 de diciembre de 2026)
+
+- `npm test`: 36/36 pruebas pasan. `npm run test:beta`: 1/1 recorrido pasa con PostgreSQL aislado. `npm run build --workspace frontend`: compilación correcta con `--configLoader native`.
+- Se probó en el Supabase configurado el inicio de sesión, lectura de sesión y cierre para Administrador, Colaborador, Auditor, María Demo y Diego Demo. Los dos Clientes pudieron abrir su expediente propio y recibieron `404` para el ajeno; las sesiones usadas quedaron revocadas.
+- Se ejecutó una actualización real del tipo de cambio desde Hacienda: HTTP 200 y lectura guardada para 2026-12-15 (compra ₡438,78; venta ₡445,11). No usa BCCR ni una clave de pago.
+- Los asesores de Supabase no reportan hallazgos de salud. El aviso informativo de RLS sin políticas se contrastó con permisos: `anon` y `authenticated` no tienen `SELECT` sobre las tablas inspeccionadas. Se corrigieron las 16 claves foráneas sin índice con `038_indices_foraneas.sql`; quedan avisos informativos de índices sin uso, que requieren tráfico representativo antes de decidir si se eliminan.
+- DeepSeek está configurado en el backend, pero no se hizo una llamada facturable durante esta verificación para respetar el presupuesto limitado de la cuenta. Las pruebas de IA usan respuestas simuladas.
+- Las exportaciones de n8n están en el repositorio, pero los siete workflows permanecen inactivos. No hay URL ni API key de la instancia n8n accesibles desde este entorno y el puerto local 5678 no responde; tampoco están configurados SMTP ni un proveedor de correo. No se ejecutaron flujos que pudieran enviar mensajes reales.
+- No se hizo una consulta tributaria en vivo porque no hay una identificación de prueba autorizada que se haya confirmado como ficticia. La lógica de la API está cubierta por pruebas con proveedor simulado; el ejemplo de Hacienda no se trató como identificador ficticio.
+- Sigue pendiente la comparación visual de todas las pantallas y la auditoría de accesibilidad con navegador, que no estuvo disponible mediante el control de esta sesión. También faltan mediciones de carga, un ensayo documentado de restauración y evidencia de instalación limpia/CI. No se ejecutaron contra el proyecto productivo porque requieren un entorno de pruebas y criterios de carga/respaldo definidos.
+
+El estimado general del 81% de este documento no se recalculó con esta revisión. Los resultados anteriores amplían la evidencia técnica, pero no reemplazan las integraciones, revisiones y pruebas pendientes indicadas arriba.
