@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken'
 import { createRequireSession, createSameOrigin, digestToken, requireRoles } from '../../src/middlewares/authMiddleware.js'
 import { createRateLimiter } from '../../src/middlewares/rateLimit.js'
 import { securityHeaders } from '../../src/middlewares/securityHeaders.js'
+import { handleError } from '../../src/middlewares/handleError.js'
 import {
   validateAuditQuery,
   validateConversionBody,
@@ -24,6 +25,16 @@ function mockRes() {
   }
   return res
 }
+
+test('handleError devuelve detalles de validación al importador, pero oculta errores internos', () => {
+  const rejected = mockRes()
+  handleError(Object.assign(new Error('Catálogo antiguo'), { status: 422, details: { normas: 20_000 } }), {}, rejected, () => {})
+  assert.deepEqual(rejected.body.error, { message: 'Catálogo antiguo', details: { normas: 20_000 } })
+
+  const internal = mockRes()
+  handleError(Object.assign(new Error('private detail'), { status: 500, details: { secret: 'no' } }), {}, internal, () => {})
+  assert.deepEqual(internal.body.error, { message: 'Error interno del servidor.' })
+})
 
 test('securityHeaders aplica cabeceras defensivas y HSTS solo con secure=true', () => {
   const resHttp = mockRes()

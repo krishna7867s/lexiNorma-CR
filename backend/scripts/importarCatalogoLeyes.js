@@ -89,7 +89,14 @@ function openZip(zipPath) {
 
 // Recorre el ZIP entrada por entrada y entrega solo los archivos de leyes (leyes/<año>/*.md).
 async function* markdownEntries(zipPath) {
-  const zip = await openZip(zipPath)
+  let zip
+  try { zip = await openZip(zipPath) }
+  catch {
+    const error = new Error('No se pudo abrir el ZIP. Revisá que sea un archivo íntegro del catálogo SINALEVI.')
+    error.status = 422
+    error.details = { fase: 'lectura_zip' }
+    throw error
+  }
   let uncompressedTotal = 0
   try {
     while (true) {
@@ -113,6 +120,12 @@ async function* markdownEntries(zipPath) {
       for await (const chunk of stream) chunks.push(chunk)
       yield { path: entry.fileName, markdown: Buffer.concat(chunks).toString('utf8') }
     }
+  } catch (cause) {
+    if (cause.status) throw cause
+    const error = new Error('No se pudo leer el ZIP. Verificá su integridad y que no exceda los límites permitidos.')
+    error.status = 422
+    error.details = { fase: 'lectura_zip' }
+    throw error
   } finally {
     zip.close()
   }
@@ -176,19 +189,37 @@ export async function inspectLawArchive(zipPath) {
       if (counts.errores <= 5) console.error(error.message)
     }
   }
-  if (!counts.leyes) throw new Error('El ZIP no contiene fichas Markdown reconocibles de SINALEVI.')
+  if (!counts.leyes) {
+    const error = new Error('El ZIP no contiene fichas Markdown reconocibles de SINALEVI.')
+    error.status = 422
+    error.details = { fase: 'inventario', normas: 0, articulos: 0 }
+    throw error
+  }
   return { ...counts, fechaMasAntigua, fechaMasReciente }
 }
 
 export function validateLawArchiveInspection(inspection, { maxAgeDays = 45, now = new Date() } = {}) {
-  if (inspection.errores || inspection.leyes < 20_000 || inspection.articulos < 100_000) {
+  const details = {
+    normas: inspection.leyes, articulos: inspection.articulos,
+    fichas_con_error: inspection.errores, fichas_sin_fecha: inspection.sinFechaFuente,
+    extraccion_mas_antigua: inspection.fechaMasAntigua, extraccion_mas_reciente: inspection.fechaMasReciente,
+  }
+  if (inspection.errores) {
     const error = new Error('El ZIP no supera la validación mínima del catálogo normativo.')
     error.status = 422
+    error.details = details
+    throw error
+  }
+  if (inspection.leyes < 20_000 || inspection.articulos < 100_000) {
+    const error = new Error(`Cobertura insuficiente: ${inspection.leyes} normas y ${inspection.articulos} artículos. Se requieren al menos 20.000 y 100.000; no se modificó el catálogo.`)
+    error.status = 422
+    error.details = details
     throw error
   }
   if (inspection.sinFechaFuente || !inspection.fechaMasAntigua) {
     const error = new Error('El ZIP no permite verificar la fecha de extracción de todas las normas.')
     error.status = 422
+    error.details = details
     throw error
   }
   const ageDays = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
@@ -196,6 +227,7 @@ export function validateLawArchiveInspection(inspection, { maxAgeDays = 45, now 
   if (!Number.isFinite(ageDays) || ageDays < 0 || ageDays > maxAgeDays) {
     const error = new Error(`El catálogo está desactualizado: su extracción más antigua es ${inspection.fechaMasAntigua}.`)
     error.status = 422
+    error.details = details
     throw error
   }
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
-import { validateLawArchiveInspection } from '../../scripts/importarCatalogoLeyes.js'
+import { inspectLawArchive, validateLawArchiveInspection } from '../../scripts/importarCatalogoLeyes.js'
 import { acceptsLawArchiveContentType } from '../../src/routes/automation.js'
 
 const freshCatalog = {
@@ -21,7 +23,8 @@ test('acepta un inventario completo con extracción reciente', () => {
 })
 
 test('rechaza un catálogo con errores o incompleto', () => {
-  assert.throws(() => validateLawArchiveInspection({ ...freshCatalog, errores: 1 }), { status: 422 })
+  assert.throws(() => validateLawArchiveInspection({ ...freshCatalog, errores: 1 }), error =>
+    error.status === 422 && error.details.fichas_con_error === 1)
   assert.throws(() => validateLawArchiveInspection({ ...freshCatalog, leyes: 500 }), { status: 422 })
 })
 
@@ -30,6 +33,15 @@ test('rechaza fechas faltantes o archivos desactualizados', () => {
   assert.throws(() => validateLawArchiveInspection({ ...freshCatalog, fechaMasAntigua: '2026-10-13' }, {
     now: new Date('2026-12-15T12:00:00Z'),
   }), { status: 422 })
+})
+
+test('el ZIP dañado se reporta como rechazo de carga con detalles', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'lexi-law-test-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const zipPath = join(directory, 'corrupto.zip')
+  await writeFile(zipPath, 'no es un ZIP')
+  await assert.rejects(() => inspectLawArchive(zipPath), error =>
+    error.status === 422 && error.details.fase === 'lectura_zip')
 })
 
 test('el workflow de Drive vigila ZIP creados y actualizados en la carpeta configurada', async () => {
