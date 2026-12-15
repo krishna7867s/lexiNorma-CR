@@ -5,6 +5,20 @@
   grid-template: auto 1fr / var(--work-rail-width, 224px) minmax(0, 1fr);
   min-height: 100dvh;
 }
+.work-skip-link {
+  position: fixed;
+  z-index: 30;
+  top: 10px;
+  left: 10px;
+  transform: translateY(calc(-100% - 12px));
+  padding: 10px 14px;
+  border: 2px solid var(--color-focus);
+  border-radius: 4px;
+  background: var(--color-graphite);
+  color: var(--color-ivory);
+  font-weight: 700;
+}
+.work-skip-link:focus { transform: translateY(0); }
 .work-topbar {
   grid-column: 1 / -1;
   display: grid;

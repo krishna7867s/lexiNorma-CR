@@ -103,6 +103,7 @@ export default function PanelPage() {
 
   return (
     <div className={isClient ? 'work-layout work-layout-client' : 'work-layout'}>
+      <a className="work-skip-link" href="#panel-contenido">Saltar al contenido principal</a>
       <header className="work-topbar">
         <Link className="editorial-brand work-brand" to="/" aria-label="Ir a la portada pública">LexiNorma <em>CR</em></Link>
         <div className="work-context">
@@ -141,7 +142,7 @@ export default function PanelPage() {
         </div>
         {isClient && <ExchangeRateStatus />}
       </nav>}
-      <main className="work-main">
+      <main id="panel-contenido" className="work-main" tabIndex={-1}>
         {message && <p role="status" className="work-card">{message}</p>}
         {profile && <div className="work-outlet">
           <Outlet context={profile} />
