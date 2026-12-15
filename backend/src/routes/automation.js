@@ -4,6 +4,11 @@ import { invoiceXmlTypes } from '../services/invoiceXml.js'
 import { createAutomationController } from '../controllers/automationController.js'
 
 const digest = value => createHash('sha256').update(value).digest()
+const lawArchiveContentTypes = new Set(['application/zip', 'application/x-zip-compressed', 'application/octet-stream'])
+
+export function acceptsLawArchiveContentType(value = '') {
+  return lawArchiveContentTypes.has(value.split(';', 1)[0].trim().toLowerCase())
+}
 
 export function createAutomationRouter(pool, providers, env = process.env) {
   const router = Router()
@@ -35,9 +40,9 @@ export function createAutomationRouter(pool, providers, env = process.env) {
   router.post('/recordatorios-contractuales', authenticate('N8N_CONTRACT_REMINDER_TOKEN'), controller.contractReminders)
 
   router.post('/catalogo-normativo', authenticate('N8N_LAW_CATALOG_TOKEN'), (req, res, next) => {
-    if (!req.is('application/zip')) return res.status(415).json({ error: { message: 'Enviá el catálogo como archivo ZIP.' } })
+    if (!acceptsLawArchiveContentType(req.get('content-type') ?? '')) return res.status(415).json({ error: { message: 'Enviá el catálogo como archivo ZIP.' } })
     next()
-  }, raw({ type: 'application/zip', limit: '100mb', inflate: false }), controller.importLawCatalog)
+  }, raw({ type: req => acceptsLawArchiveContentType(req.headers['content-type'] ?? ''), limit: '100mb', inflate: false }), controller.importLawCatalog)
 
   return router
 }

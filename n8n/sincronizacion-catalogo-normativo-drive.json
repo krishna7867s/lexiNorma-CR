@@ -72,7 +72,8 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "X-Filename", "value": "={{ $node['Solo archivos ZIP'].json.name }}" }
+            { "name": "X-Filename", "value": "={{ $node['Solo archivos ZIP'].json.name }}" },
+            { "name": "Content-Type", "value": "application/zip" }
           ]
         },
         "sendBody": true,

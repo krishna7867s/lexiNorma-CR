@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { validateLawArchiveInspection } from '../../scripts/importarCatalogoLeyes.js'
+import { acceptsLawArchiveContentType } from '../../src/routes/automation.js'
 
 const freshCatalog = {
   leyes: 21_263,
@@ -42,4 +43,15 @@ test('el workflow de Drive vigila ZIP creados y actualizados en la carpeta confi
     assert.equal(node.parameters.folderToWatch.value, '1vbZg2ZCsBLKzo0Wi_yctb1uFM7goqB6b')
     assert.ok(workflow.connections[node.name].main[0].some(connection => connection.node === 'Solo archivos ZIP'))
   }
+  const upload = workflow.nodes.find(node => node.name === 'Importar catálogo en Express')
+  assert.equal(upload.parameters.contentType, 'binaryData')
+  assert.equal(upload.parameters.inputDataFieldName, 'data')
+  assert.ok(upload.parameters.headerParameters.parameters.some(header => header.name === 'Content-Type' && header.value === 'application/zip'))
+})
+
+test('Express acepta MIME habituales de ZIP y rechaza tipos ajenos', () => {
+  assert.equal(acceptsLawArchiveContentType('application/zip'), true)
+  assert.equal(acceptsLawArchiveContentType('application/x-zip-compressed; charset=binary'), true)
+  assert.equal(acceptsLawArchiveContentType('application/octet-stream'), true)
+  assert.equal(acceptsLawArchiveContentType('application/pdf'), false)
 })
