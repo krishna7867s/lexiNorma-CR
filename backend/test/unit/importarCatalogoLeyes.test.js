@@ -62,6 +62,11 @@ test('una ficha sin identificador de SINALEVI se rechaza', () => {
   assert.throws(() => toLaw('x.md', '---\ntitle: X\n---\n', '2026-12-14'), /Ficha incompleta/)
 })
 
+test('una ficha sin cuerpo legal se rechaza antes de la importación', () => {
+  const empty = sample.slice(0, sample.indexOf('\n# Ley N')) + '\n'
+  assert.throws(() => toLaw('cr-master/leyes/2011/ley-vacia.md', empty, '2026-12-14'), /Ficha sin texto/)
+})
+
 test('estados repealed y status desconocido se clasifican', () => {
   const derogada = sample.replace('status: in_force', 'status: repealed')
   assert.equal(toLaw('x.md', derogada, '2026-12-14').law.estado, 'derogada')

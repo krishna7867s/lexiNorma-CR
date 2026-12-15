@@ -62,6 +62,8 @@ export function toLaw(path, markdown, fechaExtraccion) {
   }
   const estado = estadoCorregidoPorScij.get(scij) ?? estados.get(meta.status) ?? 'sin_confirmar'
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(meta.date ?? '') ? meta.date : null
+  const articles = splitArticles(body)
+  if (!articles.length) throw new Error(`Ficha sin texto en ${path}`)
   return {
     law: {
       scij_id: scij,
@@ -75,7 +77,7 @@ export function toLaw(path, markdown, fechaExtraccion) {
       fecha_extraccion: /^\d{4}-\d{2}-\d{2}$/.test(meta.retrieved ?? '') ? meta.retrieved : fechaExtraccion,
       ruta_origen: path,
     },
-    articles: splitArticles(body),
+    articles,
     fechaFuente: /^\d{4}-\d{2}-\d{2}$/.test(meta.retrieved ?? '') ? meta.retrieved : null,
   }
 }
@@ -152,9 +154,15 @@ export async function inspectLawArchive(zipPath) {
   const counts = emptyCounts()
   let fechaMasAntigua = null
   let fechaMasReciente = null
+  const seenScijIds = new Set()
+  const seenPaths = new Set()
   for await (const { path, markdown } of markdownEntries(zipPath)) {
     try {
       const parsed = toLaw(path, markdown, fechaExtraccion)
+      if (seenScijIds.has(parsed.law.scij_id)) throw new Error(`SCIJ duplicado ${parsed.law.scij_id} en ${path}`)
+      if (seenPaths.has(path)) throw new Error(`Ruta duplicada en el ZIP: ${path}`)
+      seenScijIds.add(parsed.law.scij_id)
+      seenPaths.add(path)
       counts.leyes += 1
       counts.articulos += parsed.articles.length
       counts[parsed.law.estado] += 1
