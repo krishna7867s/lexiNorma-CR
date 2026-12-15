@@ -225,7 +225,7 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
             id: '77', emisor: 'Proveedor Prueba', numero: 'F-1', moneda: 'USD',
             subtotal: '100.00', impuestos: '13.00', total: '113.00',
             estado: 'borrador', validacion: 'encontrado', fuente_validacion: 'Hacienda',
-            tasa: '510.7500', total_crc: '57714.75', fecha_tasa: '2026-06-01', fuente_tasa: 'BCCR',
+            tasa: '510.7500', total_crc: '57714.75', fecha_tasa: '2026-06-01', fuente_tasa: 'Hacienda',
           }],
         }
       }
@@ -245,7 +245,7 @@ test('agentOperations cubre los 6 agentes operativos con BD y respuestas IA simu
   const providers = {
     simulated: false,
     hacienda: async () => ({ estado: 'encontrado', fuente: 'Hacienda' }),
-    exchangeFor: async () => ({ fecha: '2026-06-01', compra: '500.2500', venta: '510.7500', fuente: 'BCCR' }),
+    exchangeFor: async () => ({ fecha: '2026-06-01', compra: '500.2500', venta: '510.7500', fuente: 'Hacienda' }),
   }
   const ai = {
     isConfigured: () => true,

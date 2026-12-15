@@ -2,7 +2,7 @@ import { date, todayCR } from './agentAccess.js'
 import { identification } from './agentOperations.js'
 
 const haciendaUrl = 'https://api.hacienda.go.cr/fe/ae'
-const bccrUrl = 'https://gee.bccr.fi.cr/Indicadores/Suscripciones/WS/wsindicadoreseconomicos.asmx/ObtenerIndicadoresEconomicosXML'
+const exchangeUrl = 'https://api.hacienda.go.cr/indicadores/tc/dolar'
 const requestOptions = () => ({ signal: AbortSignal.timeout(5000), redirect: 'error' })
 
 async function integrationLog(db, service, action, status, result, source) {
@@ -14,40 +14,14 @@ async function integrationLog(db, service, action, status, result, source) {
   return rows[0]?.fecha_consulta
 }
 
-function decodeXml(value) {
-  return value.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
-}
-
-async function indicator(code, day, env, request) {
-  const [year, month, dateOfMonth] = day.split('-')
-  const formatted = `${dateOfMonth}/${month}/${year}`
-  const response = await request(bccrUrl, {
-    ...requestOptions(),
-    method: 'POST',
-    body: new URLSearchParams({
-      Indicador: code, FechaInicio: formatted, FechaFinal: formatted,
-      Nombre: env.BCCR_NAME, SubNiveles: 'N', CorreoElectronico: env.BCCR_EMAIL, Token: env.BCCR_TOKEN,
-    }),
-  })
-  if (!response.ok) throw Object.assign(new Error('BCCR no disponible'), { providerStatus: response.status })
-  const xml = decodeXml(await response.text())
-  const match = xml.match(/<NUM_VALOR>\s*(\d{1,8}(?:\.\d{1,8})?)\s*<\/NUM_VALOR>/i)
-  if (!match || Number(match[1]) < 0.0001 || !/<DES_FECHA>/i.test(xml)) {
-    throw new Error('BCCR no devolvió un indicador válido')
-  }
-  const timestamp = xml.match(/<DES_FECHA>\s*(\d{4}-\d{2}-\d{2})/i)?.[1]
-  if (timestamp !== day) throw new Error('La lectura del BCCR corresponde a otra fecha')
-  return match[1]
-}
-
 export function createProviders(pool, env = process.env, request = fetch) {
   const simulated = env.LEXI_DEMO_PROVIDERS === 'true'
-  const rateSource = simulated ? 'BCCR simulado' : 'BCCR'
+  const rateSource = simulated ? 'Hacienda simulado' : 'Hacienda'
   const taxSource = simulated ? 'Hacienda simulada' : 'Hacienda'
 
   async function exchangeFor(reference, db = pool) {
     const { rows: [rate] } = await db.query(
-      `SELECT fecha::text, compra::text, venta::text, fuente FROM public.tipos_cambio_bccr
+      `SELECT fecha::text, compra::text, venta::text, fuente FROM public.tipos_cambio
        WHERE fecha <= $1 AND fuente = $2 ORDER BY fecha DESC LIMIT 1`, [date(reference), rateSource],
     )
     return rate
@@ -99,33 +73,46 @@ export function createProviders(pool, env = process.env, request = fetch) {
       let status = null
       try {
         if (simulated) {
-          if (env.LEXI_SIMULATE_BCCR_FAILURE === 'true') {
+          if (env.LEXI_SIMULATE_EXCHANGE_FAILURE === 'true') {
             throw Object.assign(new Error('Falla simulada'), { providerStatus: 503 })
           }
           reading = { compra: '500.25', venta: '510.75' }
         } else {
-          if (!env.BCCR_NAME || !env.BCCR_EMAIL || !env.BCCR_TOKEN) throw new Error('Sin suscripción BCCR')
-          const [compra, venta] = await Promise.all(['317', '318'].map(code => indicator(code, day, env, request)))
-          if (Number(compra) > Number(venta)) throw new Error('Lectura inconsistente del BCCR')
-          reading = { compra, venta }
+          const response = await request(exchangeUrl, requestOptions())
+          if (!response.ok) throw Object.assign(new Error('Hacienda no disponible'), { providerStatus: response.status })
+          const payload = await response.json()
+          const compra = payload?.compra
+          const venta = payload?.venta
+          const readingAge = compra?.fecha && /^\d{4}-\d{2}-\d{2}$/u.test(compra.fecha)
+            ? (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${compra.fecha}T00:00:00Z`)) / 86_400_000
+            : Number.POSITIVE_INFINITY
+          const dated = compra?.fecha === venta?.fecha && /^\d{4}-\d{2}-\d{2}$/u.test(compra?.fecha ?? '') &&
+            readingAge >= 0 && readingAge <= 7 &&
+            new Date(`${compra.fecha}T00:00:00Z`).toISOString().slice(0, 10) === compra.fecha
+          if (!dated ||
+              !Number.isFinite(Number(compra?.valor)) || !Number.isFinite(Number(venta?.valor)) ||
+              Number(compra.valor) <= 0 || Number(venta.valor) < Number(compra.valor)) {
+            throw Object.assign(new Error('Hacienda no devolvió una lectura USD/CRC válida'), { providerStatus: 502 })
+          }
+          reading = { compra: compra.valor, venta: venta.valor }
         }
       } catch (error) {
         status = error.providerStatus ?? null
       }
       if (reading) {
         const { rowCount } = await db.query(
-          `INSERT INTO public.tipos_cambio_bccr (fecha, compra, venta, fuente)
+          `INSERT INTO public.tipos_cambio (fecha, compra, venta, fuente)
            VALUES ($1, $2, $3, $4) ON CONFLICT (fecha) DO NOTHING`,
           [day, reading.compra, reading.venta, rateSource],
         )
         const stored = await exchangeFor(day, db)
         if (stored?.fecha === day) {
-          await integrationLog(db, 'BCCR', 'Sincronización USD/CRC', 200, 'lectura disponible', rateSource)
+          await integrationLog(db, 'Hacienda', 'Sincronización USD/CRC', 200, 'lectura disponible', rateSource)
           return { ...stored, desactualizada: false, creada: rowCount === 1 }
         }
       }
       const previous = await exchangeFor(day, db)
-      await integrationLog(db, 'BCCR', 'Sincronización USD/CRC', status,
+      await integrationLog(db, 'Hacienda', 'Sincronización USD/CRC', status,
         previous ? 'última lectura conservada' : 'sin lectura disponible', rateSource)
       return { ...previous, fuente: rateSource, desactualizada: true, creada: false,
         aviso: previous ? 'No se pudo actualizar. Se muestra la última lectura disponible.'

@@ -27,7 +27,7 @@ test('5C · credenciales separadas y reintentos concurrentes', async () => {
   const rates = await Promise.all(Array.from({ length: 2 }, () => invoke('tipo-cambio', {}, exchangeToken)))
   assert.equal(rates[0].fecha, rates[1].fecha)
   assert.equal(rates[0].compra, rates[1].compra)
-  assert.equal(rates[0].fuente, 'BCCR simulado')
+  assert.equal(rates[0].fuente, 'Hacienda simulado')
   assert.ok(rates.filter(item => item.creada).length <= 1)
   assert.equal((await invoke('tipo-cambio', {}, exchangeToken)).creada, false)
 

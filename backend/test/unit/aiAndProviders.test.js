@@ -48,15 +48,15 @@ test('createAiClient enmascara PII y soporta Gemini, OpenAI y fallback sin clave
   assert.match(capturedBody.contents[0].parts[0].text, /\[IDENTIFICACION\]/)
 })
 
-test('createProviders procesa Hacienda y BCCR XML real con mocks y bitácora', async () => {
+test('createProviders consulta Hacienda para datos tributarios y tipo de cambio con bitácora', async () => {
   const queries = []
   const fakePool = {
     async query(sql, params) {
       queries.push({ sql, params })
-      if (sql.includes('INSERT INTO public.tipos_cambio_bccr')) return { rowCount: 1 }
+      if (sql.includes('INSERT INTO public.tipos_cambio')) return { rowCount: 1 }
       if (sql.includes('INSERT INTO public.bitacoras_integraciones')) return { rows: [{ fecha_consulta: '2026-06-01T12:00:00Z' }] }
-      if (sql.includes('FROM public.tipos_cambio_bccr')) {
-        return { rows: [{ fecha: params[0], compra: '502.1000', venta: '511.4000', fuente: 'BCCR' }] }
+      if (sql.includes('FROM public.tipos_cambio')) {
+        return { rows: [{ fecha: params[0], compra: '502.1000', venta: '511.4000', fuente: 'Hacienda' }] }
       }
       return { rows: [] }
     },
@@ -68,23 +68,17 @@ test('createProviders procesa Hacienda y BCCR XML real con mocks y bitácora', a
 
   const providers = createProviders(fakePool, {
     LEXI_DEMO_PROVIDERS: 'false',
-    BCCR_NAME: 'Demo',
-    BCCR_EMAIL: 'demo@example.com',
-    BCCR_TOKEN: 'token',
   }, async (url, options) => {
-    if (String(url).includes('hacienda.go.cr')) {
+    if (String(url).includes('/fe/ae')) {
       return { status: 200, async json() {
         return { nombre: 'Empresa Prueba S.A.', situacion: { estado: 'Inscrito', moroso: 'NO', omiso: 'NO' } }
       } }
     }
-    const indicator = new URLSearchParams(options.body).get('Indicador')
-    const val = indicator === '317' ? '502.10' : '511.40'
-    return {
-      ok: true,
-      async text() {
-        return `<DataSet><NUM_VALOR>${val}</NUM_VALOR><DES_FECHA>${today}T00:00:00-06:00</DES_FECHA></DataSet>`
-      },
-    }
+    assert.equal(String(url), 'https://api.hacienda.go.cr/indicadores/tc/dolar')
+  assert.equal(options.method, undefined)
+    return { ok: true, async json() { return {
+      compra: { fecha: today, valor: 502.10 }, venta: { fecha: today, valor: 511.40 },
+    } } }
   })
 
   const hacienda = await providers.hacienda('3101123456')
@@ -97,21 +91,22 @@ test('createProviders procesa Hacienda y BCCR XML real con mocks y bitácora', a
   assert.equal((await providers.hacienda('1234567890', undefined, 'nite')).estado, 'encontrado')
   assert.ok(queries.some(q => q.params?.[4]?.includes?.('Inscrito')))
 
-  const bccr = await providers.refreshExchange()
-  assert.equal(bccr.desactualizada, false)
-  assert.equal(bccr.compra, '502.1000')
+  const exchange = await providers.refreshExchange()
+  assert.equal(exchange.desactualizada, false)
+  assert.equal(exchange.compra, '502.1000')
+  assert.equal(exchange.fuente, 'Hacienda')
   assert.ok(queries.some(q => q.sql.includes('bitacoras_integraciones')))
 })
 
-test('BCCR conserva la fecha y las tasas de la última lectura cuando falla la consulta', async () => {
-  const stored = { fecha: '2025-01-02', compra: '502.1000', venta: '511.4000', fuente: 'BCCR' }
+test('Hacienda conserva la fecha y las tasas de la última lectura cuando falla la consulta', async () => {
+  const stored = { fecha: '2025-01-02', compra: '502.1000', venta: '511.4000', fuente: 'Hacienda' }
   const database = {
     async query(sql) {
-      assert.doesNotMatch(sql, /INSERT INTO public\.tipos_cambio_bccr/)
-      return { rows: sql.includes('FROM public.tipos_cambio_bccr') ? [stored] : [] }
+      assert.doesNotMatch(sql, /INSERT INTO public\.tipos_cambio\s/)
+      return { rows: sql.includes('FROM public.tipos_cambio') ? [stored] : [] }
     },
   }
-  const provider = createProviders(database, { BCCR_NAME: 'Prueba', BCCR_EMAIL: 'demo@example.com', BCCR_TOKEN: 'token' },
+  const provider = createProviders(database, {},
     async () => ({ ok: false, status: 503 }))
   const fallback = await provider.refreshExchange()
   assert.deepEqual(fallback, { ...stored, desactualizada: true, creada: false,

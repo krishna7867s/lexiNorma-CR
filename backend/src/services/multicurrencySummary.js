@@ -23,8 +23,8 @@ export async function summarizeCurrencies(db, actor, query) {
        FROM confirmed GROUP BY expediente, moneda
      ), page AS (
        SELECT id_factura::text AS id, expediente, fecha_emision::text AS fecha, moneda, total::text,
-         total_crc::text, tipo_cambio_aplicado::text AS tasa_bccr, fecha_tipo_cambio::text AS fecha_bccr,
-         fuente_tipo_cambio AS fuente_bccr
+         total_crc::text, tipo_cambio_aplicado::text AS tasa, fecha_tipo_cambio::text AS fecha_tasa,
+         fuente_tipo_cambio
        FROM confirmed WHERE id_factura > $6 ORDER BY id_factura LIMIT 51
      )
      SELECT COALESCE((SELECT jsonb_agg(g ORDER BY expediente, moneda) FROM groups g), '[]') AS grupos,

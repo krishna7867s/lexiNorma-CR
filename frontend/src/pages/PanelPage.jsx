@@ -6,7 +6,7 @@ import './workspace.css'
 
 const rateFormat = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
-// Lee solo la última lectura guardada del BCCR (GET). Cualquier fallo se muestra como no disponible.
+// Lee solo la última lectura guardada de Hacienda (GET). Cualquier fallo se muestra como no disponible.
 const unavailable = 'Tipo de cambio no disponible'
 
 function ExchangeRateStatus() {
@@ -14,7 +14,7 @@ function ExchangeRateStatus() {
 
   useEffect(() => {
     const controller = new AbortController()
-    apiRequest('integraciones/bccr', { signal: controller.signal })
+    apiRequest('integraciones/tipo-cambio', { signal: controller.signal })
       .then(rate => {
         if (controller.signal.aborted) return
         const valid = rate?.fecha && Number.isFinite(Number(rate.compra)) && Number.isFinite(Number(rate.venta))
@@ -25,7 +25,7 @@ function ExchangeRateStatus() {
   }, [])
 
   return <aside className="work-exchange" aria-labelledby="exchange-title">
-    <p id="exchange-title" className="work-exchange-title">Tipo de cambio BCCR</p>
+    <p id="exchange-title" className="work-exchange-title">Tipo de cambio USD/CRC</p>
     {state.status === 'loading' && <p role="status">Cargando…</p>}
     {state.status === 'unavailable' && <p role="status">{unavailable}</p>}
     {state.status === 'ok' && <ExchangeRateValues rate={state.rate} />}
@@ -39,13 +39,13 @@ function formatReadingDate(value) {
 }
 
 function ExchangeRateValues({ rate }) {
-  const simulated = rate.fuente === 'BCCR simulado'
+  const simulated = rate.fuente === 'Hacienda simulado'
   return <dl className="work-exchange-values">
     <div><dt>Compra</dt><dd>₡{rateFormat.format(Number(rate.compra))}</dd></div>
     <div><dt>Venta</dt><dd>₡{rateFormat.format(Number(rate.venta))}</dd></div>
     <div><dt>Fecha de la lectura</dt><dd>{formatReadingDate(rate.fecha)}</dd></div>
     <div><dt>Fuente</dt><dd>{simulated
-      ? <span className="work-exchange-badge">BCCR simulado</span>
+      ? <span className="work-exchange-badge">Hacienda simulado</span>
       : rate.fuente}</dd></div>
   </dl>
 }

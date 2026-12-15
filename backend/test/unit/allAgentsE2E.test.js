@@ -88,11 +88,24 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '026_catalogo_normativo', '026_creacion_usuarios_admin', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas', '031_corregir_estado_codigo_penal_1880', '032_importaciones_catalogo_normativo', '033_solicitudes_registro']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '026_catalogo_normativo', '026_creacion_usuarios_admin', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas', '031_corregir_estado_codigo_penal_1880', '032_importaciones_catalogo_normativo', '033_solicitudes_registro', '035_tipos_cambio_hacienda', '036_catalogo_normativo_rls']) {
     await loadSql(name)
   }
 
-  await db.query(`INSERT INTO public.tipos_cambio_bccr (fecha, compra, venta, fuente) VALUES ('2026-06-01', 500.25, 510.75, 'BCCR simulado')`)
+  for (const table of ['catalogo_leyes', 'catalogo_articulos']) {
+    const { rows: [permissions] } = await db.query(`
+      SELECT c.relrowsecurity AS rls,
+        has_table_privilege('anon', c.oid, 'SELECT') AS anon_select,
+        has_table_privilege('authenticated', c.oid, 'SELECT') AS authenticated_select,
+        has_table_privilege('service_role', c.oid, 'SELECT') AS service_select,
+        has_table_privilege('service_role', c.oid, 'INSERT') AS service_insert
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = $1`, [table])
+    assert.deepEqual(permissions, { rls: true, anon_select: false, authenticated_select: false,
+      service_select: true, service_insert: true })
+  }
+
+  await db.query(`INSERT INTO public.tipos_cambio (fecha, compra, venta, fuente) VALUES ('2026-06-01', 500.25, 510.75, 'Hacienda simulado')`)
 
   const pool = {
     query: (...args) => db.query(...args),
@@ -434,7 +447,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     SELECT 'RF11-' || e.codigo_caso, f.id_entidad, e.id_expediente, '2026-06-01', 'CRC', 200, 26, 226, 'confirmada'
     FROM public.facturas f CROSS JOIN public.expedientes e
     WHERE f.numero_factura = 'E2E-001' AND e.codigo_caso IN ('DEMO-001', 'DEMO-002');
-    UPDATE public.tipos_cambio_bccr SET venta = 520 WHERE fecha = '2026-06-01'`)
+    UPDATE public.tipos_cambio SET venta = 520 WHERE fecha = '2026-06-01'`)
   const summaryPath = 'agentes/conversion/resumen?desde=2026-06-01&hasta=2026-06-01'
   const byCase = await call(summaryPath, { cookie: colab })
   assert.equal(byCase.status, 200)
@@ -444,9 +457,9 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
     { expediente: 'DEMO-001', moneda: 'USD', cantidad: 1, total: '113.00', total_crc: '57714.75', sin_equivalente: 0 },
   ])
   assert.equal(scopedSummary.facturas.length, 2)
-  assert.equal(scopedSummary.facturas[0].tasa_bccr, '510.7500')
-  assert.equal(scopedSummary.facturas[0].fecha_bccr, '2026-06-01')
-  assert.equal(scopedSummary.facturas[0].fuente_bccr, 'BCCR simulado')
+  assert.equal(scopedSummary.facturas[0].tasa, '510.7500')
+  assert.equal(scopedSummary.facturas[0].fecha_tasa, '2026-06-01')
+  assert.equal(scopedSummary.facturas[0].fuente_tipo_cambio, 'Hacienda simulado')
   assert.equal('emisor' in scopedSummary.facturas[0], false)
   const allCurrencies = (await call(summaryPath, { cookie: auditor })).json()
   assert.deepEqual(allCurrencies.grupos.map(group => group.expediente), ['DEMO-001', 'DEMO-001', 'DEMO-002'])

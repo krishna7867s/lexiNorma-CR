@@ -6,7 +6,7 @@ La portada pública está en `http://127.0.0.1:5173/`. Desde ahí, **Iniciar ses
 
 Usá **Claro** u **Oscuro** en el encabezado. La preferencia se guarda en el navegador y se comparte entre la portada, el acceso y el panel. **Rayos X** está disponible desde las citas de los expedientes autorizados.
 
-Para una instalación institucional, configurá una base Supabase separada, aplicá las migraciones y aprovisioná las cuentas autorizadas. Usá `NODE_ENV=production`, `LEXI_DEMO_PROVIDERS=false`, un origen HTTPS y `COOKIE_SECURE=true`. Configurá la suscripción del BCCR, una clave de Gemini, OpenAI o DeepSeek para respuestas generativas, y un proveedor de correo para los flujos de recuperación. Las cuentas y expedientes de ejemplo corresponden al entorno de pruebas.
+Para una instalación institucional, configurá una base Supabase separada, aplicá las migraciones y aprovisioná las cuentas autorizadas. Usá `NODE_ENV=production`, `LEXI_DEMO_PROVIDERS=false`, un origen HTTPS y `COOKIE_SECURE=true`. Hacienda ofrece el tipo de cambio público sin clave; las respuestas generativas requieren una clave de Gemini, OpenAI o DeepSeek, y el correo real requiere configurar un proveedor. Las cuentas y expedientes de ejemplo corresponden al entorno de pruebas.
 
 En producción, Express valida esas opciones de sesión y comprueba la conexión a PostgreSQL antes de escuchar. `/api/health` comprueba que Express esté en ejecución.
 
@@ -29,7 +29,7 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
-La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/). Las migraciones `031` y `032` corresponden a correcciones del catálogo normativo y al registro idempotente de importaciones desde Drive. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
+La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/). Las migraciones `031` y `032` corresponden a correcciones del catálogo normativo y al registro idempotente de importaciones desde Drive. Las migraciones `035` y `036` crean el almacenamiento privado para el tipo de cambio público de Hacienda y cierran la lectura directa del catálogo normativo mediante las claves públicas de Supabase. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
 
@@ -65,7 +65,7 @@ En `backend/.env`, generá `N8N_LAW_CATALOG_TOKEN` como secreto independiente co
 
 Para comprobar el flujo: subí un ZIP reciente a la carpeta compartida, verificá que el nodo HTTP retorne `201` (carga nueva) o `200` con `sin_cambios` (duplicado), y consultá `public.importaciones_catalogo_normativo` para confirmar hash, cantidad y fechas. Un ZIP viejo devuelve `422` sin modificar el catálogo. Esta integración sincroniza snapshots de archivos: Google Drive no provee por sí solo una colección oficial actualizada de todas las normas; se necesita colocar en esa carpeta un ZIP reciente de LawCodex/SINALEVI.
 
-**Estado revisado el 15 de diciembre de 2026:** el inventario cargado coincide en cantidad con LawCodex/SINALEVI extraído el 13 de octubre de 2026 (21.263 fichas y 137.366 fragmentos), pero no incluye actualizaciones posteriores a esa extracción. Las leyes 10979 (publicada el 30 de octubre) y 10982 y 10983 (publicadas el 17 de noviembre) son posteriores; consultá sus textos en [La Gaceta del 30 de octubre](https://www.imprentanacional.go.cr/pub/2026/10/30/ALCA144_30_10_2026.pdf) y [La Gaceta del 17 de noviembre](https://www.imprentanacional.go.cr/pub/2026/11/17/ALCA153_17_11_2026.pdf). No se agregan manualmente como si fueran textos consolidados del SINALEVI. La carpeta de Drive contiene el ZIP `LawCodex-Costa-Rica.zip`; la extracción que conocemos tiene 63 días y el nuevo endpoint la rechazará hasta recibir una versión más reciente. El workflow está preparado pero sigue inactivo mientras falte asignar OAuth de Drive, el token Header Auth y una URL de backend alcanzable desde n8n.
+**Estado revisado el 15 de diciembre de 2026:** el catálogo se conserva intencionalmente en la extracción de SINALEVI del 13 de octubre de 2026 (21.263 fichas y 137.366 fragmentos), según lo acordado. La interfaz muestra la fecha de extracción y no afirma que el catálogo sea una consulta en vivo. El workflow de actualización desde Drive queda exportado pero inactivo; la actualización del catálogo no forma parte del trabajo pendiente acordado.
 
 La migración [031_corregir_estado_codigo_penal_1880.sql](backend/db/031_corregir_estado_codigo_penal_1880.sql) clasifica la ficha SCIJ 7306 como derogada según la colección oficial NOVIGEN de SINALEVI. El texto se conserva para consultas históricas. Esta corrección ya fue aplicada en Supabase.
 
@@ -100,10 +100,12 @@ El anteproyecto define RF-01 a RF-28 y RNF-01 a RNF-08. El levantamiento amplía
 | --- | --- |
 | Acceso y seguridad | RF-02 usa 30 minutos de sesión por defecto. RF-03 emite enlaces de 30 minutos y limita la recuperación a tres solicitudes por correo normalizado en una ventana de una hora. Una vez configurado el proveedor, una solicitud aceptada devuelve el mismo mensaje aunque el correo no exista o el envío falle. Los límites HTTP de RNF-09 están implementados en Express. RF-38 implementa el bloqueo persistente y el desbloqueo administrativo. RF-37 implementa la selección de rol activo y el cambio de rol con rotación de sesión. |
 | Expedientes, documentos y gobierno | RF-05 gestiona cuentas y roles; RF-06 permite administrar y cerrar expedientes; RF-30 registra auditoría general; RF-35 gestiona asignaciones adicionales. Hay versiones privadas, citas y control de propietario. Pendientes: definir y probar retención y eliminación de datos de acuerdo con la política institucional, y terminar los criterios de aceptación del levantamiento. |
-| Agentes e integraciones | Hay ocho capacidades de agente, RAG contractual y normativo con fuentes, y workflows n8n exportados con pruebas aisladas. La ingesta desde Google Drive sí tiene un endpoint de Express y un workflow que detecta ZIP nuevos o modificados; ese workflow está inactivo y requiere OAuth, token, backend accesible desde n8n y un catálogo reciente. Las pruebas con mocks no confirman las llamadas reales a IA, Hacienda, BCCR ni correo. |
+| Agentes e integraciones | Hay ocho capacidades de agente, RAG contractual y normativo con fuentes, y workflows n8n exportados con pruebas aisladas. El endpoint público de tipo de cambio de Hacienda se consultó desde el backend y registró una lectura real en Supabase. El workflow diario de n8n y los flujos de correo todavía requieren validar su ejecución con las credenciales configuradas en esa instancia. |
 | Verificación del producto | Faltan una comparación completa de todas las pantallas contra Stitch y las verificaciones de accesibilidad, desempeño, respaldo, restauración y despliegue de los RNF. |
 
-Los límites actuales se mantienen por proceso. Express usa la IP de su conexión directa. Detrás de un proxy, hay que configurar controles por IP también en el proxy o verificar expresamente qué intermediarios son de confianza antes de usar la IP reenviada. Para una instancia existente, revisá si `backend/.env` tiene valores anteriores de `SESSION_TTL_SECONDS` o `LOGIN_RATE_LIMIT_MAX`. Los valores documentados son `1800` segundos y `10` solicitudes por minuto para cada endpoint de autenticación protegido por el limitador.
+En una base existente, aplicá la migración `backend/db/035_tipos_cambio_hacienda.sql`. Las nuevas lecturas de tipo de cambio se guardan separadas del historial antiguo del BCCR y tienen acceso restringido a la conexión de servicio del backend. Para fijar la aplicación a la fuente sin costo, no hace falta configurar credenciales cambiarias; n8n llama una vez al día al backend, que consulta Hacienda, guarda la fecha/fuente y sirve la última lectura almacenada si el proveedor falla. Respetá los límites publicados por Hacienda y evitá consultas repetidas.
+
+Los límites HTTP actuales se mantienen por proceso. Express usa la IP de su conexión directa. Detrás de un proxy, hay que configurar controles por IP también en el proxy o verificar expresamente qué intermediarios son de confianza antes de usar la IP reenviada. Para una instancia existente, revisá si `backend/.env` tiene valores anteriores de `SESSION_TTL_SECONDS` o `LOGIN_RATE_LIMIT_MAX`. Los valores documentados son `1800` segundos y `10` solicitudes por minuto para cada endpoint de autenticación protegido por el limitador.
 
 ### Auditoría general (RF-30)
 
@@ -337,9 +339,9 @@ Al guardar el formulario, Express consulta a Hacienda por el emisor. Si Hacienda
 
 ### Totales y tasas registradas por factura (RF-11, HU-11)
 
-En **Agentes → Contable multimoneda**, elegí un período y, si hace falta, indicá el código del expediente. El resumen calcula en PostgreSQL los totales de facturas confirmadas por expediente y moneda. La tabla de detalle muestra el folio y, para facturas en dólares, la tasa, la fecha y la fuente registradas al procesar cada factura. Los equivalentes se leen del registro y se conservan aunque la tabla de tasas de BCCR cambie después. Las facturas sin equivalente quedan identificadas.
+En **Agentes → Contable multimoneda**, elegí un período y, si hace falta, indicá el código del expediente. El resumen calcula en PostgreSQL los totales de facturas confirmadas por expediente y moneda. La tabla de detalle muestra el folio y, para facturas en dólares, la tasa, la fecha y la fuente registradas al procesar cada factura. Los equivalentes se leen del registro y se conservan aunque se actualice la tabla diaria de Hacienda. Las facturas sin equivalente quedan identificadas.
 
-En esa misma pantalla, **Consultar tipo de cambio** muestra compra y venta en colones por dólar. Si el BCCR falla y hay una lectura guardada, aparece **Dato del dd/mm/aaaa** con la fecha original y un aviso. La fuente distingue las lecturas del BCCR de las simuladas.
+En esa misma pantalla, **Consultar tipo de cambio** muestra compra y venta en colones por dólar desde la API pública de Hacienda. Si Hacienda falla y hay una lectura guardada, aparece **Dato del dd/mm/aaaa** con la fecha original y un aviso. Si no hay lectura, la interfaz indica que no está disponible; los valores simulados llevan una etiqueta explícita.
 
 `GET /api/agentes/conversion/resumen` recibe `desde` y `hasta` en formato `AAAA-MM-DD` y acepta `expediente` y el cursor `despues` como filtros opcionales. Devuelve `grupos`, hasta 50 `facturas` y el cursor `siguiente` para continuar. Los totales cubren todo el período filtrado, independientemente de la página del detalle.
 
@@ -390,10 +392,9 @@ Para la demo, agregá estas opciones a `backend/.env` con los valores de prueba 
 | Variable | Configuración de demo |
 | --- | --- |
 | `LEXI_DEMO_PROVIDERS` | `false` para consultar proveedores reales. La simulación y los endpoints ficticios solo se habilitan fuera de producción con `true`. |
-| `LEXI_SIMULATE_BCCR_FAILURE` | `false` al iniciar. Usá `true` y reiniciá Express para probar la última lectura. |
+| `LEXI_SIMULATE_EXCHANGE_FAILURE` | `false` al iniciar. En modo de proveedores simulados, usá `true` para probar la última lectura guardada. |
 | `N8N_INVOICE_TOKEN`, `N8N_EXCHANGE_TOKEN`, `N8N_REMOVAL_TOKEN` | Tres secretos distintos. Generá cada valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. |
 | `N8N_DEMO_DESTINATION` | `buzon5@lexinorma.example`. Buzón simulado. |
-| `BCCR_NAME`, `BCCR_EMAIL`, `BCCR_TOKEN` | Vacíos en demo. En modo real, configurá los valores de tu suscripción BCCR. Hacienda usa su API pública. |
 
 Prepará las cuentas de prueba usando una contraseña que podás ingresar después en el login. La asignación de DEMO-001 al Colaborador de la demo se hace si aún está libre.
 
@@ -424,7 +425,7 @@ Aplicá [022_recordatorios_contradicciones.sql](backend/db/022_recordatorios_con
 
 Al publicarlo, el flujo corre a las 08:00 de Costa Rica. También podés ejecutarlo manualmente. `POST /api/automatizaciones/recordatorios-contractuales` registra un aviso interno para cada tarea abierta vencida o que vence a más tardar mañana. Devuelve el conteo `recordatorios_registrados`. Repetir la ejecución sin nuevas tareas elegibles devuelve cero. El responsable y el administrador ven el aviso en el detector. El flujo funciona sin correo y sin DeepSeek.
 
-RF-26 fija las 08:00 para el flujo independiente de sincronización BCCR. Reimportá o actualizá el horario si habías publicado la versión de las 07:15.
+RF-26 fija las 08:00 (hora de Costa Rica) para la actualización diaria del tipo de cambio desde Hacienda. Reimportá o actualizá el horario si habías publicado la versión de las 07:15.
 
 ### Recepción XML por correo (RF-25, HU-25)
 
@@ -455,7 +456,7 @@ node --test backend/test/agents.integration.js
 node --test backend/test/integrations.integration.js
 ```
 
-Para probar la caída del BCCR, reiniciá Express con `LEXI_SIMULATE_BCCR_FAILURE=true` y seteá también `$env:LEXI_SIMULATE_BCCR_FAILURE = 'true'` en la terminal que ejecuta la prueba. Volvé al modo normal después. Para probar 5C, cargá en la terminal de pruebas los tres tokens configurados para Express y ejecutá lo siguiente con los folios del script.
+Para probar la caída del tipo de cambio en modo simulado, reiniciá Express con `LEXI_SIMULATE_EXCHANGE_FAILURE=true` y seteá también `$env:LEXI_SIMULATE_EXCHANGE_FAILURE = 'true'` en la terminal que ejecuta la prueba. Volvé al modo normal después. Para probar 5C, cargá en la terminal de pruebas los tres tokens configurados para Express y ejecutá lo siguiente con los folios del script.
 
 ```powershell
 $env:TEST_BAJA_CONFIRMADA = $bajas.confirmada.id
@@ -463,7 +464,7 @@ $env:TEST_BAJA_PENDIENTE = $bajas.pendiente.id
 node --test backend/test/automation.integration.js
 ```
 
-Se verificó Express contra PostgreSQL en Supabase para documentos, permisos, confirmaciones, reportes, bitácoras y reintentos concurrentes. En una instancia local de n8n 2.38.6 se importaron los tres JSON, se ejecutó manualmente la sincronización y se probaron los dos webhooks, incluido el reintento de una factura. Las respuestas de Hacienda, las lecturas BCCR y los avisos de las pruebas son simulados. Queda por cotejar el XML de una lectura real con una suscripción BCCR habilitada y el contrato de Hacienda desde la red de despliegue. [Servicio web del BCCR](https://gee.bccr.fi.cr/Indicadores/Suscripciones/WS/wsindicadoreseconomicos.asmx) · [API de Hacienda](https://api.hacienda.go.cr/docs).
+Se verificó Express contra PostgreSQL en Supabase para documentos, permisos, confirmaciones, reportes, bitácoras y reintentos concurrentes. En una instancia local de n8n 2.38.6 se importaron tres workflows, se ejecutó manualmente la sincronización y se probaron dos webhooks, incluido el reintento de una factura. La API pública de Hacienda entrega compra y venta USD/CRC sin clave; se consultó su endpoint y la respuesta incluyó fecha y ambos valores. La disponibilidad desde el entorno de despliegue se debe monitorear y respetar sus límites de consumo. [Documentación API de Hacienda](https://api.hacienda.go.cr/docs).
 
 ## Trazabilidad
 
@@ -473,7 +474,7 @@ Se verificó Express contra PostgreSQL en Supabase para documentos, permisos, co
 - **RF-07/HU-07.** El detalle del expediente muestra las versiones autorizadas y abre el texto de cada sección con su intervalo de vigencia.
 - **RF-08/HU-08, RF-09/HU-09 y RF-28/HU-28.** Recuperación por vigencia, abstención, comparación de preaviso y Rayos X con cita y folio.
 - **RF-10/HU-10 y RF-17/HU-17.** Lectura de factura ficticia estructurada, borrador, confirmación de Colaborador y deduplicación.
-- **RF-11/HU-11 y RF-19/HU-19.** Conversión, trazabilidad de la tasa y última lectura del BCCR ante fallas.
+- **RF-11/HU-11 y RF-19/HU-19.** Conversión, trazabilidad de la tasa de Hacienda y última lectura disponible ante fallas. La fuente cambiaria implementada es Hacienda, no BCCR.
 - **RF-12/HU-12 y RF-18/HU-18.** Clasificación, borrador interno, publicación humana y consulta del ticket propio.
 - **RF-13/HU-13, RF-14/HU-14 y RF-15/HU-15.** Reporte por periodo, revisión de campos con referencias y comunicados editables.
 - **RF-16/HU-16 y RF-21/HU-21.** Centro según rol y bitácora de ejecución visible para Administrador y Auditor.

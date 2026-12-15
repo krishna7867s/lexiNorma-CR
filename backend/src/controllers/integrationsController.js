@@ -2,13 +2,13 @@ import { todayCR } from '../services/agentAccess.js'
 
 export function createIntegrationsController(providers) {
   return {
-    async getBccr(_req, res) {
+    async getExchange(_req, res) {
       const result = await providers.exchangeFor(todayCR())
       if (!result) return res.status(503).json({ error: { message: 'No hay una lectura disponible.' } })
       res.json({ ...result, aviso: 'Última lectura registrada.' })
     },
 
-    async refreshBccr(_req, res) {
+    async refreshExchange(_req, res) {
       const result = await providers.refreshExchange()
       res.status(result.fecha ? 200 : 503).json(result)
     },

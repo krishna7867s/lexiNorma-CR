@@ -80,10 +80,10 @@ export default function CurrencySummary() {
             <th scope="row">{invoice.id}</th><td>{invoice.expediente}</td><td>{invoice.fecha}</td>
             <td>{currencyFormats[invoice.moneda].format(invoice.total)}</td>
             <td>{invoice.total_crc === null ? 'Sin equivalente' : currencyFormats.CRC.format(invoice.total_crc)}</td>
-            <td>{invoice.moneda === 'CRC' ? 'Factura en colones' : invoice.tasa_bccr === null ? 'Sin tasa registrada' : <>
-              {rateFormat.format(invoice.tasa_bccr)} CRC/USD
-              <small className="block text-silver">{invoice.fecha_bccr ?? 'Sin fecha registrada'}
-                {invoice.fuente_bccr ? ' · ' + invoice.fuente_bccr : ''}</small>
+            <td>{invoice.moneda === 'CRC' ? 'Factura en colones' : invoice.tasa === null ? 'Sin tasa registrada' : <>
+              {rateFormat.format(invoice.tasa)} CRC/USD
+              <small className="block text-silver">{invoice.fecha_tasa ?? 'Sin fecha registrada'}
+                {invoice.fuente_tipo_cambio ? ' · ' + invoice.fuente_tipo_cambio : ''}</small>
             </>}</td>
           </tr>)}</tbody>
         </table>

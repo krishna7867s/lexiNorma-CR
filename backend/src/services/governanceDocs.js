@@ -18,7 +18,7 @@ export const legalDocuments = {
       },
       {
         heading: '3. Compartición con terceros, proveedores de IA y APIs externas',
-        body: 'Cuando el entorno utiliza un proveedor de Inteligencia Artificial configurado (por ejemplo Gemini u OpenAI), los textos se enmascaran previamente para suprimir cédulas, correos, teléfonos y cuentas IBAN antes de su envío. Adicionalmente, para validación tributaria y cambiaria se consultan los servicios externos del Ministerio de Hacienda y del Banco Central de Costa Rica (BCCR), limitando el envío al número de identificación tributaria o parámetros cambiarios necesarios.',
+        body: 'Cuando el entorno utiliza un proveedor de Inteligencia Artificial configurado (por ejemplo Gemini, OpenAI o DeepSeek), los textos se enmascaran previamente para suprimir cédulas, correos, teléfonos y cuentas IBAN antes de su envío. Para validación tributaria y cambiaria, el servidor consulta la API pública del Ministerio de Hacienda y transmite únicamente los parámetros necesarios para la operación. Las tasas cambiarias se guardan con fecha y fuente para mostrar su procedencia.',
       },
       {
         heading: '4. Medidas de seguridad y plazo de conservación',
