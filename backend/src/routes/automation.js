@@ -34,5 +34,10 @@ export function createAutomationRouter(pool, providers, env = process.env) {
 
   router.post('/recordatorios-contractuales', authenticate('N8N_CONTRACT_REMINDER_TOKEN'), controller.contractReminders)
 
+  router.post('/catalogo-normativo', authenticate('N8N_LAW_CATALOG_TOKEN'), (req, res, next) => {
+    if (!req.is('application/zip')) return res.status(415).json({ error: { message: 'Enviá el catálogo como archivo ZIP.' } })
+    next()
+  }, raw({ type: 'application/zip', limit: '100mb', inflate: false }), controller.importLawCatalog)
+
   return router
 }

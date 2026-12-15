@@ -1,0 +1,94 @@
+{
+  "name": "LexiNorma CR · Catálogo normativo desde Drive",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyFiveMinutes" }] },
+        "triggerOn": "fileCreated",
+        "folderToWatch": { "__rl": true, "value": "1vbZg2ZCsBLKzo0Wi_yctb1uFM7goqB6b", "mode": "id" },
+        "options": {}
+      },
+      "id": "4c6e7e27-d77e-4205-b71b-8d5417046388",
+      "name": "Vigilar carpeta de normativa",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [0, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "4b144dcc-738c-4e99-9967-9b729c178f3b",
+              "leftValue": "={{ $json.name }}",
+              "rightValue": "\\.zip$",
+              "operator": { "type": "string", "operation": "regex" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3fd8f6d0-2805-41ca-b0a7-d02f0c75b7ba",
+      "name": "Solo archivos ZIP",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [240, 100]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": { "__rl": true, "value": "={{ $json.id }}", "mode": "id" },
+        "options": {}
+      },
+      "id": "d71a2b29-711c-4adc-8a2f-b6ca2c91f2af",
+      "name": "Descargar catálogo de Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [500, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEXINORMA_API_URL || 'http://127.0.0.1:3000' }}/api/automatizaciones/catalogo-normativo",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Filename", "value": "={{ $node['Solo archivos ZIP'].json.name }}" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": { "timeout": 600000 }
+      },
+      "id": "927516f1-cfcc-4fd1-aea6-ef73c95eec43",
+      "name": "Importar catálogo en Express",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 0]
+    }
+  ],
+  "connections": {
+    "Vigilar carpeta de normativa": {
+      "main": [[{ "node": "Solo archivos ZIP", "type": "main", "index": 0 }]]
+    },
+    "Solo archivos ZIP": {
+      "main": [[{ "node": "Descargar catálogo de Drive", "type": "main", "index": 0 }], []]
+    },
+    "Descargar catálogo de Drive": {
+      "main": [[{ "node": "Importar catálogo en Express", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Costa_Rica",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveExecutionProgress": false
+  }
+}

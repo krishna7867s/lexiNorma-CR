@@ -57,7 +57,7 @@ function invokeApp(app, { method = 'GET', path = '/', headers = {}, body, addres
 test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran bitácora', async t => {
   const db = new PGlite()
   t.after(() => db.close())
-  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;')
+  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;')
 
   const loadSql = name => readFile(new URL(`../../db/${name}.sql`, import.meta.url), 'utf8').then(sql => db.exec(sql))
   for (const name of ['001_cuentas', '002_expedientes', '002b_tablas_sistema', '008_gobernanza_usuario']) {
@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '026_catalogo_normativo', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas', '031_corregir_estado_codigo_penal_1880', '032_importaciones_catalogo_normativo']) {
     await loadSql(name)
   }
 
@@ -105,6 +105,9 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   const invoiceEmailToken = randomBytes(32).toString('hex')
   process.env.N8N_INVOICE_EMAIL_TOKEN = invoiceEmailToken
   process.env.N8N_INVOICE_EMAIL_CASE = 'DEMO-001'
+  const lawCatalogToken = randomBytes(32).toString('hex')
+  const originalLawCatalogToken = process.env.N8N_LAW_CATALOG_TOKEN
+  process.env.N8N_LAW_CATALOG_TOKEN = lawCatalogToken
   const providers = createProviders(pool, { LEXI_DEMO_PROVIDERS: 'true' })
   const app = createApp(createApiRouter({
     pool,
@@ -120,6 +123,8 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
 
   if (originalReminderToken === undefined) delete process.env.N8N_CONTRACT_REMINDER_TOKEN
   else process.env.N8N_CONTRACT_REMINDER_TOKEN = originalReminderToken
+  if (originalLawCatalogToken === undefined) delete process.env.N8N_LAW_CATALOG_TOKEN
+  else process.env.N8N_LAW_CATALOG_TOKEN = originalLawCatalogToken
 
   delete process.env.N8N_INVOICE_EMAIL_TOKEN
 
@@ -222,6 +227,12 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal(tasks.json()[0].vence, '2099-03-01')
   const remind = token => call('automatizaciones/recordatorios-contractuales', { method: 'POST', token })
   assert.equal((await remind('invalid')).status, 401)
+  assert.equal((await call('automatizaciones/catalogo-normativo', {
+    method: 'POST', token: 'invalid', contentType: 'application/zip', body: Buffer.from('PK'),
+  })).status, 401)
+  assert.equal((await call('automatizaciones/catalogo-normativo', {
+    method: 'POST', token: lawCatalogToken, contentType: 'text/plain', body: 'zip',
+  })).status, 415)
   assert.equal((await remind(reminderToken)).json().recordatorios_registrados, 0)
   await db.query("UPDATE lexinorma_private.tareas_contradicciones SET vence_el = CURRENT_DATE - 1")
   assert.equal((await remind(reminderToken)).json().recordatorios_registrados, 1)

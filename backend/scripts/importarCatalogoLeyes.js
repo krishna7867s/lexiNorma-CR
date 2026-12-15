@@ -2,6 +2,8 @@
 // Uso:
 //   node scripts/importarCatalogoLeyes.js <ruta-al-zip> [--aplicar]
 // Sin --aplicar solo lee y valida el archivo; no escribe en la base de datos.
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -74,6 +76,7 @@ export function toLaw(path, markdown, fechaExtraccion) {
       ruta_origen: path,
     },
     articles: splitArticles(body),
+    fechaFuente: /^\d{4}-\d{2}-\d{2}$/.test(meta.retrieved ?? '') ? meta.retrieved : null,
   }
 }
 
@@ -85,6 +88,7 @@ function openZip(zipPath) {
 // Recorre el ZIP entrada por entrada y entrega solo los archivos de leyes (leyes/<año>/*.md).
 async function* markdownEntries(zipPath) {
   const zip = await openZip(zipPath)
+  let uncompressedTotal = 0
   try {
     while (true) {
       const entry = await new Promise((done, fail) => {
@@ -97,6 +101,10 @@ async function* markdownEntries(zipPath) {
       })
       if (!entry) return
       if (!/^cr-master\/leyes\/\d{4}\/[^/]+\.md$/.test(entry.fileName)) continue
+      uncompressedTotal += entry.uncompressedSize
+      if (entry.uncompressedSize > 10 * 1024 * 1024 || uncompressedTotal > 1024 * 1024 * 1024) {
+        throw new Error('El ZIP excede los límites de contenido sin comprimir.')
+      }
       const stream = await new Promise((done, fail) => zip.openReadStream(entry, (error, value) =>
         error ? fail(error) : done(value)))
       const chunks = []
@@ -135,54 +143,116 @@ async function insertBatch(db, batch) {
 
 const batchSize = 100
 
+function emptyCounts() {
+  return { leyes: 0, articulos: 0, vigente: 0, derogada: 0, sin_confirmar: 0, errores: 0, sinFechaFuente: 0 }
+}
+
+export async function inspectLawArchive(zipPath) {
+  const fechaExtraccion = new Date().toISOString().slice(0, 10)
+  const counts = emptyCounts()
+  let fechaMasAntigua = null
+  let fechaMasReciente = null
+  for await (const { path, markdown } of markdownEntries(zipPath)) {
+    try {
+      const parsed = toLaw(path, markdown, fechaExtraccion)
+      counts.leyes += 1
+      counts.articulos += parsed.articles.length
+      counts[parsed.law.estado] += 1
+      if (!parsed.fechaFuente) counts.sinFechaFuente += 1
+      else {
+        if (!fechaMasAntigua || parsed.fechaFuente < fechaMasAntigua) fechaMasAntigua = parsed.fechaFuente
+        if (!fechaMasReciente || parsed.fechaFuente > fechaMasReciente) fechaMasReciente = parsed.fechaFuente
+      }
+    } catch (error) {
+      counts.errores += 1
+      if (counts.errores <= 5) console.error(error.message)
+    }
+  }
+  if (!counts.leyes) throw new Error('El ZIP no contiene fichas Markdown reconocibles de SINALEVI.')
+  return { ...counts, fechaMasAntigua, fechaMasReciente }
+}
+
+export function validateLawArchiveInspection(inspection, { maxAgeDays = 45, now = new Date() } = {}) {
+  if (inspection.errores || inspection.leyes < 20_000 || inspection.articulos < 100_000) {
+    const error = new Error('El ZIP no supera la validación mínima del catálogo normativo.')
+    error.status = 422
+    throw error
+  }
+  if (inspection.sinFechaFuente || !inspection.fechaMasAntigua) {
+    const error = new Error('El ZIP no permite verificar la fecha de extracción de todas las normas.')
+    error.status = 422
+    throw error
+  }
+  const ageDays = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+    Date.parse(`${inspection.fechaMasAntigua}T00:00:00.000Z`)) / 86_400_000)
+  if (!Number.isFinite(ageDays) || ageDays < 0 || ageDays > maxAgeDays) {
+    const error = new Error(`El catálogo está desactualizado: su extracción más antigua es ${inspection.fechaMasAntigua}.`)
+    error.status = 422
+    throw error
+  }
+}
+
+export async function importLawArchive(zipPath, pool, { sourceName, maxAgeDays = 45 } = {}) {
+  const hasher = createHash('sha256')
+  for await (const chunk of createReadStream(zipPath)) hasher.update(chunk)
+  const sha256 = hasher.digest('hex')
+  const inspection = await inspectLawArchive(zipPath)
+  validateLawArchiveInspection(inspection, { maxAgeDays })
+  const db = await pool.connect()
+  try {
+    await db.query('BEGIN')
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended('lexinorma_catalogo_normativo', 0))")
+    const { rows: [existing] } = await db.query(
+      'SELECT id_importacion::text AS id FROM public.importaciones_catalogo_normativo WHERE sha256 = $1', [sha256])
+    if (existing) {
+      await db.query('ROLLBACK')
+      return { duplicada: true, sha256, ...inspection }
+    }
+
+    const fechaExtraccion = new Date().toISOString().slice(0, 10)
+    let batch = []
+    const importedIds = []
+    const flush = async () => {
+      if (!batch.length) return
+      importedIds.push(...batch.map(({ law }) => law.scij_id))
+      await insertBatch(db, batch)
+      batch = []
+    }
+    for await (const { path, markdown } of markdownEntries(zipPath)) {
+      const parsed = toLaw(path, markdown, fechaExtraccion)
+      batch.push(parsed)
+      if (batch.length >= batchSize) await flush()
+    }
+    await flush()
+    await db.query('DELETE FROM public.catalogo_leyes WHERE NOT (scij_id = ANY($1::bigint[]))', [importedIds])
+    await db.query(`INSERT INTO public.importaciones_catalogo_normativo
+      (sha256, nombre_archivo, cantidad_normas, cantidad_articulos, fecha_extraccion_minima, fecha_extraccion_maxima)
+      VALUES ($1, $2, $3, $4, $5, $6)`, [sha256, sourceName || 'catalogo-sinalevi.zip', inspection.leyes,
+      inspection.articulos, inspection.fechaMasAntigua, inspection.fechaMasReciente])
+    await db.query('COMMIT')
+    return { duplicada: false, sha256, ...inspection }
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  } finally {
+    db.release()
+  }
+}
+
 async function main() {
   const [zipArg, flag] = process.argv.slice(2)
   if (!zipArg) throw new Error('Indicá la ruta al ZIP de LawCodex.')
   const zipPath = await realpath(resolve(zipArg))
   const apply = flag === '--aplicar'
-  const fechaExtraccion = new Date().toISOString().slice(0, 10)
-  const counts = { leyes: 0, articulos: 0, vigente: 0, derogada: 0, sin_confirmar: 0, errores: 0 }
   const pool = apply ? createDatabasePool() : null
-  let batch = []
-  const flush = async () => {
-    if (!batch.length) return
-    if (apply) {
-      const db = await pool.connect()
-      try {
-        await db.query('BEGIN')
-        await insertBatch(db, batch)
-        await db.query('COMMIT')
-      } catch (error) {
-        await db.query('ROLLBACK')
-        throw error
-      } finally {
-        db.release()
-      }
-    }
-    batch = []
-    if (apply) console.error(`Cargadas ${counts.leyes} leyes`)
-  }
   try {
-    for await (const { path, markdown } of markdownEntries(zipPath)) {
-      let parsed
-      try {
-        parsed = toLaw(path, markdown, fechaExtraccion)
-      } catch (error) {
-        counts.errores += 1
-        if (counts.errores <= 5) console.error(error.message)
-        continue
-      }
-      counts.leyes += 1
-      counts.articulos += parsed.articles.length
-      counts[parsed.law.estado] += 1
-      batch.push(parsed)
-      if (batch.length >= batchSize) await flush()
+    if (apply) {
+      const result = await importLawArchive(zipPath, pool, { sourceName: zipArg, maxAgeDays: 3650 })
+      console.log(JSON.stringify({ modo: 'aplicado', ...result }, null, 2))
+    } else {
+      console.log(JSON.stringify({ modo: 'simulacion', ...(await inspectLawArchive(zipPath)) }, null, 2))
     }
-    await flush()
-  } finally {
-    await pool?.end()
-  }
-  console.log(JSON.stringify({ modo: apply ? 'aplicado' : 'simulacion', ...counts }, null, 2))
+  } finally { await pool?.end() }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

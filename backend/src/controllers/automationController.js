@@ -1,4 +1,8 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { importLawArchive } from '../../scripts/importarCatalogoLeyes.js'
 import { extractInvoiceXml } from '../services/invoiceXml.js'
 import { agentLog, fail, id, transaction } from '../services/agentAccess.js'
 import { readInvoice } from '../services/agentOperations.js'
@@ -53,6 +57,40 @@ export function createAutomationController(pool, providers, env = process.env) {
         return { recordatorios_registrados: rowCount }
       })
       res.json(result)
+    },
+
+    async importLawCatalog(req, res) {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 4 || req.body.length > 100 * 1024 * 1024) {
+        fail(400, 'El ZIP está vacío o supera el límite permitido.')
+      }
+      // ZIP starts with PK; reject obvious non-archives before touching disk or the database.
+      if (req.body[0] !== 0x50 || req.body[1] !== 0x4b) fail(400, 'El archivo recibido no tiene formato ZIP.')
+      const maxAgeDays = Number(env.LAW_CATALOG_MAX_AGE_DAYS ?? 45)
+      if (!Number.isInteger(maxAgeDays) || maxAgeDays < 1 || maxAgeDays > 365) fail(503, 'Configurá un límite de antigüedad válido (1 a 365 días).')
+      const rawName = req.get('x-filename') ?? 'catalogo-sinalevi.zip'
+      const sourceName = rawName.split(/[\\/]/).at(-1).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 160) || 'catalogo-sinalevi.zip'
+      const directory = await mkdtemp(join(tmpdir(), 'lexinorma-catalog-'))
+      const zipPath = join(directory, `${randomUUID()}.zip`)
+      try {
+        await writeFile(zipPath, req.body, { flag: 'wx', mode: 0o600 })
+        const result = await importLawArchive(zipPath, pool, { sourceName, maxAgeDays })
+        await log(pool, 'Importación de catálogo normativo desde Drive',
+          result.duplicada ? 'Archivo duplicado, sin cambios' : 'Catálogo importado', 200)
+        res.status(result.duplicada ? 200 : 201).json({
+          estado: result.duplicada ? 'sin_cambios' : 'importado',
+          sha256: result.sha256,
+          normas: result.leyes,
+          articulos: result.articulos,
+          extraccion_desde: result.fechaMasAntigua,
+          extraccion_hasta: result.fechaMasReciente,
+        })
+      } catch (error) {
+        try { await log(pool, 'Importación de catálogo normativo desde Drive', 'Carga rechazada o fallida', error.status ?? 500) }
+        catch { /* Preserve the original import error if operational logging is unavailable. */ }
+        throw error
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
     },
 
     async receiveInvoiceEmail(req, res) {
