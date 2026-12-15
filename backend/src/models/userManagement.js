@@ -74,7 +74,24 @@ export function createUserManagement(pool) {
 
         const before = { estado: user.estado, roles: user.roles }
         const after = { ...before }
-        if (action === 'desactivacion_usuario') {
+        if (action === 'aprobacion_solicitud' || action === 'rechazo_solicitud') {
+          if (user.estado !== 'pendiente') fail(409, 'La solicitud ya fue revisada.')
+          if (action === 'aprobacion_solicitud') {
+            const { rows: [assigned] } = await db.query(
+              `INSERT INTO public.usuario_roles (id_usuario, id_rol)
+               SELECT $1, id_rol FROM public.roles WHERE nombre = 'Cliente' RETURNING id_usuario_rol`, [userId],
+            )
+            if (!assigned) fail(409, 'El rol Cliente no está configurado en la base de datos.')
+            await db.query("UPDATE public.usuarios SET estado = 'activo', actualizado_en = CURRENT_TIMESTAMP WHERE id_usuario = $1", [userId])
+            after.estado = 'activo'
+            after.roles = ['Cliente']
+          } else {
+            await db.query("UPDATE public.usuarios SET estado = 'rechazado', actualizado_en = CURRENT_TIMESTAMP WHERE id_usuario = $1", [userId])
+            after.estado = 'rechazado'
+          }
+        } else if (user.estado === 'pendiente' || user.estado === 'rechazado') {
+          fail(409, 'Solo se pueden gestionar roles de cuentas aprobadas.')
+        } else if (action === 'desactivacion_usuario') {
           if (user.estado === 'inactivo') return before
           await db.query(
             "UPDATE public.usuarios SET estado = 'inactivo', actualizado_en = CURRENT_TIMESTAMP WHERE id_usuario = $1",

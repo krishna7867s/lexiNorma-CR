@@ -117,8 +117,9 @@ export function createAuthController({ accounts, mailer, secret, ttl, secure, or
       })
       res.status(201).json({
         name: account.name,
-        roles: account.roles,
+        status: account.status,
         consentimientoVersion: GOVERNANCE_VERSION,
+        message: 'Solicitud recibida. Administración debe aprobar la cuenta antes de que podás ingresar.',
       })
     },
 

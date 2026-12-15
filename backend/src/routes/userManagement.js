@@ -3,8 +3,8 @@ import { fail, id } from '../services/agentAccess.js'
 import { validateBody, validateManagedUserBody } from '../middlewares/validate.js'
 
 const roles = ['Administrador', 'Auditor', 'Cliente', 'Colaborador']
-const statuses = ['activo', 'inactivo', 'suspendido']
-const actions = { asignar: 'asignacion_rol', retirar: 'retiro_rol', desactivar: 'desactivacion_usuario' }
+const statuses = ['pendiente', 'activo', 'inactivo', 'suspendido', 'rechazado']
+const actions = { asignar: 'asignacion_rol', retirar: 'retiro_rol', desactivar: 'desactivacion_usuario', aprobar: 'aprobacion_solicitud', rechazar: 'rechazo_solicitud' }
 
 export function createUserManagementRouter(accounts, requireSession, requireAdmin, sameOrigin) {
   const router = Router()
@@ -30,7 +30,7 @@ export function createUserManagementRouter(accounts, requireSession, requireAdmi
     const { userId, operation } = req.params
     if (!Object.hasOwn(actions, operation)) fail(404, 'Operación no disponible.')
     const role = req.body?.rol
-    if (operation !== 'desactivar' && !roles.includes(role)) fail(400, 'Elegí un rol válido.')
+    if (['asignar', 'retirar'].includes(operation) && !roles.includes(role)) fail(400, 'Elegí un rol válido.')
     res.json(await accounts.manageUser({ userId: id(userId), actorId: res.locals.actor.userId, action: actions[operation], role, ip: req.ip }))
   })
 

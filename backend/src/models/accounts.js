@@ -94,19 +94,10 @@ export function createAccounts(pool) {
         )
         if (existing.length) fail(409, 'Ya existe una cuenta registrada con ese correo.')
 
-        const { rows: [role] } = await db.query(
-          "SELECT id_rol FROM public.roles WHERE nombre = 'Cliente'",
-        )
-        if (!role) fail(503, 'El rol Cliente no está configurado en la base de datos.')
-
         const { rows: [user] } = await db.query(
           `INSERT INTO public.usuarios (nombre_completo, correo, password_hash, estado)
-           VALUES ($1, $2, $3, 'activo') RETURNING id_usuario, nombre_completo`,
+           VALUES ($1, $2, $3, 'pendiente') RETURNING id_usuario, nombre_completo`,
           [name, email, passwordHash],
-        )
-        await db.query(
-          'INSERT INTO public.usuario_roles (id_usuario, id_rol) VALUES ($1, $2)',
-          [user.id_usuario, role.id_rol],
         )
         await db.query(
           `INSERT INTO public.versiones_politicas (tipo, version, contenido, vigente_desde)
@@ -123,7 +114,13 @@ export function createAccounts(pool) {
               OR (tipo = 'terminos' AND version = $3)`,
           [user.id_usuario, privacyVersion, termsVersion],
         )
-        return { id: String(user.id_usuario), name: user.nombre_completo, roles: ['Cliente'] }
+        await db.query(
+          `INSERT INTO lexinorma_private.bitacora_seguridad (id_usuario, id_actor, accion, antes, despues)
+           VALUES ($1, NULL, 'solicitud_registro', '{}'::jsonb, $2::jsonb)`,
+          [user.id_usuario, JSON.stringify({ estado: 'pendiente', roles: [] })],
+        )
+        await createAuditRecorder(db)({ actor: null, action: 'solicitud_registro', resource: 'cuenta:' + user.id_usuario })
+        return { id: String(user.id_usuario), name: user.nombre_completo, status: 'pendiente', roles: [] }
       })
     },
     async createPasswordResetToken(userId, hash, expiration) {

@@ -14,6 +14,7 @@ import { createRateLimiter } from '../middlewares/rateLimit.js'
 import {
   validateBody,
   validateForgotPasswordBody,
+  validateRegisterBody,
   validateResetPasswordBody,
 } from '../middlewares/validate.js'
 import { id } from '../services/agentAccess.js'
@@ -56,6 +57,7 @@ export function createApiRouter({
   router.use(cookieParser())
 
   router.post('/auth/login', sameOrigin, json({ limit: '4kb' }), authRateLimit, controller.login)
+  router.post('/auth/register', sameOrigin, json({ limit: '8kb' }), authRateLimit, validateBody(validateRegisterBody), controller.register)
   router.get('/auth/session', requireSession, controller.session)
   router.post('/auth/session/rol', requireSession, sameOrigin, json({ limit: '1kb' }), controller.changeRole)
   router.post('/auth/logout', sameOrigin, controller.logout)

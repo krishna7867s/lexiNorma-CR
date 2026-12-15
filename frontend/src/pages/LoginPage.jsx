@@ -70,6 +70,7 @@ export default function LoginPage() {
           <button className="login-submit" type="submit" disabled={pending}>{pending ? 'Ingresando…' : 'Ingresar a mi espacio'} <span aria-hidden="true">↗</span></button>
           {message && <p className="login-error" role="alert">{message}</p>}
           <div className="login-form-foot"><span>Acceso habilitado por Administración</span><Link to="/recuperar">¿Olvidaste tu contraseña?</Link></div>
+          <p className="text-sm text-silver">¿No tenés cuenta? <Link className="text-focus underline" to="/registro">Solicitá acceso</Link></p>
         </form>
       </section>
       <aside className="login-sidebar">

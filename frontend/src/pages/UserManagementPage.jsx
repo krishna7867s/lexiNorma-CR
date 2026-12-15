@@ -6,7 +6,7 @@ const endpoint = 'gestion/usuarios'
 const control = 'w-full rounded-md border border-line bg-obsidiana px-3 py-2'
 const initialFilters = { buscar: '', estado: '', desde: '' }
 const roles = ['Administrador', 'Auditor', 'Cliente', 'Colaborador']
-const statuses = { activo: 'Activa', inactivo: 'Inactiva', suspendido: 'Suspendida' }
+const statuses = { pendiente: 'Pendiente de revisión', activo: 'Activa', inactivo: 'Inactiva', suspendido: 'Suspendida', rechazado: 'Solicitud rechazada' }
 
 export default function UserManagementPage() {
   const profile = useOutletContext()
@@ -82,7 +82,8 @@ function ManagedUsers() {
         usuarios: current.usuarios.map(item => item.id === user.id ? { ...item, ...updated } : item)
           .filter(item => !filters.estado || item.estado === filters.estado),
       }))
-      setMessage(`Cambios guardados para ${user.nombre}.`)
+      setMessage(operation === 'aprobar' ? `Solicitud de ${user.nombre} aprobada. Se asignó el rol Cliente.`
+        : operation === 'rechazar' ? `Solicitud de ${user.nombre} rechazada.` : `Cambios guardados para ${user.nombre}.`)
       setConfirm(null)
     } catch (error) {
       setError(error.message)
@@ -93,21 +94,22 @@ function ManagedUsers() {
 
   const visibleUsers = page?.usuarios ?? []
   const active = visibleUsers.filter(user => user.estado === 'activo').length
+  const awaitingReview = visibleUsers.filter(user => user.estado === 'pendiente').length
 
   return <section className="work-stack governance-users">
     <header className="work-hero"><div>
       <p className="work-kicker">Administración</p>
       <h1 className="work-title">Usuarios y roles</h1>
-      <p className="mt-2 text-silver">Gestioná el acceso al despacho y revisá los roles de cada cuenta.</p>
+      <p className="mt-2 text-silver">Revisá solicitudes de acceso, aprobá Clientes y gestioná los roles de las cuentas.</p>
     </div><Link className="work-secondary" to="/panel/gestion/acceso">Revisar bloqueos <span aria-hidden="true">→</span></Link></header>
     {page && <dl className="governance-metrics" aria-label="Resumen de la página de usuarios">
       <div className="work-card"><dt>Cuentas en esta página</dt><dd>{visibleUsers.length}</dd></div>
       <div className="work-card"><dt>Activas</dt><dd>{active}</dd></div>
-      <div className="work-card"><dt>Inactivas o suspendidas</dt><dd>{visibleUsers.length - active}</dd></div>
+      <div className="work-card"><dt>Pendientes de revisión</dt><dd>{awaitingReview}</dd></div>
     </dl>}
     <section className="work-card work-stack" aria-labelledby="create-account-title">
-      <div><p className="work-kicker">Alta administrativa</p><h2 id="create-account-title" className="work-heading">Crear una cuenta</h2>
-        <p className="text-silver">Las cuentas solo las crea Administración. La contraseña inicial debe compartirse con la persona por un canal seguro.</p></div>
+      <div><p className="work-kicker">Alta administrativa</p><h2 id="create-account-title" className="work-heading">Crear una cuenta autorizada</h2>
+        <p className="text-silver">Para personal del despacho. Los Clientes pueden solicitar acceso desde la pantalla de ingreso y esperan aprobación aquí.</p></div>
       <form className="grid gap-4 md:grid-cols-2" onSubmit={createUser} aria-busy={pending}>
         <label className="flex flex-col gap-2">Nombre completo<input className={control} name="nombre_completo" autoComplete="name" maxLength={160} required /></label>
         <label className="flex flex-col gap-2">Correo electrónico<input className={control} name="correo" type="email" autoComplete="email" maxLength={254} required /></label>
@@ -183,26 +185,34 @@ function UserRow({ user, ownAccount, pending, confirming, setConfirm, update }) 
       <p className="text-sm text-silver">{user.roles.join(', ') || 'Sin roles asignados'}</p>
     </div>
     <div className="flex flex-wrap items-end gap-2">
-      <label className="flex flex-col gap-2">
-        Rol<span className="sr-only"> de {user.nombre}</span>
-        <select className={control} value={role} disabled={pending} onChange={event => setRole(event.target.value)}>
-          {roles.map(option => <option key={option}>{option}</option>)}
-        </select>
-      </label>
-      <button type="button" className="work-secondary" disabled={pending || (ownAccount && assigned && role === 'Administrador')}
-        onClick={() => update(user, assigned ? 'retirar' : 'asignar', role)}>
-        {assigned ? 'Quitar rol' : 'Asignar rol'}<span className="sr-only"> a {user.nombre}</span>
-      </button>
-      {!ownAccount && user.estado !== 'inactivo' && !confirming &&
+      {user.estado !== 'pendiente' && user.estado !== 'rechazado' && <>
+        <label className="flex flex-col gap-2">
+          Rol<span className="sr-only"> de {user.nombre}</span>
+          <select className={control} value={role} disabled={pending} onChange={event => setRole(event.target.value)}>
+            {roles.map(option => <option key={option}>{option}</option>)}
+          </select>
+        </label>
+        <button type="button" className="work-secondary" disabled={pending || (ownAccount && assigned && role === 'Administrador')}
+          onClick={() => update(user, assigned ? 'retirar' : 'asignar', role)}>
+          {assigned ? 'Quitar rol' : 'Asignar rol'}<span className="sr-only"> a {user.nombre}</span>
+        </button>
+      </>}
+      {user.estado === 'pendiente' && !confirming && <>
+        <button type="button" className="work-primary" disabled={pending} onClick={() => setConfirm(user.id)}>Revisar solicitud<span className="sr-only"> de {user.nombre}</span></button>
+      </>}
+      {user.estado !== 'pendiente' && !ownAccount && user.estado !== 'inactivo' && !confirming &&
         <button type="button" className="work-secondary" disabled={pending} onClick={() => setConfirm(user.id)}>
           Desactivar<span className="sr-only"> a {user.nombre}</span>
         </button>}
     </div>
     {confirming && <div className="work-inset governance-confirm p-3">
-      <p className="mb-2">Al desactivar esta cuenta, se cerrarán sus sesiones.</p>
+      <p className="mb-2">{user.estado === 'pendiente' ? `¿Aprobás la solicitud de ${user.nombre}? Se habilitará como Cliente y solo verá recursos autorizados a su cuenta.` : 'Al desactivar esta cuenta, se cerrarán sus sesiones.'}</p>
       <div className="flex flex-wrap gap-3">
-        <button type="button" className="work-primary" disabled={pending}
-          onClick={() => update(user, 'desactivar')}>Confirmar desactivación</button>
+        {user.estado === 'pendiente' ? <>
+          <button type="button" className="work-primary" disabled={pending} onClick={() => update(user, 'aprobar')}>Aprobar como Cliente</button>
+          <button type="button" className="work-secondary" disabled={pending} onClick={() => update(user, 'rechazar')}>Rechazar solicitud</button>
+        </> : <button type="button" className="work-primary" disabled={pending}
+          onClick={() => update(user, 'desactivar')}>Confirmar desactivación</button>}
         <button type="button" className="work-secondary" disabled={pending} onClick={() => setConfirm(null)}>Cancelar</button>
       </div>
     </div>}

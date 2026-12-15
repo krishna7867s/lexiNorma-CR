@@ -100,7 +100,7 @@ async function createTestApp({ mailerSent = true, mailerConfigured = true } = {}
       const id = String(state.users.size + 1)
       state.users.set(id, { id_usuario: id, nombre_completo: name, correo: email, password_hash: hash, estado: 'activo', roles: ['Cliente'] })
       state.consents.push({ id, privacyVersion, termsVersion })
-      return { id, name, roles: ['Cliente'] }
+      return { id, name, roles: [], status: 'pendiente' }
     },
     async createPasswordResetToken(userId, hash, expiration) {
       state.resetTokens.set(hash, { userId: String(userId), expiration, used: false })
@@ -173,9 +173,12 @@ test('Flujos de registro, recuperación de contraseña, documentos Ley 8968 y ba
   assert.ok(docs.termsAndConditions.sections.length >= 3)
 
   const registration = await req('/api/auth/register', {
-    method: 'POST', body: { nombre_completo: 'Nuevo', correo: 'nuevo@example.com', password: 'PasswordLarga123' },
+    method: 'POST', body: { nombre_completo: 'Nuevo', correo: 'nuevo@example.com', password: 'PasswordLarga123',
+      acepta_privacidad: true, acepta_terminos: true },
   })
-  assert.equal(registration.status, 404)
+  assert.equal(registration.status, 201)
+  assert.equal(registration.json().status, 'pendiente')
+  assert.match(registration.json().message, /aprobar/i)
 
   const forgotRes = await req('/api/auth/forgot-password', {
     method: 'POST',

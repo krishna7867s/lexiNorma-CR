@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '026_catalogo_normativo', '026_creacion_usuarios_admin', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas', '031_corregir_estado_codigo_penal_1880', '032_importaciones_catalogo_normativo']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '026_catalogo_normativo', '026_creacion_usuarios_admin', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas', '031_corregir_estado_codigo_penal_1880', '032_importaciones_catalogo_normativo', '033_solicitudes_registro']) {
     await loadSql(name)
   }
 
@@ -584,6 +584,46 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal((await call(usersPath)).status, 401)
   assert.equal((await call(usersPath, { cookie: clientOnly })).status, 401)
   assert.equal((await call(usersPath, { cookie: maria })).status, 403)
+  const registration = await call('auth/register', { method: 'POST', body: {
+    nombre_completo: 'Solicitante Demo', correo: 'solicitante@lexinorma.example', password: 'ClaveSolicitudSegura2026!',
+    acepta_privacidad: true, acepta_terminos: true,
+  }, address: '127.0.0.50' })
+  assert.equal(registration.status, 201)
+  assert.equal(registration.json().status, 'pendiente')
+  assert.match(registration.json().message, /aprobar/i)
+  const blockedLogin = await call('auth/login', { method: 'POST', body: {
+    email: 'solicitante@lexinorma.example', password: 'ClaveSolicitudSegura2026!',
+  }, address: '127.0.0.50' })
+  assert.equal(blockedLogin.status, 401)
+  const pendingPage = await call(`${usersPath}?buscar=solicitante%40lexinorma.example&estado=pendiente`, { cookie: adminOnly })
+  assert.equal(pendingPage.status, 200)
+  const pendingUser = pendingPage.json().usuarios[0]
+  assert.equal(pendingUser.estado, 'pendiente')
+  assert.deepEqual(pendingUser.roles, [])
+  const approval = await call(`${usersPath}/${pendingUser.id}/aprobar`, { method: 'POST', cookie: adminOnly })
+  assert.equal(approval.status, 200)
+  assert.equal(approval.json().estado, 'activo')
+  assert.deepEqual(approval.json().roles, ['Cliente'])
+  const approvedLogin = await call('auth/login', { method: 'POST', body: {
+    email: 'solicitante@lexinorma.example', password: 'ClaveSolicitudSegura2026!',
+  }, address: '127.0.0.50' })
+  assert.equal(approvedLogin.status, 204)
+  const approvedSession = await call('auth/session', { cookie: approvedLogin.headers['set-cookie'].split(';')[0] })
+  assert.equal(approvedSession.status, 200)
+  assert.deepEqual(approvedSession.json().roles, ['Cliente'])
+  const rejectedRequest = await call('auth/register', { method: 'POST', body: {
+    nombre_completo: 'Solicitud Rechazada', correo: 'rechazada@lexinorma.example', password: 'ClaveSolicitudSegura2026!',
+    acepta_privacidad: true, acepta_terminos: true,
+  }, address: '127.0.0.52' })
+  assert.equal(rejectedRequest.status, 201)
+  const rejectedUser = (await call(`${usersPath}?buscar=rechazada%40lexinorma.example&estado=pendiente`, { cookie: adminOnly })).json().usuarios[0]
+  const rejection = await call(`${usersPath}/${rejectedUser.id}/rechazar`, { method: 'POST', cookie: adminOnly })
+  assert.equal(rejection.status, 200)
+  assert.equal(rejection.json().estado, 'rechazado')
+  assert.deepEqual(rejection.json().roles, [])
+  assert.equal((await call('auth/login', { method: 'POST', body: {
+    email: 'rechazada@lexinorma.example', password: 'ClaveSolicitudSegura2026!',
+  }, address: '127.0.0.52' })).status, 401)
   const createdUser = await call(usersPath, { method: 'POST', cookie: adminOnly, body: {
     nombre_completo: 'Persona Nueva', correo: 'nueva@lexinorma.example', password: 'ClaveInicialSegura2026!', rol: 'Colaborador',
   } })
@@ -595,7 +635,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   } })).status, 409)
   const newLogin = await call('auth/login', { method: 'POST', body: {
     email: 'nueva@lexinorma.example', password: 'ClaveInicialSegura2026!',
-  } })
+  }, address: '127.0.0.51' })
   assert.equal(newLogin.status, 204)
   const newSession = await call('auth/session', { cookie: newLogin.headers['set-cookie'].split(';')[0] })
   assert.equal(newSession.status, 200)
@@ -630,7 +670,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   )
   const { rows: decisionEvents } = await db.query(
     "SELECT accion, recurso FROM lexinorma_private.auditoria_general WHERE recurso <> 'sesion' ORDER BY id_evento")
-  for (const action of ['cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario', 'creacion_usuario', 'aprobacion_factura', 'aprobacion_comunicado']) {
+  for (const action of ['cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario', 'creacion_usuario', 'solicitud_registro', 'aprobacion_solicitud', 'rechazo_solicitud', 'aprobacion_factura', 'aprobacion_comunicado']) {
     assert.ok(decisionEvents.some(row => row.accion === action), action)
   }
   assert.deepEqual(decisionEvents.filter(row => row.recurso === 'cuenta:' + target.id).map(row => row.accion),
