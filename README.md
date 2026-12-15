@@ -483,3 +483,11 @@ Se verificó Express contra PostgreSQL en Supabase para documentos, permisos, co
 En **Mi perfil**, cada cuenta puede editar su nombre y teléfono. El correo y el rol se muestran como datos de solo lectura; Express limita la actualización a la cuenta de la sesión y valida el teléfono.
 
 Rayos X muestra el SHA-256 del PDF y la versión exacta cuando la fuente es un contrato subido. En respuestas generadas con IA, también conserva el SHA-256 del prompt con los datos personales enmascarados. Las consultas de reglas locales no tienen hash de prompt porque no se envía texto a un modelo. Antes de iniciar Express actualizado, aplicá `backend/db/028_hash_prompt_bitacora.sql`; la migración agrega una columna nullable a la bitácora.
+
+### Acceso administrado y rediseño del login
+
+La pantalla `/login` sigue la jerarquía del mockup Stitch adaptada a la paleta oscura de LexiNorma CR: cabecera institucional, perfiles informativos y formulario con panel de permisos. Los perfiles no son un selector; Express determina los roles de cada cuenta. Se quitó el auto-registro: `/registro` explica que el acceso se solicita a Administración y `POST /api/auth/register` ya no crea cuentas.
+
+Con sesión de **Administrador**, abrí **Panel → Usuarios y roles → Crear una cuenta**. Ingresá nombre, correo, contraseña inicial (12 a 72 bytes) y uno de los cuatro roles. Express vuelve a verificar el rol, normaliza el correo, cifra la contraseña con bcrypt, escribe cuenta y rol en una transacción y registra el alta en las bitácoras. El formulario no vuelve a mostrar la contraseña; compartila con su titular por un canal seguro. Para aplicar estos cambios a una base existente, ejecutá `backend/db/026_creacion_usuarios_admin.sql` después de `025_auditoria_decisiones.sql` y reiniciá Express.
+
+Verificación de esta actualización: `npm run build`, `npm test` y el recorrido PostgreSQL aislado de creación de cuenta, rechazo de duplicado e inicio de sesión. El alta requiere migración 026 en el entorno de la base.

@@ -88,7 +88,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
       ('DEMO-002', 'Caso de Diego', 2, NULL, 'Abierto');
   `)
 
-  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '026_catalogo_normativo', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas', '031_corregir_estado_codigo_penal_1880', '032_importaciones_catalogo_normativo']) {
+  for (const name of ['003_documentos_demo', '004_operacion_agentes', '005_fuente_validacion', '006_automatizaciones', '007_contrato_demo', '009_indices_y_constraints', '010_contratos_pdf', '011_bloqueo_acceso', '012_rol_activo', '013_gestion_usuarios', '014_colaboradores_expediente', '015_formatos_contrato', '016_ciclo_vigencia_contratos', '017_borradores_contradicciones', '018_revision_comunicados', '019_anulacion_facturas', '020_ciclo_tickets', '021_tareas_contradicciones', '022_recordatorios_contradicciones', '023_facturas_correo', '024_auditoria_general', '025_auditoria_decisiones', '026_catalogo_normativo', '026_creacion_usuarios_admin', '028_hash_prompt_bitacora', '029_historial_respuestas_tickets', '030_aprobaciones_humanas', '031_corregir_estado_codigo_penal_1880', '032_importaciones_catalogo_normativo']) {
     await loadSql(name)
   }
 
@@ -584,6 +584,22 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   assert.equal((await call(usersPath)).status, 401)
   assert.equal((await call(usersPath, { cookie: clientOnly })).status, 401)
   assert.equal((await call(usersPath, { cookie: maria })).status, 403)
+  const createdUser = await call(usersPath, { method: 'POST', cookie: adminOnly, body: {
+    nombre_completo: 'Persona Nueva', correo: 'nueva@lexinorma.example', password: 'ClaveInicialSegura2026!', rol: 'Colaborador',
+  } })
+  assert.equal(createdUser.status, 201)
+  assert.deepEqual(createdUser.json().roles, ['Colaborador'])
+  assert.equal(createdUser.json().password_hash, undefined)
+  assert.equal((await call(usersPath, { method: 'POST', cookie: adminOnly, body: {
+    nombre_completo: 'Duplicada', correo: 'nueva@lexinorma.example', password: 'ClaveInicialSegura2026!', rol: 'Cliente',
+  } })).status, 409)
+  const newLogin = await call('auth/login', { method: 'POST', body: {
+    email: 'nueva@lexinorma.example', password: 'ClaveInicialSegura2026!',
+  } })
+  assert.equal(newLogin.status, 204)
+  const newSession = await call('auth/session', { cookie: newLogin.headers['set-cookie'].split(';')[0] })
+  assert.equal(newSession.status, 200)
+  assert.deepEqual(newSession.json().roles, ['Colaborador'])
   const found = await call(`${usersPath}?buscar=DIEGO%20DEMO&estado=activo`, { cookie: adminOnly })
   assert.equal(found.status, 200)
   const { usuarios, cuentaActual } = found.json()
@@ -614,7 +630,7 @@ test('Todos los 8 agentes funcionan de punta a punta en PostgreSQL y registran b
   )
   const { rows: decisionEvents } = await db.query(
     "SELECT accion, recurso FROM lexinorma_private.auditoria_general WHERE recurso <> 'sesion' ORDER BY id_evento")
-  for (const action of ['cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario', 'aprobacion_factura', 'aprobacion_comunicado']) {
+  for (const action of ['cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario', 'creacion_usuario', 'aprobacion_factura', 'aprobacion_comunicado']) {
     assert.ok(decisionEvents.some(row => row.accion === action), action)
   }
   assert.deepEqual(decisionEvents.filter(row => row.recurso === 'cuenta:' + target.id).map(row => row.accion),

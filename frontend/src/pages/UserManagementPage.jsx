@@ -22,6 +22,7 @@ function ManagedUsers() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [createdMessage, setCreatedMessage] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -43,6 +44,28 @@ function ManagedUsers() {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     showPage({ buscar: data.get('buscar'), estado: data.get('estado'), desde: '' })
+  }
+
+  async function createUser(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    setPending(true)
+    setError('')
+    setCreatedMessage('')
+    try {
+      const created = await apiRequest(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nombre_completo: fields.get('nombre_completo'), correo: fields.get('correo'),
+          password: fields.get('password'), rol: fields.get('rol') }),
+      })
+      form.reset()
+      setCreatedMessage(`Cuenta creada para ${created.nombre} con el rol ${created.roles.join(', ')}. Compartí la contraseña inicial por un canal seguro.`)
+      showPage(initialFilters)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally { setPending(false) }
   }
 
   async function update(user, operation, role) {
@@ -82,6 +105,18 @@ function ManagedUsers() {
       <div className="work-card"><dt>Activas</dt><dd>{active}</dd></div>
       <div className="work-card"><dt>Inactivas o suspendidas</dt><dd>{visibleUsers.length - active}</dd></div>
     </dl>}
+    <section className="work-card work-stack" aria-labelledby="create-account-title">
+      <div><p className="work-kicker">Alta administrativa</p><h2 id="create-account-title" className="work-heading">Crear una cuenta</h2>
+        <p className="text-silver">Las cuentas solo las crea Administración. La contraseña inicial debe compartirse con la persona por un canal seguro.</p></div>
+      <form className="grid gap-4 md:grid-cols-2" onSubmit={createUser} aria-busy={pending}>
+        <label className="flex flex-col gap-2">Nombre completo<input className={control} name="nombre_completo" autoComplete="name" maxLength={160} required /></label>
+        <label className="flex flex-col gap-2">Correo electrónico<input className={control} name="correo" type="email" autoComplete="email" maxLength={254} required /></label>
+        <label className="flex flex-col gap-2">Contraseña inicial<input className={control} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required /><span className="text-xs text-silver">Mínimo 12 caracteres.</span></label>
+        <label className="flex flex-col gap-2">Rol inicial<select className={control} name="rol" defaultValue="Cliente">{roles.map(role => <option key={role}>{role}</option>)}</select></label>
+        <div className="md:col-span-2"><button type="submit" className="work-primary" disabled={pending}>{pending ? 'Creando cuenta…' : 'Crear cuenta'}</button></div>
+      </form>
+      {createdMessage && <p className="work-inset p-3" role="status">{createdMessage}</p>}
+    </section>
     <div className="governance-columns">
     <section aria-labelledby="user-matrix" className="work-card work-stack">
     <h2 id="user-matrix" className="work-heading">Padrón de usuarios</h2>

@@ -1,5 +1,6 @@
 import { Router, json } from 'express'
 import { fail, id } from '../services/agentAccess.js'
+import { validateBody, validateManagedUserBody } from '../middlewares/validate.js'
 
 const roles = ['Administrador', 'Auditor', 'Cliente', 'Colaborador']
 const statuses = ['activo', 'inactivo', 'suspendido']
@@ -8,6 +9,11 @@ const actions = { asignar: 'asignacion_rol', retirar: 'retiro_rol', desactivar: 
 export function createUserManagementRouter(accounts, requireSession, requireAdmin, sameOrigin) {
   const router = Router()
   router.use(requireSession, requireAdmin)
+
+  router.post('/', sameOrigin, json({ limit: '8kb' }), validateBody(validateManagedUserBody), async (req, res) => {
+    const account = await accounts.createManagedUser({ ...req.validatedBody, actorId: res.locals.actor.userId, ip: req.ip })
+    res.status(201).json(account)
+  })
 
   router.get('/', async (req, res) => {
     const { buscar = '', estado = '', desde } = req.query

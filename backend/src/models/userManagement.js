@@ -1,11 +1,45 @@
 import { createAuditRecorder } from '../services/audit.js'
 import { fail, transaction } from '../services/agentAccess.js'
+import bcrypt from 'bcryptjs'
 
 const rolesFor = `ARRAY(SELECT r.nombre FROM public.usuario_roles ur JOIN public.roles r USING (id_rol)
   WHERE ur.id_usuario = u.id_usuario ORDER BY r.nombre)`
 
 export function createUserManagement(pool) {
   return {
+    async createManagedUser({ name, email, password, role, actorId, ip }) {
+      const passwordHash = await bcrypt.hash(password, 12)
+      try {
+        return await transaction(pool, async db => {
+          const { rows: [actor] } = await db.query(
+            `SELECT u.id_usuario::text AS id, u.estado, ${rolesFor} AS roles
+             FROM public.usuarios u WHERE u.id_usuario = $1 FOR UPDATE`, [actorId],
+          )
+          if (!actor || actor.estado !== 'activo' || !actor.roles.includes('Administrador')) fail(403, 'Acceso restringido.')
+          const { rows: [user] } = await db.query(
+            `INSERT INTO public.usuarios (nombre_completo, correo, password_hash, estado)
+             VALUES ($1, $2, $3, 'activo') RETURNING id_usuario::text AS id, nombre_completo AS nombre, correo, estado`,
+            [name, email, passwordHash],
+          )
+          const { rows: [assigned] } = await db.query(
+            `INSERT INTO public.usuario_roles (id_usuario, id_rol)
+             SELECT $1, id_rol FROM public.roles WHERE nombre = $2 RETURNING id_usuario_rol`, [user.id, role],
+          )
+          if (!assigned) fail(409, 'El rol no está configurado en la base de datos.')
+          await db.query(
+            `INSERT INTO lexinorma_private.bitacora_seguridad (id_usuario, id_actor, accion, antes, despues)
+             VALUES ($1, $2, 'creacion_usuario', '{}'::jsonb, $3::jsonb)`,
+            [user.id, actorId, JSON.stringify({ estado: user.estado, roles: [role] })],
+          )
+          await createAuditRecorder(db)({ actor: actorId, action: 'creacion_usuario', resource: 'cuenta:' + user.id, ip })
+          return { ...user, roles: [role] }
+        })
+      } catch (error) {
+        if (error.code === '23505') fail(409, 'Ya existe una cuenta con ese correo electrónico.')
+        throw error
+      }
+    },
+
     async listManagedUsers({ search, status, after }) {
       const { rows } = await pool.query(
         `SELECT u.id_usuario::text AS id, u.nombre_completo AS nombre, u.correo, u.estado, ${rolesFor} AS roles

@@ -172,25 +172,14 @@ test('Flujos de registro, recuperación de contraseña, documentos Ley 8968 y ba
   assert.ok(docs.privacyPolicy.sections.length >= 4)
   assert.ok(docs.termsAndConditions.sections.length >= 3)
 
-  const badReg = await req('/api/auth/register', {
-    method: 'POST',
-    body: { nombre_completo: 'Nuevo', correo: 'nuevo@example.com', password: 'PasswordLarga123', acepta_privacidad: true, acepta_terminos: false },
+  const registration = await req('/api/auth/register', {
+    method: 'POST', body: { nombre_completo: 'Nuevo', correo: 'nuevo@example.com', password: 'PasswordLarga123' },
   })
-  assert.equal(badReg.status, 400)
-
-  const okReg = await req('/api/auth/register', {
-    method: 'POST',
-    body: {
-      nombre_completo: 'Nuevo Cliente', correo: 'nuevo@example.com', password: 'PasswordLarga123',
-      role: 'Administrador', acepta_privacidad: true, acepta_terminos: true,
-    },
-  })
-  assert.equal(okReg.status, 201)
-  assert.deepEqual(okReg.json().roles, ['Cliente'])
+  assert.equal(registration.status, 404)
 
   const forgotRes = await req('/api/auth/forgot-password', {
     method: 'POST',
-    body: { correo: 'nuevo@example.com' },
+    body: { correo: 'maria@example.com' },
   })
   assert.equal(forgotRes.status, 202)
   assert.equal(forgotRes.text.includes('token='), false)
@@ -206,7 +195,7 @@ test('Flujos de registro, recuperación de contraseña, documentos Ley 8968 y ba
 
   const loginRes = await req('/api/auth/login', {
     method: 'POST',
-    body: { email: 'nuevo@example.com', password: 'NuevaPasswordLarga123' },
+    body: { email: 'maria@example.com', password: 'NuevaPasswordLarga123' },
   })
   assert.equal(loginRes.status, 204)
   const cookie = loginRes.headers['set-cookie'].split(';')[0]

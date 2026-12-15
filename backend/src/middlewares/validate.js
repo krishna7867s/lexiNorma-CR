@@ -31,6 +31,17 @@ export function validateNewPassword(value) {
   return value
 }
 
+export function validateManagedUserBody(body) {
+  const roles = ['Administrador', 'Auditor', 'Cliente', 'Colaborador']
+  if (!body || typeof body !== 'object' || !roles.includes(body.rol)) fail(400, 'Elegí un rol válido.')
+  return {
+    name: field(body.nombre_completo, 160, 'nombre completo'),
+    email: validateEmail(body.correo),
+    password: validateNewPassword(body.password),
+    role: body.rol,
+  }
+}
+
 export function validateRegisterBody(body) {
   if (!body || typeof body !== 'object') fail(400, 'Datos de registro inválidos.')
   if (body.acepta_privacidad !== true || body.acepta_terminos !== true) {
@@ -89,7 +100,7 @@ export function validateGeneralAuditQuery(query) {
   const action = query.accion ?? null
   if (action !== null && !['inicio_sesion', 'acceso_fallido', 'cierre_sesion', 'apertura_cita',
     'cambio_rol_activo', 'asignacion_rol', 'retiro_rol', 'desactivacion_usuario',
-    'aprobacion_factura', 'aprobacion_comunicado', 'baja_cuenta'].includes(action)) fail(400, 'Elegí una acción de la lista.')
+    'aprobacion_factura', 'aprobacion_comunicado', 'baja_cuenta', 'creacion_usuario'].includes(action)) fail(400, 'Elegí una acción de la lista.')
   return { from, to, folio, action }
 }
 
