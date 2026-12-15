@@ -1,10 +1,10 @@
 # Estado del proyecto
 
-Revisión realizada el 15 de diciembre de 2026 sobre `main`, commit `32e0f55` y los cambios de esta sesión. Se contrastó el código con el anteproyecto, el levantamiento RF/RNF y el libro de marca entregados por la estudiante, y se revisaron permisos de Supabase. El porcentaje es una estimación técnica, no una nota ni una garantía de operación en producción.
+Revisión realizada el 15 de diciembre de 2026 sobre `main`. Se contrastó el código con el anteproyecto, el levantamiento RF/RNF y el libro de marca entregados por la estudiante, y se revisaron permisos de Supabase. El porcentaje es una estimación técnica, no una nota ni una garantía de operación en producción.
 
 ## Avance estimado
 
-La guía general del curso propone pesos por área. Se calificó cada área según evidencia en código y pruebas, no según lo que afirma la documentación. El avance de código (seguridad, funcionalidad, arquitectura, datos, agentes, APIs, n8n y pruebas) queda en **83%**. Al sumar GitHub y documentación, el avance ponderado total queda en **80%**.
+La guía general del curso propone pesos por área. Se calificó cada área según evidencia en código y pruebas, no según lo que afirma la documentación. El avance de código (seguridad, funcionalidad, arquitectura, datos, agentes, APIs, n8n y pruebas) queda en **83%**. Al sumar GitHub y documentación, el avance ponderado total queda en **81%**.
 
 | Área de la guía | Peso | Evaluación | Evidencia y límite principal |
 | --- | ---: | ---: | --- |
@@ -15,8 +15,8 @@ La guía general del curso propone pesos por área. Se calificó cada área seg�
 | Agentes de IA | 10% | 75% | Ocho capacidades están implementadas y cubiertas por una prueba de recorrido local. El proveedor real requiere configuración y el set de evaluación exigido para medir citas, abstenciones y contradicciones no está completo. |
 | APIs externas | 4% | 85% | Hacienda aporta consulta tributaria y un endpoint público de tipo de cambio sin clave. El backend consultó la tasa real del 15/12/2026, la guardó en Supabase y registró HTTP 200; aún falta una consulta tributaria de extremo a extremo en el entorno desplegado. |
 | n8n | 5% | 55% | Hay más de tres workflows exportados y rutas protegidas. No se verificó en esta sesión una ejecución en la instancia real con credenciales de producción. |
-| Pruebas | 4% | 85% | `npm test`: 35/35 pruebas unitarias pasan y `npm run build` compila el frontend. Faltan evaluación de carga, accesibilidad y recorridos con servicios externos reales. |
-| GitHub | 10% | 65% | `main` está presente en origin y el último commit local coincide con origin al iniciar la revisión. Solo se encontró `main`; no se verificó flujo de PR con `develop` ni revisión por pares. |
+| Pruebas | 4% | 85% | `npm test`: 36/36 pruebas unitarias pasan; `npm run test:beta` pasa y `npm run build` compila el frontend. `npm audit` no reportó vulnerabilidades conocidas en las 291 dependencias analizadas. Faltan evaluación de carga, auditoría de accesibilidad y recorridos con servicios externos reales. |
+| GitHub | 10% | 65% | `main` está presente en origin y se verificó que el remoto refleja el último cambio publicado. Solo se encontró `main`; no se verificó flujo de PR con `develop` ni revisión por pares. |
 | Anteproyecto y documentación | 10% | 75% | Hay README, diccionario, ficha de agentes/APIs y trazabilidad RF/HU/RNF. Los documentos fuente y mockups se entregaron fuera del repositorio, y falta la evidencia visual y operativa de aceptación de todas las pantallas. |
 
 El 83% de código es el subtotal ponderado de las primeras ocho áreas (66,55 puntos de 80). El 81% total suma también GitHub y documentación (80,55 puntos de 100). Las áreas tienen puntuación de revisión, así que no equivalen al porcentaje de requisitos de negocio aprobados.
@@ -37,12 +37,14 @@ Los pendientes que impiden marcar otros requisitos como cerrados son:
 
 ## Evidencia comprobada en esta revisión
 
-- `npm test`: 35 pruebas unitarias pasan; incluye recorrido de los ocho agentes en PostgreSQL aislado y validaciones del importador de leyes.
+- `npm test`: 36 pruebas unitarias pasan; incluye recorrido de los ocho agentes en PostgreSQL aislado, validaciones del importador de leyes y controles de privacidad para la consulta a Hacienda.
+- `npm audit`: 291 dependencias analizadas; no se reportaron vulnerabilidades conocidas en el momento de esta consulta.
 - `npm run build`: pasó al repetirlo con permisos para que esbuild leyera las dependencias del workspace. La primera ejecución bajo el sandbox fue bloqueada al leer `../../..`; no era un error de compilación del frontend.
 - La ingesta desde Drive sí tiene código: workflow `n8n/sincronizacion-catalogo-normativo-drive.json`, endpoint autenticado `/api/automatizaciones/catalogo-normativo` y pruebas de sus triggers, tipos de contenido y ZIP. El workflow está deliberadamente inactivo; faltan OAuth, token válido, backend accesible y un ZIP actualizado.
 - Supabase reportó RLS deshabilitado para `public.catalogo_leyes` y `public.catalogo_articulos`. Se aplicó `036_catalogo_normativo_rls.sql`: ambos tienen RLS, las claves `anon` y `authenticated` no tienen lectura, y `service_role` mantiene acceso backend. El chequeo de seguridad de Supabase quedó sin hallazgos críticos.
 - `public.tipos_cambio` almacena tasas reales de Hacienda con RLS y permisos restringidos. El 15/12/2026 el backend recibió compra ₡438,78 y venta ₡445,11, lo registró en Supabase y dejó el evento de integración con HTTP 200. `public.tipos_cambio_bccr` permanece como tabla histórica y ya no se usa para lecturas nuevas.
 - La guía de marca especifica obsidiana `#131317`, grafito `#1F1F23`, burdeos `#8B1E32`, plata `#C3C7CD`, marfil `#E4E1E7`, Newsreader y Hanken Grotesk. La UI ya usa la dirección visual oscura y las tipografías del manual.
+- El panel tiene un enlace de teclado para saltar la navegación y enfocar el contenido principal. La revisión completa de contraste, lector de pantalla y pantallas responsivas sigue pendiente; el navegador local no estuvo disponible en esta revisión.
 - El historial local de archivos revisado no muestra `.env` rastreado; `.gitignore` excluye `.env`, dependencias y compilaciones y conserva `.env.example`. No se imprimieron valores de configuración.
 
 ## Orden sugerido para cerrar el trabajo
