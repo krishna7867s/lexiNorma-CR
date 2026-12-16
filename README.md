@@ -26,7 +26,7 @@ notepad backend/.env
 
 1. Abrí el [panel de conexión del proyecto](https://supabase.com/dashboard/project/mwheuzdolvnopiadeijq?showConnect=true) y copiá la URI PostgreSQL. Para una red IPv4, elegí **Session pooler** (puerto 5432). [Guía de conexión de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres).
 2. Sustituí el marcador de contraseña de la URI por la contraseña de la base y guardala como `DATABASE_URL='postgresql://…'` en `backend/.env`. Codificá los caracteres reservados de la contraseña para una URI, por ejemplo `@` como `%40`. La URL completa se queda en ese archivo ignorado por Git.
-3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
+3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica TLS; para hosts de Supabase usa el certificado raíz oficial incluido en `backend/certs/prod-ca-2021.crt`. En otro proveedor, podés indicar el certificado con `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
 ## Despliegue gratuito en Render
@@ -35,7 +35,7 @@ El archivo `render.yaml` configura un único servicio Node.js gratuito: compila 
 
 1. Subí este repositorio a GitHub y abrí el [panel de Render](https://dashboard.render.com/).
 2. Elegí **New → Blueprint**, conectá el repositorio `krishna7867s/lexiNorma-CR` y seleccioná la rama `main`. Render leerá `render.yaml`; conservá el plan **Free**.
-3. Cuando Render solicite `DATABASE_URL`, pegá la URI PostgreSQL de **Session pooler** de Supabase en el formulario privado. No la pongás en `render.yaml`, en GitHub ni en el chat. Render genera `JWT_SECRET` automáticamente.
+3. Cuando Render solicite `DATABASE_URL`, pegá la URI PostgreSQL de **Session pooler** de Supabase en el formulario privado. No la pongás en `render.yaml`, en GitHub ni en el chat. Render genera `JWT_SECRET` automáticamente. El backend usa la CA pública incluida en el repositorio y valida el certificado del servidor.
 4. Creá el Blueprint y esperá a que termine el primer despliegue. Abrí la URL `https://<nombre-del-servicio>.onrender.com`; comprobá también `/api/health/ready`.
 
 El origen público se toma automáticamente de `RENDER_EXTERNAL_URL`; si después configurás un dominio propio, definí `APP_ORIGIN` con su origen HTTPS exacto en Render. El servicio gratuito se suspende tras 15 minutos sin tráfico y puede tardar en despertar. Es adecuado para presentar o probar, no para operación institucional. Revisá en Supabase que la URI y el usuario de base tengan permisos para las consultas actuales. Si el servicio queda en `Deploy failed`, revisá **Logs** antes de compartir el mensaje y ocultá URI, contraseña y secretos.

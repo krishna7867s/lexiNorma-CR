@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Pool } from 'pg'
 
 export function createDatabasePool() {
@@ -20,7 +22,14 @@ export function createDatabasePool() {
 
   // Keep TLS settings explicit so URI parameters cannot override certificate verification.
   url.search = ''
-  const caPath = process.env.DATABASE_CA_FILE
+  const bundledSupabaseCa = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../certs/prod-ca-2021.crt',
+  )
+  const isSupabaseHost = url.hostname.endsWith('.supabase.com') ||
+    url.hostname.endsWith('.supabase.co')
+  const caPath = process.env.DATABASE_CA_FILE ||
+    (isSupabaseHost && existsSync(bundledSupabaseCa) ? bundledSupabaseCa : undefined)
   const ssl = { rejectUnauthorized: true }
   if (caPath) ssl.ca = readFileSync(caPath, 'utf8')
 
