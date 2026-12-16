@@ -8,7 +8,7 @@ Usá **Claro** u **Oscuro** en el encabezado. La preferencia se guarda en el nav
 
 Para una instalación institucional, configurá una base Supabase separada, aplicá las migraciones y aprovisioná las cuentas autorizadas. Usá `NODE_ENV=production`, `LEXI_DEMO_PROVIDERS=false`, un origen HTTPS y `COOKIE_SECURE=true`. Hacienda ofrece el tipo de cambio público sin clave; las respuestas generativas requieren una clave de Gemini, OpenAI o DeepSeek, y el correo real requiere configurar un proveedor. Las cuentas y expedientes de ejemplo corresponden al entorno de pruebas.
 
-En producción, Express valida esas opciones de sesión y comprueba la conexión a PostgreSQL antes de escuchar. `/api/health` comprueba que Express esté en ejecución.
+En producción, Express valida esas opciones de sesión y comprueba la conexión a PostgreSQL antes de escuchar. `GET /api/health` comprueba que Express esté en ejecución; `GET /api/health/ready` comprueba además PostgreSQL y devuelve `503` si la base no responde. La respuesta de readiness no expone detalles de conexión.
 
 Este repositorio contiene un prototipo funcional de LexiNorma CR. Incluye rutas protegidas, datos ficticios de prueba y conectores cuya operación real depende de las credenciales y servicios del entorno; todavía no es un despliegue institucional listo para producción. El estado y los criterios usados para estimar el avance están en [docs/estado-del-proyecto.md](docs/estado-del-proyecto.md).
 

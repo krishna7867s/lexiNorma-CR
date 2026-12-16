@@ -60,7 +60,7 @@ const app = createApp(createApiRouter({
   ttl,
   secure,
   origin,
-}), { secure, webRoot })
+}), { secure, webRoot, readinessCheck: () => checkDatabaseConnection(pool) })
 
 app.listen(port, host, () => {
   console.log(`LexiNorma CR en http://${host}:${port}`)

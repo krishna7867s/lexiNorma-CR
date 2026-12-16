@@ -1,9 +1,33 @@
 import { Router } from 'express'
 
-const router = Router()
+export function createHealthRouter(readinessCheck) {
+  const router = Router()
 
-router.get('/', (_req, res) => {
-  res.set('Cache-Control', 'no-store').json({ status: 'ok' })
-})
+  router.get('/', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({ status: 'ok' })
+  })
 
-export default router
+  router.get('/ready', async (_req, res) => {
+    if (typeof readinessCheck !== 'function') {
+      return res.set('Cache-Control', 'no-store').status(503).json({
+        status: 'unavailable',
+        dependencies: { database: 'not_configured' },
+      })
+    }
+
+    try {
+      await readinessCheck()
+      return res.set('Cache-Control', 'no-store').json({
+        status: 'ready',
+        dependencies: { database: 'ok' },
+      })
+    } catch {
+      return res.set('Cache-Control', 'no-store').status(503).json({
+        status: 'unavailable',
+        dependencies: { database: 'unavailable' },
+      })
+    }
+  })
+
+  return router
+}
