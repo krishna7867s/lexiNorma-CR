@@ -90,3 +90,8 @@ El estimado general del 81% de este documento no se recalculó con esta revisió
 - Bajo 38 rem, la navegación del panel usa una cuadrícula que muestra las opciones en una o dos filas, según el rol y la ruta, en vez de dejar todas en una única fila horizontal desplazable.
 - Se aumentó el espacio inferior para que la barra fija no cubra el contenido del panel y se mantienen en cuenta los márgenes seguros de dispositivos móviles.
 - El cambio está compilado; todavía falta una inspección visual en un dispositivo móvil real y revisar foco, contraste y lector de pantalla.
+
+## Integridad de los workflows exportados
+
+- La suite unitaria comprueba los siete JSON de n8n: estructura parseable, nombres e IDs únicos, conexiones que apuntan a nodos existentes y estado inactivo al importar.
+- Es una protección de integridad del repositorio. No confirma OAuth, credenciales, acceso de red, activación ni ejecución en la instancia real de n8n.
