@@ -47,7 +47,9 @@ const pool = createDatabasePool()
 if (production) {
   try {
     await checkDatabaseConnection(pool)
-  } catch {
+  } catch (error) {
+    // Log only the driver error code; never expose DATABASE_URL or its credentials.
+    console.error('PostgreSQL startup check failed:', error?.code ?? error?.name ?? 'unknown error')
     await pool.end()
     throw new Error('PostgreSQL no respondió a la verificación de arranque. Revisá la conexión y el certificado del backend.')
   }
