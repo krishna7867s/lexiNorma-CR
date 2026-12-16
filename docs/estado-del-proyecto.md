@@ -84,3 +84,9 @@ El estimado general del 81% de este documento no se recalculó con esta revisió
 - `GET /api/health` se conserva como comprobación de liveness de Express, sin depender de PostgreSQL.
 - `GET /api/health/ready` ejecuta una consulta de disponibilidad en la base configurada y devuelve `503` si no está configurada o no responde. La respuesta informa únicamente el estado de la dependencia y no incluye mensajes internos ni secretos.
 - Se añadieron pruebas unitarias para ambas respuestas. En la verificación actual pasan `npm test` (38/38), `npm run test:beta` (1/1) y `npm run build`; el backend local respondió `200` en liveness y readiness con PostgreSQL disponible. Esto mejora la supervisión del backend, pero no reemplaza la instalación, respaldo/restauración, accesibilidad, pruebas de carga ni verificación de n8n pendientes arriba.
+
+## Ajuste de navegación en pantallas angostas
+
+- Bajo 38 rem, la navegación del panel usa una cuadrícula que muestra las opciones en una o dos filas, según el rol y la ruta, en vez de dejar todas en una única fila horizontal desplazable.
+- Se aumentó el espacio inferior para que la barra fija no cubra el contenido del panel y se mantienen en cuenta los márgenes seguros de dispositivos móviles.
+- El cambio está compilado; todavía falta una inspección visual en un dispositivo móvil real y revisar foco, contraste y lector de pantalla.

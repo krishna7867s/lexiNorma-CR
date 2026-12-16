@@ -239,11 +239,31 @@
 }
 
 @media (width < 38rem) {
+  .work-layout { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
   .work-topbar { grid-template-columns: 1fr; padding-block: 10px; gap: 10px; }
   .work-controls { justify-content: space-between; flex-wrap: wrap; }
   .work-account { margin-left: auto; min-width: 0; }
   .work-account div { overflow-wrap: anywhere; }
   .work-account button { flex: 0 0 auto; }
+  .work-navigation {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+    align-content: center;
+    justify-content: stretch;
+    overflow-x: visible;
+    gap: 3px;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+  }
+  .work-navigation a {
+    min-height: 44px;
+    flex: initial;
+    padding: 5px 3px;
+    font-size: .75rem;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    scroll-snap-align: none;
+  }
 }
 
 /* Portal de clientes, con los datos del expediente autenticado. */
