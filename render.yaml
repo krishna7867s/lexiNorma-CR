@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: lexinorma-cr
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start --workspace backend
+    healthCheckPath: /api/health/ready
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: SERVE_WEB
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: LEXI_DEMO_PROVIDERS
+        value: "false"
+      - key: SESSION_TTL_SECONDS
+        value: "1800"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

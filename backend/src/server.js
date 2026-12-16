@@ -1,6 +1,7 @@
 import { createApp } from './app.js'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { resolveAppOrigin } from './config/appOrigin.js'
 import { checkDatabaseConnection, createDatabasePool } from './config/database.js'
 import { createCases } from './models/cases.js'
 import { createAccounts } from './models/accounts.js'
@@ -29,7 +30,7 @@ if (!Number.isInteger(ttl) || ttl < 1 || ttl > 86400) {
 }
 
 const secure = process.env.COOKIE_SECURE === 'true'
-const origin = process.env.APP_ORIGIN ?? 'http://127.0.0.1:5173'
+const origin = resolveAppOrigin()
 if (production && !secure) {
   throw new Error('Configurá COOKIE_SECURE=true para iniciar en producción.')
 }

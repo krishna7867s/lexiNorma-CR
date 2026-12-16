@@ -29,6 +29,17 @@ notepad backend/.env
 3. Si `JWT_SECRET` está vacío, generá un valor con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` y guardalo en el mismo archivo. Express verifica el certificado TLS. Si el punto de conexión requiere una autoridad certificadora propia, descargá el certificado raíz desde Supabase y poné su ruta en `DATABASE_CA_FILE`. [Configuración TLS de Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#connecting-with-ssl).
 4. Si cambiás `PORT` en `backend/.env`, copiá solo el puerto a `.env` en la raíz para que el proxy de Vite use el mismo valor.
 
+## Despliegue gratuito en Render
+
+El archivo `render.yaml` configura un único servicio Node.js gratuito: compila React/Vite y luego Express sirve `frontend/dist` y la API desde el mismo origen. Los datos y documentos permanecen en Supabase; Render no crea otra base ni guarda los archivos en su disco efímero.
+
+1. Subí este repositorio a GitHub y abrí el [panel de Render](https://dashboard.render.com/).
+2. Elegí **New → Blueprint**, conectá el repositorio `krishna7867s/lexiNorma-CR` y seleccioná la rama `main`. Render leerá `render.yaml`; conservá el plan **Free**.
+3. Cuando Render solicite `DATABASE_URL`, pegá la URI PostgreSQL de **Session pooler** de Supabase en el formulario privado. No la pongás en `render.yaml`, en GitHub ni en el chat. Render genera `JWT_SECRET` automáticamente.
+4. Creá el Blueprint y esperá a que termine el primer despliegue. Abrí la URL `https://<nombre-del-servicio>.onrender.com`; comprobá también `/api/health/ready`.
+
+El origen público se toma automáticamente de `RENDER_EXTERNAL_URL`; si después configurás un dominio propio, definí `APP_ORIGIN` con su origen HTTPS exacto en Render. El servicio gratuito se suspende tras 15 minutos sin tráfico y puede tardar en despertar. Es adecuado para presentar o probar, no para operación institucional. Revisá en Supabase que la URI y el usuario de base tengan permisos para las consultas actuales. Si el servicio queda en `Deploy failed`, revisá **Logs** antes de compartir el mensaje y ocultá URI, contraseña y secretos.
+
 La app usa PostgreSQL en Supabase. Para levantar una base nueva desde cero, ejecutá en orden los scripts numerados de [`backend/db/`](backend/db/). Las migraciones `031` y `032` corresponden a correcciones del catálogo normativo y al registro idempotente de importaciones desde Drive. Las migraciones `035` y `036` crean el almacenamiento privado para el tipo de cambio público de Hacienda y cierran la lectura directa del catálogo normativo mediante las claves públicas de Supabase. La `037` registra los restablecimientos de credenciales de demo en las bitácoras; la `038` agrega índices a claves foráneas que no los tenían. El diagrama entidad-relación y diccionario de datos están en [docs/base-de-datos.md](docs/base-de-datos.md), y la ficha técnica de agentes, APIs y n8n en [docs/agentes-y-apis.md](docs/agentes-y-apis.md).
 
 ## Generador de comunicados (RF-15, HU-15, RF-33)
